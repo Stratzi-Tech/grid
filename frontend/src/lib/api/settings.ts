@@ -235,7 +235,8 @@ export const labelsAPI = {
       method: 'POST',
       body: JSON.stringify(data),
     });
-    labelsChanged(projectId);
+    // A new label isn't on any card yet, so open boards have nothing to reload.
+    labelsCache.invalidate(projectId);
     return created;
   },
 

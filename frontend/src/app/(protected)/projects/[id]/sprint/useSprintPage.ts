@@ -25,6 +25,7 @@ export function useSprintPage() {
   const [activeSprints, setActiveSprints] = useState<Sprint[]>([]);
   const [activeSprint, setActiveSprint] = useState<Sprint | null>(null);
   const activeSprintIdRef = useRef<number | null>(null);
+  const hasLoadedRef = useRef(false);
   const [futureSprints, setFutureSprints] = useState<Sprint[]>([]);
   const [capacity, setCapacity] = useState<SprintCapacity | null>(null);
   const [statuses, setStatuses] = useState<WorkflowStatus[]>([]);
@@ -100,7 +101,9 @@ export function useSprintPage() {
     }
 
     try {
-      setLoading(true);
+      // Only the first load blanks the page. Later refreshes (ticket events,
+      // drags, label edits) update in place so open modals keep their state.
+      if (!hasLoadedRef.current) setLoading(true);
       setError(null);
 
       // Fetch active sprints, future sprints, statuses, and members
@@ -167,6 +170,7 @@ export function useSprintPage() {
       console.error('Failed to fetch sprint data:', err);
       setError('Failed to load sprint data. Please try again.');
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
     }
   }, [projectId, searchParams]);

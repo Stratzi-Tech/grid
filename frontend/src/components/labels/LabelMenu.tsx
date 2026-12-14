@@ -113,7 +113,26 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
       const updated = await labelsAPI.updateLabel(projectId, label.id, { name, color: editColor });
       onUpdated(updated);
       setEditingId(null);
+      onDone?.();
     }, 'Failed to update label');
+
+  // Picking a swatch saves the colour straight away (name edits still use Save).
+  const saveColor = (label: Label, color: string) => {
+    if (color === editColor || busy) return;
+    const previous = editColor;
+    setEditColor(color);
+    run(async () => {
+      try {
+        const updated = await labelsAPI.updateLabel(projectId, label.id, { name: label.name, color });
+        onUpdated(updated);
+        setEditingId(null);
+        onDone?.();
+      } catch (err) {
+        setEditColor(previous);
+        throw err;
+      }
+    }, 'Failed to update label color');
+  };
 
   const remove = (label: Label) =>
     run(async () => {
@@ -168,6 +187,7 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
                 autoFocus
                 value={editName}
                 maxLength={30}
+                disabled={busy}
                 onChange={(e) => setEditName(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') saveEdit(label);
@@ -188,21 +208,24 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
                     key={c}
                     type="button"
                     aria-label={`Color ${c}`}
-                    onClick={() => setEditColor(c)}
+                    onClick={() => saveColor(label, c)}
+                    disabled={busy}
                     style={{
+                      opacity: busy && editColor !== c ? 0.5 : 1,
                       width: 20,
                       height: 20,
                       borderRadius: '50%',
                       background: c,
-                      cursor: 'pointer',
+                      cursor: busy ? 'default' : 'pointer',
                       border: editColor === c ? `2px solid ${tokens.colors.primary[500]}` : '1px solid rgba(0,0,0,0.12)',
                       padding: 0,
                     }}
                   />
                 ))}
               </div>
-              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                <button type="button" onClick={() => setEditingId(null)} style={{ ...iconBtn, width: 'auto', padding: '0 8px', fontSize: 12 }}>
+              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                {busy && <span style={{ marginRight: 'auto', fontSize: 12, color: '#6B7280' }}>Saving...</span>}
+                <button type="button" disabled={busy} onClick={() => setEditingId(null)} style={{ ...iconBtn, width: 'auto', padding: '0 8px', fontSize: 12 }}>
                   Cancel
                 </button>
                 <button
@@ -211,7 +234,7 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
                   onClick={() => saveEdit(label)}
                   style={{ ...iconBtn, width: 'auto', padding: '0 10px', fontSize: 12, background: tokens.colors.primary[500], color: '#fff' }}
                 >
-                  Save
+                  {busy ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </div>
