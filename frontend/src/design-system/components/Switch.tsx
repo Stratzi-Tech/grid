@@ -23,6 +23,7 @@ export const Switch: React.FC<SwitchProps> = ({ checked, onChange, disabled = fa
       onClick={() => !disabled && onChange(!checked)}
       style={{
         position: 'relative',
+        boxSizing: 'border-box',
         width: 32,
         height: 18,
         // #0052CC: the app's primary colour, same as the primary button and the
@@ -32,7 +33,7 @@ export const Switch: React.FC<SwitchProps> = ({ checked, onChange, disabled = fa
         borderRadius: tokens.borderRadius.pill,
         border: 'none',
         cursor: disabled ? 'not-allowed' : 'pointer',
-        padding: 1,
+        padding: 0,
         transition: 'background-color 200ms',
         opacity: disabled ? 0.5 : 1
       }}
@@ -40,12 +41,13 @@ export const Switch: React.FC<SwitchProps> = ({ checked, onChange, disabled = fa
       <span
         style={{
           position: 'absolute',
-          width: 16,
-          height: 16,
+          // 14px knob with an even 2px gap on every side of the 32x18 track.
+          width: 14,
+          height: 14,
           backgroundColor: tokens.colors.semantic.background.default,
           borderRadius: tokens.borderRadius.pill,
-          top: 1,
-          left: checked ? 15 : 1,
+          top: 2,
+          left: checked ? 16 : 2,
           transition: 'left 200ms'
         }}
       />

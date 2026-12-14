@@ -9,6 +9,7 @@ from pymongo import ReturnDocument
 
 from ...db.mongo import get_mongo_db
 from ...core.security import get_current_user, CurrentUser, require_admin, require_project_admin
+from ...core.ticket_access import _active_member_query, get_ticket_permissions, member_ticket_access
 from ...services.status_category import categorize_status
 from ...schemas.settings import (
   ProjectSettingsUpdate,
@@ -26,6 +27,7 @@ from ...schemas.settings import (
   ProjectMemberInvite,
   ProjectMemberUpdate,
   ProjectMemberOut,
+  MemberTicketAccessUpdate,
   AssignableUser,
   NotificationPreferencesUpdate,
   NotificationPreferencesOut,
@@ -247,6 +249,10 @@ async def get_project_members(
             "initials": _user_to_initials(resolved_name),
             "is_global_admin": is_global_admin,
             "implicit": False,
+            "ticket_access": (
+                None if is_global_admin or member.get("role") == "admin"
+                else member_ticket_access(member)
+            ),
         })
 
     # Inject global admins as implicit members. They already have access to every
@@ -496,6 +502,56 @@ async def update_project_member(
         "role": updated_member.get("role"),
         "joined_at": updated_member.get("joined_at"),
         "active": updated_member.get("active", True),
+    }
+
+
+@router.put("/{project_id}/members/{user_id}/access", response_model=ProjectMemberOut)
+async def update_member_ticket_access(
+    project_id: int,
+    user_id: int,
+    access_in: MemberTicketAccessUpdate,
+    db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    """Set a member's ticket edit / move / delete access.
+
+    Global admins always may; project admins only while member access control is on.
+    Admins' access is fixed by role, so only member and viewer rows are configurable.
+    """
+    perms = await get_ticket_permissions(db, project_id, current_user.id, current_user.email, current_user.role)
+    if not perms["manage_access"]:
+        raise HTTPException(status_code=403, detail="You can't manage member access in this project")
+
+    target_user = await db["users"].find_one({"user_number": user_id})
+    if target_user and target_user.get("role") == "admin":
+        raise HTTPException(status_code=400, detail="Global admins always have full access")
+    # Same active-row match the enforcement uses; duplicates all get the grant.
+    query = _active_member_query(project_id, (target_user or {}).get("email"), user_id)
+    rows = await db["project_members"].find(query).to_list(length=None)
+    if not rows:
+        raise HTTPException(status_code=404, detail="Member not found")
+    if any(r.get("role") == "admin" for r in rows):
+        raise HTTPException(status_code=400, detail="Project admins' access is set by their role")
+    member = rows[0]
+
+    changes = access_in.model_dump(exclude_none=True)
+    if changes:
+        access = {**member_ticket_access(member), **changes}
+        await db["project_members"].update_many(
+            query, {"$set": {"ticket_access": access, "updated_at": datetime.now(timezone.utc)}}
+        )
+        member = {**member, "ticket_access": access}
+
+    email = member.get("user_email") or (target_user or {}).get("email") or "unknown@unknown"
+    name = (target_user or {}).get("name") or email.split("@")[0]
+    return {
+        "user_id": user_id,
+        "email": email,
+        "name": name,
+        "role": member.get("role") or "member",
+        "joined_at": member.get("joined_at") or member.get("invited_at") or datetime.now(timezone.utc),
+        "active": bool(member.get("active", True)),
+        "ticket_access": member_ticket_access(member),
     }
 
 

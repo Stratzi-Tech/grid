@@ -61,6 +61,7 @@ async def get_project_settings(
         "created_at": project.get("created_at"),
         "updated_at": project.get("updated_at"),
         "project_deadline": project.get("project_deadline"),
+        "member_access_enabled": bool(project.get("member_access_enabled")),
     }
 
 
@@ -90,6 +91,11 @@ async def update_project_settings(
     if settings_in.project_deadline is not None:
         update_data["project_deadline"] = settings_in.project_deadline
 
+    if settings_in.member_access_enabled is not None:
+        if current_user.role != "admin":
+            raise HTTPException(status_code=403, detail="Only a global admin can change member access control")
+        update_data["member_access_enabled"] = settings_in.member_access_enabled
+
     update_data["updated_at"] = datetime.now(timezone.utc)
 
     # Update project
@@ -112,6 +118,7 @@ async def update_project_settings(
         "created_at": updated_project.get("created_at"),
         "updated_at": updated_project.get("updated_at"),
         "project_deadline": updated_project.get("project_deadline"),
+        "member_access_enabled": bool(updated_project.get("member_access_enabled")),
     }
 
 

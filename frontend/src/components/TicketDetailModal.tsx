@@ -2,14 +2,14 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ChevronLeft, Upload, File, XCircle, Download, MessageSquare, Paperclip, ChevronDown, Check, Calendar, User, Tag, AlertCircle, Copy, Clock, Eye, Plus, Archive, ArchiveRestore, Trash2, MoreHorizontal, ExternalLink, Camera, Link as LinkIcon } from 'lucide-react';
+import { X, ChevronLeft, Upload, File, XCircle, Download, MessageSquare, Paperclip, ChevronDown, Check, Calendar, User, Tag, AlertCircle, Copy, Clock, Eye, Plus, Archive, ArchiveRestore, Trash2, MoreHorizontal, ExternalLink, Camera, Link as LinkIcon, Lock } from 'lucide-react';
 import { ticketsAPI, Ticket, TicketFile, TicketComment, TicketUpdateData, TicketHistory, TicketDeleteImpact } from '../lib/api/tickets';
 import { tokens } from '../design-system/tokens';
 import { priorityColor, priorityLabel, PRIORITIES, type Priority } from '../lib/priority';
 import { todayLocal } from '../lib/date';
 import { sanitizeHtml } from '../lib/sanitize';
 import TicketComments from './TicketComments';
-import { Select, ButtonCore } from './ui';
+import { Select, ButtonCore, Tooltip } from './ui';
 import { Avatar } from '../design-system/components';
 import { useAuth } from '../hooks/useAuth';
 import { workflowAPI, WorkflowStatus, membersAPI, ProjectMember, labelsAPI, Label } from '../lib/api/settings';
@@ -107,6 +107,9 @@ export default function TicketDetailModal({
     hasDeleteImpact,
     isAdmin,
     isMember,
+    canEdit,
+    canMove,
+    canCreate,
     issueLinks,
     labels,
     setLabels,
@@ -202,6 +205,7 @@ export default function TicketDetailModal({
                   ticketId={ticketId}
                   isAdmin={isAdmin}
                   isMember={isMember}
+                  canEdit={canEdit}
                   user={user}
                   members={members}
                   labels={labels}
@@ -346,6 +350,7 @@ export default function TicketDetailModal({
                 onClose={onClose}
                 isAdmin={isAdmin}
                 isMember={isMember}
+                canEdit={canEdit}
                 user={user}
                 saving={saving}
                 statuses={statuses}
@@ -413,11 +418,19 @@ export default function TicketDetailModal({
                   borderRight: isMobile ? 'none' : `1px solid ${tokens.colors.neutral[200]}`,
                 }}
               >
+                {/* Shown when this user may look but not change details (ticket permissions). */}
+                {!canEdit && (isAdmin || isMember) && (
+                  <Tooltip content={<div><div style={{ fontWeight: 600 }}>View only</div><div style={{ opacity: 0.8 }}>{canMove ? 'You can move this ticket and comment. ' : 'You can comment. '}Ask a project admin for edit access.</div></div>}>
+                    <span tabIndex={0} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, padding: '2px 8px', fontSize: 12, fontWeight: 500, color: tokens.colors.neutral[700], background: tokens.colors.neutral[100], border: `1px solid ${tokens.colors.neutral[300]}`, borderRadius: 999 }}>
+                      <Lock size={12} aria-hidden /> View only
+                    </span>
+                  </Tooltip>
+                )}
                 {/* Title - Large and prominent */}
                 <input
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  disabled={!isAdmin && !isMember}
+                  disabled={!canEdit}
                   style={{
                     width: '100%',
                     border: 'none',
@@ -430,11 +443,11 @@ export default function TicketDetailModal({
                     marginBottom: 14,
                     padding: '12px 0',
                     letterSpacing: '-0.02em',
-                    cursor: isAdmin || isMember ? 'text' : 'default',
+                    cursor: canEdit ? 'text' : 'default',
                   }}
                   placeholder="Issue title"
                   onFocus={(e) => {
-                    if (isAdmin || isMember) {
+                    if (canEdit) {
                       e.target.style.backgroundColor = tokens.colors.neutral[50];
                       e.target.style.padding = '12px';
                       e.target.style.borderRadius = '6px';
@@ -456,6 +469,7 @@ export default function TicketDetailModal({
                   ticket={ticket}
                   isAdmin={isAdmin}
                   isMember={isMember}
+                  canChange={canMove}
                   saving={saving}
                   handleStatusChange={handleStatusChange}
                 />
@@ -486,7 +500,7 @@ export default function TicketDetailModal({
                   editDescription={editDescription}
                   setEditDescription={setEditDescription}
                   onImagePaste={addInlineImage}
-                  canEdit={isAdmin || isMember}
+                  canEdit={canEdit}
                   saveState={descriptionSaveState}
                   onRetrySave={retryDescriptionSave}
                 />
@@ -517,7 +531,10 @@ export default function TicketDetailModal({
                     <SubtaskList
                       projectId={projectId}
                       parentIssueId={ticketId}
-                      canEdit={isAdmin || isMember}
+                      canEdit={canEdit}
+                      canCreate={canCreate}
+                      canMove={canMove}
+                      canDelete={canDelete}
                       onSubtaskClick={handleNavigateToIssue}
                       refreshKey={subtaskRefreshKey}
                     />

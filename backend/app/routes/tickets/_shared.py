@@ -374,16 +374,6 @@ async def _subtask_ids(db: AsyncIOMotorDatabase, project_id: int, ticket_ids: Li
     ]
 
 
-def _can_delete(ticket: dict, current_user: CurrentUser) -> bool:
-    """Deletion is limited to the ticket's reporter or an admin."""
-    is_reporter = (
-        ticket.get("reporter_email") == current_user.email
-        if ticket.get("reporter_email")
-        else ticket.get("reporter_id") == current_user.id
-    )
-    return current_user.role == "admin" or is_reporter
-
-
 async def _done_status_ids(db: AsyncIOMotorDatabase, project_id: int) -> List[int]:
     """Status ids that count as finished, for subtask progress on a parent card."""
     statuses = await db["ticket_statuses"].find({"project_id": project_id}).to_list(length=None)
@@ -888,7 +878,6 @@ __all__ = [
     "validate_status_transition",
     "generate_ticket_key",
     "_subtask_ids",
-    "_can_delete",
     "_done_status_ids",
     "TicketLookups",
     "build_ticket_lookups",

@@ -24,7 +24,19 @@ export interface ProjectSettings {
   };
   created_at: string;
   updated_at?: string;
+  /** Global-admin toggle: project admins may edit tickets and manage member access. */
+  member_access_enabled?: boolean;
 }
+
+/** What a member may do to tickets besides creating them. */
+export interface TicketAccess {
+  edit: boolean;
+  move: boolean;
+  delete: boolean;
+}
+
+/** A member's access before anyone changes it (mirrors MEMBER_DEFAULTS on the server). */
+export const DEFAULT_TICKET_ACCESS: TicketAccess = { edit: false, move: true, delete: false };
 
 export interface WorkflowStatus {
   id: number;
@@ -55,6 +67,8 @@ export interface ProjectMember {
   initials?: string | null;
   is_global_admin?: boolean;
   implicit?: boolean;
+  /** Members and viewers only; null for admins, whose access is fixed by role. */
+  ticket_access?: TicketAccess | null;
 }
 
 export interface NotificationPreferences {
@@ -116,7 +130,7 @@ export const settingsAPI = {
   // Update project settings
   updateProjectSettings: async (
     projectId: number,
-    data: Partial<Pick<ProjectSettings, 'name' | 'description' | 'visibility' | 'status'>> & {
+    data: Partial<Pick<ProjectSettings, 'name' | 'description' | 'visibility' | 'status' | 'member_access_enabled'>> & {
       project_deadline?: string;
     }
   ): Promise<ProjectSettings> => {
@@ -345,6 +359,19 @@ export const membersAPI = {
         body: JSON.stringify(data),
       }
     );
+  },
+
+  // Change a member's ticket access (edit / move / delete)
+  updateMemberAccess: async (
+    projectId: number,
+    userId: number,
+    data: Partial<TicketAccess>
+  ): Promise<ProjectMember> => {
+    membersCache.invalidate(projectId);
+    return fetchAPI<ProjectMember>(`/projects/${projectId}/members/${userId}/access`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
   },
 
   // Remove member

@@ -11,6 +11,7 @@ import { BoardColumn } from '../../../../../components/board/BoardColumn';
 import type { InlineCreatePresets } from '../../../../../components/board/InlineCreateIssue';
 import { PRIORITIES, type Priority } from '../../../../../lib/priority';
 import { BulkActionBar } from '../../../../../components/board/BulkActionBar';
+import { useTicketPermissions } from '../../../../../hooks/useProjectContext';
 import DoneEvidenceModal from '../../../../../components/DoneEvidenceModal';
 import { DEFAULT_BOARD_FILTERS } from '../../../../../lib/boardFilters';
 import { ActiveFilterChips } from '../../../../../components/board/ActiveFilterChips';
@@ -65,6 +66,7 @@ function inlinePresetsFor(groupBy: string, columnKey: string): InlineCreatePrese
 
 export default function BoardPage() {
   const b = useBoardPage();
+  const ticketPerms = useTicketPermissions(b.projectId);
   // Phones show one status column at a time, picked from a strip of tabs or by swiping,
   // and keep the filter bar behind a button.
   const isMobile = useIsMobile();
@@ -370,17 +372,13 @@ export default function BoardPage() {
                 issueActions={(issue) => ({
                   // Hidden only when the issue is already assigned to me.
                   onAssignToMe:
-                    b.user && (!issue.assignee || issue.assignee.id !== b.currentMember?.user_id)
+                    ticketPerms.edit && b.user && (!issue.assignee || issue.assignee.id !== b.currentMember?.user_id)
                       ? () => b.assignToMe(issue.id)
                       : undefined,
                   onCopyLink: () => b.copyIssueLink(issue.id),
-                  onToggleArchive: () => b.toggleArchiveIssue(issue.id, !!issue.archived),
-                  // Backend allows delete only for the reporter or an admin, so don't
-                  // offer it to anyone who would just get a 403.
-                  onDelete:
-                    b.isAdmin || (b.user && issue.reporterEmail === b.user.email)
-                      ? () => b.openCardDelete(issue.id)
-                      : undefined,
+                  onToggleArchive: ticketPerms.edit ? () => b.toggleArchiveIssue(issue.id, !!issue.archived) : undefined,
+                  // Only offered to people the API would let delete (ticket permissions).
+                  onDelete: ticketPerms.delete ? () => b.openCardDelete(issue.id) : undefined,
                 })}
                 collapsed={isCollapsed}
                 fluid={isMobile}
@@ -414,8 +412,10 @@ export default function BoardPage() {
           labels={b.labels}
           sprints={b.boardSprints}
           epics={b.epics}
-          onArchive={b.archiveSelected}
-          onDelete={() => b.setShowBulkDeleteConfirm(true)}
+          onArchive={ticketPerms.edit ? b.archiveSelected : undefined}
+          onDelete={ticketPerms.delete ? () => b.setShowBulkDeleteConfirm(true) : undefined}
+          canEdit={ticketPerms.edit}
+          canMove={ticketPerms.move}
         />
       )}
 

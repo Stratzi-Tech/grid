@@ -21,7 +21,14 @@ const DONE_EVIDENCE_ERROR_FRAGMENT = "can't be marked as Done";
 interface SubtaskListProps {
   projectId: number;
   parentIssueId: number;
+  /** Change subtask fields (priority), promote, unarchive. */
   canEdit: boolean;
+  /** Add subtasks. Defaults to canEdit. */
+  canCreate?: boolean;
+  /** Tick subtasks done / open (a status change). Defaults to canEdit. */
+  canMove?: boolean;
+  /** Delete subtasks. Defaults to canEdit. */
+  canDelete?: boolean;
   onSubtaskClick: (subtaskId: number) => void;
   /** Bump to force a re-fetch — e.g. after a subtask is edited in its own modal. */
   refreshKey?: number;
@@ -31,6 +38,9 @@ export default function SubtaskList({
   projectId,
   parentIssueId,
   canEdit,
+  canCreate = canEdit,
+  canMove = canEdit,
+  canDelete = canEdit,
   onSubtaskClick,
   refreshKey = 0,
 }: SubtaskListProps) {
@@ -196,7 +206,7 @@ export default function SubtaskList({
               </span>
             )}
           </div>
-          {canEdit && (
+          {canCreate && (
             <ButtonCore
               variant="secondary"
               size="sm"
@@ -259,13 +269,15 @@ export default function SubtaskList({
               onOpenDetail={onSubtaskClick}
               onChangePriority={handleChangePriority}
               canEdit={canEdit}
+              canMove={canMove}
+              canDelete={canDelete}
             />
           ))}
         </div>
       )}
 
       {/* Both add buttons lead to the same inline composer. */}
-      {canEdit && (
+      {canCreate && (
         <div style={{ marginTop: 8 }}>
           {showCreateInline ? (
             <CreateSubtaskModal inline isOpen onClose={() => setShowCreateInline(false)} projectId={projectId} parentIssueId={parentIssueId} onSubtaskCreated={() => { void loadSubtasks(); emitTicketsChanged(projectId); }} />
@@ -306,6 +318,8 @@ export default function SubtaskList({
               onOpenDetail={onSubtaskClick}
               onChangePriority={handleChangePriority}
               canEdit={canEdit}
+              canMove={canMove}
+              canDelete={canDelete}
             />
           ))}
         </div>

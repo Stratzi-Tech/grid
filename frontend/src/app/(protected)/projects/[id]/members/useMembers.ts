@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useAuth } from '../../../../../hooks/useAuth';
-import { membersAPI, AvailableUser } from '../../../../../lib/api/settings';
+import { membersAPI, AvailableUser, TicketAccess, DEFAULT_TICKET_ACCESS } from '../../../../../lib/api/settings';
+import { useTicketPermissions } from '../../../../../hooks/useProjectContext';
 import { apiErrorMessage } from '../../../../../lib/api/client';
 import { Member, SortField, SortDirection, Toast } from './types';
 import { getInitials } from './helpers';
@@ -10,6 +11,7 @@ export function useMembers() {
   const params = useParams();
   const projectId = parseInt(params.id as string);
   const { user, isAdmin } = useAuth();
+  const { manage_access: canManageAccess, access_enabled: accessEnabled } = useTicketPermissions(projectId);
 
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
@@ -159,6 +161,22 @@ export function useMembers() {
       showToast('success', 'Member role updated successfully');
     } catch (error) {
       console.error('Failed to update member role:', error);
+    }
+  };
+
+  const handleAccessChange = async (userId: number, action: keyof TicketAccess, value: boolean) => {
+    const accessOf = (m: Member) => m.ticket_access ?? DEFAULT_TICKET_ACCESS;
+    // Optimistic: flip now; on failure revert only this action, so a quick second
+    // toggle on the same row isn't undone with it.
+    setMembers(prev => prev.map(m => m.user_id === userId ? { ...m, ticket_access: { ...accessOf(m), [action]: value } } : m));
+    try {
+      const saved = await membersAPI.updateMemberAccess(projectId, userId, { [action]: value });
+      if (saved.ticket_access) {
+        setMembers(prev => prev.map(m => m.user_id === userId ? { ...m, ticket_access: { ...accessOf(m), [action]: saved.ticket_access![action] } } : m));
+      }
+    } catch {
+      // The global API error toast already reports the failure.
+      setMembers(prev => prev.map(m => m.user_id === userId ? { ...m, ticket_access: { ...accessOf(m), [action]: !value } } : m));
     }
   };
 
@@ -320,6 +338,9 @@ export function useMembers() {
     handleAddMembers,
     handleRemoveMember,
     handleRoleChange,
+    handleAccessChange,
+    canManageAccess,
+    accessEnabled,
     handleSort,
     handleSelectAll,
     handleSelectMember,

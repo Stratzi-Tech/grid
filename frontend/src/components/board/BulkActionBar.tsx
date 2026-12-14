@@ -39,6 +39,10 @@ export interface BulkActionBarProps {
   onArchive?: () => Promise<void> | void;
   /** Delete the selected issues. The caller owns the confirmation. */
   onDelete?: () => void;
+  /** Field actions (assign, priority, labels, sprint, epic). Default true. */
+  canEdit?: boolean;
+  /** The Status action. Default true. */
+  canMove?: boolean;
 }
 
 const PRIORITY_OPTIONS: { id: NonNullable<TicketBulkUpdateFields['priority']>; name: string }[] =
@@ -67,6 +71,8 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
   emphasizeSprint = false,
   onArchive,
   onDelete,
+  canEdit = true,
+  canMove = true,
 }) => {
   const [open, setOpen] = useState<ActionKind | null>(null);
   const [labelInput, setLabelInput] = useState('');
@@ -446,9 +452,12 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
   );
 
   // Order with sprint emphasis on backlog
-  const actionButtons = emphasizeSprint
+  const allButtons = emphasizeSprint
     ? [SprintButton, AssignButton, StatusButton, PriorityButton, AddLabelButton, RemoveLabelButton, EpicButton]
     : [AssignButton, StatusButton, PriorityButton, AddLabelButton, RemoveLabelButton, SprintButton, EpicButton];
+  // Status needs "move"; every other field action needs "edit".
+  const actionButtons = allButtons.filter((button) =>
+    button === StatusButton ? canMove : canEdit);
 
   return (
     <div

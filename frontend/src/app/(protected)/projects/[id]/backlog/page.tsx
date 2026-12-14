@@ -8,6 +8,7 @@ import CreateSprintModal from '../../../../../components/CreateSprintModal';
 import CompleteSprintModal from '../../../../../components/CompleteSprintModal';
 import StartSprintModal from '../../../../../components/StartSprintModal';
 import { BulkActionBar } from '../../../../../components/board/BulkActionBar';
+import { useTicketPermissions } from '../../../../../hooks/useProjectContext';
 import { COLORS } from './constants';
 import { BacklogTicket } from './types';
 import { useBacklog } from './useBacklog';
@@ -86,6 +87,7 @@ export default function BacklogPage() {
     handleCompleteSprint,
     confirmCompleteSprint,
   } = useBacklog();
+  const ticketPerms = useTicketPermissions();
 
   // Full-screen loader only on the initial load; page navigation dims the list
   // in place instead (the pager shows a "Loading…" label).
@@ -238,6 +240,8 @@ export default function BacklogPage() {
             sprints={sprints}
             epics={epicsList}
             emphasizeSprint
+            canEdit={ticketPerms.edit}
+            canMove={ticketPerms.move}
           />
         </div>
       )}

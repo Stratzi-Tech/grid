@@ -18,6 +18,10 @@ interface SubtaskItemProps {
   onOpenDetail: (subtaskId: number) => void;
   onChangePriority?: (subtaskId: number, priority: SubtaskPriority) => void;
   canEdit: boolean;
+  /** Tick done / reopen. Defaults to canEdit. */
+  canMove?: boolean;
+  /** Delete. Defaults to canEdit. */
+  canDelete?: boolean;
 }
 
 export default function SubtaskItem({
@@ -29,6 +33,8 @@ export default function SubtaskItem({
   onOpenDetail,
   onChangePriority,
   canEdit,
+  canMove = canEdit,
+  canDelete = canEdit,
 }: SubtaskItemProps) {
   const [isToggling, setIsToggling] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -74,7 +80,7 @@ export default function SubtaskItem({
 
   const handleToggle = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!canEdit || isToggling) return;
+    if (!canMove || isToggling) return;
 
     try {
       setIsToggling(true);
@@ -101,7 +107,7 @@ export default function SubtaskItem({
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!canEdit || isDeleting) return;
+    if (!canDelete || isDeleting) return;
 
     if (confirm('Are you sure you want to delete this subtask?')) {
       try {
@@ -172,7 +178,7 @@ export default function SubtaskItem({
         ) : (
           <div style={{ width: 22, height: 22, flexShrink: 0 }} />
         )
-      ) : canEdit ? (
+      ) : canMove ? (
         <button
           onClick={handleToggle}
           disabled={isToggling}
@@ -183,7 +189,7 @@ export default function SubtaskItem({
             border: `1.5px solid ${subtask.completed ? tokens.colors.success[600] : tokens.colors.neutral[400]}`,
             borderRadius: '50%',
             backgroundColor: subtask.completed ? tokens.colors.success[600] : 'white',
-            cursor: canEdit ? 'pointer' : 'default',
+            cursor: canMove ? 'pointer' : 'default',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -427,7 +433,7 @@ export default function SubtaskItem({
             <ArrowUpRight size={15} />
           </button>
         )}
-        {canEdit && (
+        {canDelete && (
           <button
             onClick={handleDelete}
             disabled={isDeleting}

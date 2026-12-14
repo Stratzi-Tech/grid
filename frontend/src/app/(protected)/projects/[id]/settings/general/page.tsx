@@ -1,10 +1,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Archive, Check, FolderOpen, ShieldAlert } from 'lucide-react';
+import { Archive, Check, FolderOpen, Info, ShieldAlert, UserCog } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useProjectContext, useProjectIdParam } from '@/hooks/useProjectContext';
-import { ButtonCore, ConfirmDialog } from '@/components/ui';
+import { ButtonCore, ConfirmDialog, Tooltip } from '@/components/ui';
+import { useToast } from '@/components/ui/Toast';
+import { Switch } from '@/design-system/components';
+import { useAuth } from '@/hooks/useAuth';
+import { MemberAccessHelp } from '@/components/projectSettings/MemberAccessHelp';
 import { SettingsField, SettingsNotice, SettingsPanel, settingsStyles as s } from '@/components/projectSettings/SettingsUI';
 import { apiErrorMessage } from '@/lib/api/client';
 import { settingsAPI, ProjectSettings } from '@/lib/api/settings';
@@ -23,6 +27,9 @@ export default function GeneralSettings() {
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [togglingAccess, setTogglingAccess] = useState(false);
+  const { isAdmin } = useAuth();
+  const toast = useToast();
   useEffect(() => {
     if (!projectId) return;
     let active = true;
@@ -65,6 +72,18 @@ export default function GeneralSettings() {
     } catch (e: unknown) { setError(apiErrorMessage(e, 'Could not archive project')); setConfirmArchive(false); }
     finally { setArchiving(false); }
   }
+  async function setMemberAccess(next: boolean) {
+    if (!projectId || togglingAccess) return;
+    setTogglingAccess(true);
+    try {
+      const updated = await settingsAPI.updateProjectSettings(projectId, { member_access_enabled: next });
+      setSettings(prev => prev ? { ...prev, member_access_enabled: updated.member_access_enabled } : prev);
+      toast.success(next ? 'Project admins can now manage access' : 'Access is managed by global admins only');
+      await refresh();
+    } catch {
+      // The global API error toast already reports the failure.
+    } finally { setTogglingAccess(false); }
+  }
   if (loading) return <div className={s.empty} role="status">Loading project details…</div>;
   if (!settings) return <SettingsNotice kind="error">{error || 'Project settings could not be loaded.'}</SettingsNotice>;
   return <div className={s.stack}>
@@ -82,6 +101,17 @@ export default function GeneralSettings() {
         </fieldset>
       </SettingsPanel>
     </form>
+    {isAdmin && <SettingsPanel title="Member access" description="Who can change ticket permissions in this project." icon={<UserCog size={17} />}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '14px 0' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span className={s.fieldLabel}>Project admins manage access</span>
+          <Tooltip content={<MemberAccessHelp />} maxWidth={280}>
+            <span tabIndex={0} aria-label="How member access works" style={{ display: 'inline-flex', color: '#6B778C', cursor: 'help' }}><Info size={14} /></span>
+          </Tooltip>
+        </div>
+        <Switch checked={!!settings.member_access_enabled} onChange={setMemberAccess} disabled={togglingAccess} ariaLabel="Project admins manage access" />
+      </div>
+    </SettingsPanel>}
     <SettingsPanel title="Archive project" description="Move this project out of your active workspace." icon={<ShieldAlert size={17} />} danger>
       <div className={s.dangerRow} style={{ paddingInline: 0 }}><div><h4>Finished working on this project?</h4><p>Archiving affects everyone in the project. Review any unsaved changes first.</p></div><ButtonCore variant="danger" leftIcon={<Archive size={14} />} onClick={() => setConfirmArchive(true)} disabled={dirty || saving || archiving}>Archive project</ButtonCore></div>
     </SettingsPanel>

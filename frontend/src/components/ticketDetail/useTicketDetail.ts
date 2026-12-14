@@ -16,6 +16,7 @@ import TicketComments from '../TicketComments';
 import { Select, ButtonCore } from '../ui';
 import { Avatar } from '../../design-system/components';
 import { useAuth } from '../../hooks/useAuth';
+import { useTicketPermissions } from '../../hooks/useProjectContext';
 import { workflowAPI, WorkflowStatus, membersAPI, ProjectMember, labelsAPI, Label } from '../../lib/api/settings';
 import { epicsApi, EpicListItem } from '../../lib/api/epics';
 import { sprintsAPI, Sprint } from '../../lib/api/sprints';
@@ -75,7 +76,7 @@ export function useTicketDetail({
   const inlineUploadCount = useRef(0);
   let trackInlineImage: (attachmentId: string) => void = () => undefined;
   const addInlineImage = async (file: File): Promise<InlineImageResult> => {
-    if (!isAdmin && !isMember) throw new Error('You cannot edit this ticket.');
+    if (!canEdit) throw new Error('You cannot edit this ticket.');
     if (file.size > 10 * 1024 * 1024) throw new Error('That image is larger than 10 MB.');
     inlineUploadCount.current += 1; setUploadingScreenshot(true);
     try {
@@ -93,6 +94,10 @@ export function useTicketDetail({
 
   // For editing fields
   const { user, isAdmin, isMember, loading: authLoading } = useAuth();
+  // Ticket permissions on this project (the API enforces the same rules).
+  const ticketPerms = useTicketPermissions(projectId);
+  const canEdit = (isAdmin || isMember) && ticketPerms.edit;
+  const canMove = (isAdmin || isMember) && ticketPerms.move;
   const toast = useToast();
   const [statuses, setStatuses] = useState<WorkflowStatus[]>([]);
   const [members, setMembers] = useState<ProjectMember[]>([]);
@@ -198,7 +203,7 @@ export function useTicketDetail({
       const isInInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
 
       // Cmd/Ctrl + Enter to save and close
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && (isAdmin || isMember)) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canEdit) {
         e.preventDefault();
         handleSave();
         return;
@@ -208,7 +213,7 @@ export function useTicketDetail({
       if (isInInput) return;
 
       // E to edit description
-      if (e.key === 'e' && (isAdmin || isMember)) {
+      if (e.key === 'e' && canEdit) {
         e.preventDefault();
         const descriptionField = document.querySelector('[data-ticket-description] .ProseMirror') as HTMLElement | null;
         descriptionField?.focus();
@@ -216,14 +221,14 @@ export function useTicketDetail({
       }
 
       // A to assign to me
-      if (e.key === 'a' && (isAdmin || isMember) && user) {
+      if (e.key === 'a' && canEdit && user) {
         e.preventDefault();
         setEditAssigneeId(user.id);
         return;
       }
 
       // I to toggle status dropdown (for sprint-like interaction)
-      if (e.key === 'i' && (isAdmin || isMember)) {
+      if (e.key === 'i' && canMove) {
         e.preventDefault();
         setShowStatusDropdown((prev) => !prev);
         return;
@@ -304,7 +309,7 @@ export function useTicketDetail({
       };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, onClose, isAdmin, isMember, projectId, ticketId, user, selectedSubtaskId]);
+  }, [isOpen, onClose, isAdmin, isMember, canEdit, canMove, projectId, ticketId, user, selectedSubtaskId]);
 
   // Keep ?ticketId= (when the page uses it) pointing at the ticket on top: the nested
   // subtask while it is open, this ticket again once it closes.
@@ -486,7 +491,7 @@ export function useTicketDetail({
   const savedDescription = ticket?.description || '';
   const savedTicketId = ticket?.id;
   useEffect(() => {
-    if (!ticketLoaded || (!isAdmin && !isMember)) return;
+    if (!ticketLoaded || !canEdit) return;
     if (editDescription === savedDescription) {
       setDescriptionSaveState((state) => (state === 'error' ? state : 'saved'));
       return;
@@ -494,7 +499,7 @@ export function useTicketDetail({
     setDescriptionSaveState((state) => (state === 'saving' ? state : 'dirty'));
     const timer = window.setTimeout(() => void saveDescription(), 1000);
     return () => window.clearTimeout(timer);
-  }, [editDescription, savedDescription, savedTicketId, ticketLoaded, isAdmin, isMember, saveDescription]);
+  }, [editDescription, savedDescription, savedTicketId, ticketLoaded, canEdit, saveDescription]);
 
   // Opening another ticket, or leaving: send what is waiting for the one being left.
   useEffect(
@@ -510,7 +515,7 @@ export function useTicketDetail({
   // main Save button — this is the field users most often expect to "just stick".
   /** Switch between Story / Task / Bug. Optimistic; reverts if the save fails (the API layer toasts why). */
   const handleTypeChange = async (newType: 'story' | 'task' | 'bug') => {
-    if (!ticket || (!isAdmin && !isMember) || newType === ticket.type) return;
+    if (!ticket || !canEdit || newType === ticket.type) return;
     const previousType = ticket.type;
     setTicket((prev) => (prev ? { ...prev, type: newType } : prev));
     try {
@@ -526,7 +531,7 @@ export function useTicketDetail({
   };
 
   const handlePriorityChange = async (newPriority: Priority) => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canEdit) return;
 
     const previousPriority = editPriority;
     setEditPriority(newPriority);
@@ -587,7 +592,7 @@ export function useTicketDetail({
   // there isn't one we ask for an MR link or a comment via DoneEvidenceModal. The backend
   // also enforces this as a safety net.
   const handleStatusChange = async (newStatusId: number) => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canMove) return;
 
     setShowStatusDropdown(false);
 
@@ -643,7 +648,8 @@ export function useTicketDetail({
     statuses.find((status) => status.id === editStatusId)?.color || tokens.colors.neutral[400];
 
   // Only the reporter or an admin may delete; the backend enforces the same rule.
-  const canDelete = !!ticket && (isAdmin || ticket.reporter?.email === user?.email);
+  const canDelete = !!ticket && (isAdmin || isMember) && ticketPerms.delete;
+  const canCreate = (isAdmin || isMember) && ticketPerms.create;
 
   const hasDeleteImpact =
     !!deleteImpact &&
@@ -653,7 +659,7 @@ export function useTicketDetail({
       deleteImpact.worklogs > 0);
 
   const handleToggleArchive = async () => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canEdit) return;
 
     setArchiving(true);
     try {
@@ -703,7 +709,7 @@ export function useTicketDetail({
 
   const handleSave = async () => {
     if (hasPendingImages(editDescription) || uploadingScreenshot) { toast.error('Wait for the screenshot uploads to finish.'); return; }
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canEdit) return;
 
     try {
       setSaving(true);
@@ -762,7 +768,7 @@ export function useTicketDetail({
 
   // Details rail: save a single field change directly to the API without diffing state.
   const saveFieldDirectly = async (updates: TicketUpdateData) => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canEdit) return;
     try {
       setSaving(true);
       await ticketsAPI.updateTicket(projectId, ticketId, updates);
@@ -988,6 +994,9 @@ export function useTicketDetail({
     activeTab,
     authLoading,
     canDelete,
+    canEdit,
+    canMove,
+    canCreate,
     currentStatusColor,
     deleteImpact,
     deleting,

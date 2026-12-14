@@ -23,6 +23,8 @@ interface StickyHeaderProps {
   onClose: () => void;
   isAdmin: boolean;
   isMember: boolean;
+  /** May change ticket fields. Defaults to isAdmin || isMember. */
+  canEdit?: boolean;
   user: { id: number } | null;
   saving: boolean;
   statuses: WorkflowStatus[];
@@ -69,7 +71,7 @@ interface StickyHeaderProps {
  *  priority pickers, and the actions row (copy, watch, more-menu, save, close). */
 export function StickyHeader({
   compact = false,
-  ticket, projectId, ticketId, onClose, isAdmin, isMember, user, saving,
+  ticket, projectId, ticketId, onClose, isAdmin, isMember, canEdit: canEditProp, user, saving,
   statuses, epics, editStatusId, editPriority, parentTicket, currentStatusColor,
   canDelete, hasChanges,
   showStatusDropdown, setShowStatusDropdown, showPriorityDropdown, setShowPriorityDropdown,
@@ -81,6 +83,7 @@ export function StickyHeader({
   handleStatusChange, handlePriorityChange, handleTypeChange, handleSave, handleToggleArchive,
   openDeleteConfirm, handleNavigateToIssue, loadTicketData,
 }: StickyHeaderProps) {
+  const canEdit = canEditProp ?? (isAdmin || isMember);
   const toast = useToast();
   const isWatching = Boolean(ticket.watchers?.some((w: any) => w.user_id === user?.id));
   const toggleWatch = async () => {
@@ -137,7 +140,7 @@ export function StickyHeader({
                     {/* Issue Type Badge */}
                     <IssueTypePicker
                       type={ticket.type ?? 'task'}
-                      editable={(isAdmin || isMember) && (SWITCHABLE_TYPES as readonly string[]).includes(ticket.type ?? 'task')}
+                      editable={canEdit && (SWITCHABLE_TYPES as readonly string[]).includes(ticket.type ?? 'task')}
                       saving={saving}
                       onChange={handleTypeChange}
                     />
@@ -194,7 +197,7 @@ export function StickyHeader({
                   })()}
 
                   <div style={{ position: 'relative' }} ref={priorityDropdownRef}>
-                    {isAdmin || isMember ? (
+                    {canEdit ? (
                       <button
                         ref={priorityButtonRef}
                         onClick={() => {
@@ -465,7 +468,7 @@ export function StickyHeader({
                               label: ticket.archived ? 'Unarchive' : 'Archive',
                               icon: ticket.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />,
                               run: handleToggleArchive,
-                              show: true,
+                              show: canEdit,
                               danger: false,
                             },
                             {
@@ -518,7 +521,7 @@ export function StickyHeader({
                   {/* Save Button — only present when there is a change to commit.
                       Hidden while the Details rail is in edit mode, which shows its
                       own Save/Cancel and would otherwise give two Save buttons. */}
-                  {(isAdmin || isMember) && (hasChanges() || saving) && (
+                  {canEdit && (hasChanges() || saving) && (
                     <ButtonCore
                       variant="primary"
                       size="sm"

@@ -18,7 +18,7 @@ import {
   CornerDownRight,
 } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
-import { priorityColor, type Priority } from '../../lib/priority';
+import { normalizePriority, priorityColor, PRIORITY_LABELS, type Priority } from '../../lib/priority';
 import { IssueTypeTile } from '../issue/issueTypeMeta';
 
 export interface IssueCardData {
@@ -73,36 +73,48 @@ interface IssueCardProps {
   actions?: Omit<IssueCardActions, 'onOpen'>;
 }
 
-// Priority indicator
+// Priority chip: arrow glyph + label, so priority reads without opening the ticket.
+/** Dot + label, colored like the ticket modal's Priority dropdown. */
 const PriorityIndicator: React.FC<{ priority?: string }> = ({ priority }) => {
-  if (!priority) return null;
-
-  const color = priorityColor(priority);
-
+  const level = normalizePriority(priority);
+  if (!level) return null;
+  const color = priorityColor(level);
   return (
-    <div
+    <span
+      aria-label={`Priority: ${PRIORITY_LABELS[level]}`}
       style={{
-        width: 16,
-        height: 16,
-        display: 'flex',
+        display: 'inline-flex',
         alignItems: 'center',
-        justifyContent: 'center',
+        gap: 6,
+        height: 20,
+        padding: '0 8px 0 7px',
+        borderRadius: 999,
+        // Faint wash of the priority colour, so the pill belongs to it without shouting.
+        background: `${color}0F`,
+        boxShadow: `inset 0 0 0 1px ${color}29`,
+        color: tokens.colors.neutral[800],
+        fontSize: 'var(--text-caption)',
+        fontWeight: 600,
+        letterSpacing: 0.1,
+        lineHeight: 1,
+        whiteSpace: 'nowrap',
+        fontFamily: tokens.fontFamily.sans,
       }}
-      title={`Priority: ${priority.toUpperCase()}`}
     >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <path d="M8 2L10 6H6L8 2Z" fill={color} />
-        {priority === 'urgent' && (
-          <>
-            <path d="M8 6L10 10H6L8 6Z" fill={color} />
-            <path d="M8 10L10 14H6L8 10Z" fill={color} />
-          </>
-        )}
-        {priority === 'high' && (
-          <path d="M8 6L10 10H6L8 6Z" fill={color} />
-        )}
-      </svg>
-    </div>
+      <span
+        aria-hidden
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: '50%',
+          background: color,
+          // Soft halo makes the dot read as a status light.
+          boxShadow: `0 0 0 2.5px ${color}33`,
+          flexShrink: 0,
+        }}
+      />
+      {PRIORITY_LABELS[level]}
+    </span>
   );
 };
 
@@ -602,6 +614,8 @@ export const IssueCard: React.FC<IssueCardProps> = ({
 
         {/* Right: Priority + Due date */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <PriorityIndicator priority={issue.priority} />
+
           {/* Due date */}
           {issue.dueDate && (
             <div
@@ -628,8 +642,6 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             </div>
           )}
 
-          {/* Priority indicator */}
-          <PriorityIndicator priority={issue.priority} />
         </div>
       </div>
     </div>

@@ -21,6 +21,7 @@ from ...core.storage import get_storage, serve_stored_file
 from ...db.mongo import get_mongo_db
 from ...db.queries import NOT_ARCHIVED
 from ...core.security import get_current_user, CurrentUser, require_admin
+from ...core.ticket_access import require_ticket_permission
 from ...schemas.tickets import (
     TicketPage,
     TicketPromote,
@@ -58,10 +59,11 @@ async def bulk_delete_tickets(
     db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
-    """Delete several tickets. Same permission rule as single delete: admin or reporter."""
+    """Delete several tickets. Same permission rule as single delete."""
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
+    await require_ticket_permission(db, project_id, current_user, ["delete"])
 
-    # Fetch and authorize the whole batch up front, then cascade once - a per-ticket
+    # Fetch the whole batch up front, then cascade once - a per-ticket
     # find + cascade loop would be ~10 round-trips per selected ticket.
     found = {
         t["ticket_number"]: t
@@ -77,8 +79,6 @@ async def bulk_delete_tickets(
         ticket = found.get(tnum)
         if not ticket:
             errors.append({"ticket_number": tnum, "error": "Not found"})
-        elif not _can_delete(ticket, current_user):
-            errors.append({"ticket_number": tnum, "error": "Only the ticket creator or an admin can delete this ticket"})
         else:
             deletable.append(tnum)
 
@@ -98,6 +98,11 @@ async def bulk_update_tickets(
 ):
     """Apply the same set of updates to multiple tickets atomically per-ticket."""
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
+    fields = payload.updates.model_dump(exclude_none=True)
+    await require_ticket_permission(
+        db, project_id, current_user,
+        {"move" if f == "status_id" else "edit" for f in fields},
+    )
 
     tickets_collection = db["tickets"]
     statuses_collection = db["ticket_statuses"]
@@ -229,6 +234,8 @@ async def move_ticket(
     })
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
+    if ticket.get("status_id") != move_request.status_id:
+        await require_ticket_permission(db, project_id, current_user, ["move"])
 
     # Verify status exists
     status_doc = await statuses_collection.find_one({

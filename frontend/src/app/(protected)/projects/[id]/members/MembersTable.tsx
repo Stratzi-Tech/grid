@@ -1,7 +1,10 @@
 import React from 'react';
-import { Users, Crown, ChevronUp, ChevronDown, ChevronsUpDown, Trash2 } from 'lucide-react';
+import { Users, Crown, ChevronUp, ChevronDown, ChevronsUpDown, Trash2, Info, Lock } from 'lucide-react';
 import { tokens } from '../../../../../design-system/tokens';
-import { Select } from '@/components/ui';
+import { Select, Tooltip } from '@/components/ui';
+import { MemberAccessHelp } from '@/components/projectSettings/MemberAccessHelp';
+import type { TicketAccess } from '../../../../../lib/api/settings';
+import { MemberAccessCell } from './MemberAccessCell';
 import { Avatar } from '@/design-system/components';
 import { Member, SortField, SortDirection } from './types';
 import { getRoleBadgeConfig, formatLastActive } from './helpers';
@@ -23,6 +26,9 @@ interface MembersTableProps {
   onSelectMember: (userId: number, checked: boolean) => void;
   isProjectAdmin: boolean;
   onRoleChange: (userId: number, role: 'admin' | 'member' | 'viewer') => void;
+  canManageAccess: boolean;
+  accessEnabled: boolean;
+  onAccessChange: (userId: number, action: keyof TicketAccess, value: boolean) => void;
   onDeleteMember: (member: Member) => void;
   currentPage: number;
   setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
@@ -51,6 +57,9 @@ export function MembersTable({
   onSelectMember,
   isProjectAdmin,
   onRoleChange,
+  canManageAccess,
+  accessEnabled,
+  onAccessChange,
   onDeleteMember,
   currentPage,
   setCurrentPage,
@@ -77,13 +86,14 @@ export function MembersTable({
           width: '100%',
           borderCollapse: 'collapse',
           tableLayout: 'fixed',
-          minWidth: '860px',
+          minWidth: '1000px',
         }}>
           {/* Fixed column widths so headers/cells never shift when sorting. */}
           <colgroup>
             <col style={{ width: '48px' }} />
             <col style={{ width: 'auto' }} />
             <col style={{ width: '200px' }} />
+            <col style={{ width: '140px' }} />
             <col style={{ width: '170px' }} />
             <col style={{ width: '150px' }} />
             <col style={{ width: '100px' }} />
@@ -121,6 +131,26 @@ export function MembersTable({
                   {sortIcon('role')}
                 </div>
               </th>
+              <th style={{ ...sortableHeaderStyle, cursor: 'default' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: tokens.spacing[1.5] }}>
+                  <span>Access</span>
+                  <Tooltip
+                    maxWidth={280}
+                    content={canManageAccess ? <MemberAccessHelp /> : (
+                      <div>
+                        <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                          {accessEnabled ? 'View only. Only admins can change access.' : 'View only. Only global admins can change access while "Project admins manage access" is off.'}
+                        </div>
+                        <MemberAccessHelp />
+                      </div>
+                    )}
+                  >
+                    <span tabIndex={0} aria-label={canManageAccess ? 'How ticket access works' : 'Access is view only'} style={{ display: 'inline-flex', color: tokens.colors.neutral[500], cursor: 'help' }}>
+                      {canManageAccess ? <Info size={14} /> : <Lock size={14} />}
+                    </span>
+                  </Tooltip>
+                </div>
+              </th>
               <th onClick={() => onSort('assignedIssues')} style={sortableHeaderStyle}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: tokens.spacing[2] }}>
                   <span>Assigned Issues</span>
@@ -148,7 +178,7 @@ export function MembersTable({
           <tbody>
             {paginatedMembers.length === 0 ? (
               <tr>
-                <td colSpan={6} style={{
+                <td colSpan={7} style={{
                   padding: tokens.spacing[16],
                   textAlign: 'center',
                 }}>
@@ -306,6 +336,14 @@ export function MembersTable({
                           {roleBadge.label}
                         </div>
                       )}
+                    </td>
+                    <td style={{ padding: tokens.spacing[4] }}>
+                      <MemberAccessCell
+                        member={member}
+                        accessEnabled={accessEnabled}
+                        canManage={canManageAccess}
+                        onChange={onAccessChange}
+                      />
                     </td>
                     <td style={{ padding: tokens.spacing[4] }}>
                       <div style={{

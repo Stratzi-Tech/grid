@@ -21,6 +21,7 @@ from ...core.storage import get_storage, serve_stored_file
 from ...db.mongo import get_mongo_db
 from ...db.queries import NOT_ARCHIVED
 from ...core.security import get_current_user, CurrentUser, require_admin
+from ...core.ticket_access import require_ticket_permission
 from ...schemas.tickets import (
     TicketPage,
     TicketPromote,
@@ -506,7 +507,6 @@ async def delete_ticket(
 
     tickets_collection = db["tickets"]
 
-    # Check if user is admin or ticket creator
     ticket = await tickets_collection.find_one({
         "ticket_number": ticket_id,
         "project_id": project_id
@@ -514,8 +514,7 @@ async def delete_ticket(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    if not _can_delete(ticket, current_user):
-        raise HTTPException(status_code=403, detail="Only ticket creator or admin can delete tickets")
+    await require_ticket_permission(db, project_id, current_user, ["delete"])
 
     await _delete_ticket_cascade(db, project_id, [ticket_id])
 

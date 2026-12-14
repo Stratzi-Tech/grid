@@ -46,6 +46,9 @@ export default function TeamMembersPage() {
     handleAddMembers,
     handleRemoveMember,
     handleRoleChange,
+    handleAccessChange,
+    canManageAccess,
+    accessEnabled,
     handleSort,
     handleSelectAll,
     handleSelectMember,
@@ -134,6 +137,9 @@ export default function TeamMembersPage() {
           onSelectMember={handleSelectMember}
           isProjectAdmin={isProjectAdmin}
           onRoleChange={handleRoleChange}
+          canManageAccess={canManageAccess}
+          accessEnabled={accessEnabled}
+          onAccessChange={handleAccessChange}
           onDeleteMember={setMemberToDelete}
           currentPage={currentPage}
           setCurrentPage={setCurrentPage}

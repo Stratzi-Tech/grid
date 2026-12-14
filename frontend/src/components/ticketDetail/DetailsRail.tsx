@@ -22,6 +22,8 @@ interface DetailsRailProps {
   ticketId: number;
   isAdmin: boolean;
   isMember: boolean;
+  /** May change ticket fields. Defaults to isAdmin || isMember. */
+  canEdit?: boolean;
   user: { id: number } | null;
   members: ProjectMember[];
   labels: Label[];
@@ -49,13 +51,14 @@ interface DetailsRailProps {
 /** Right-column metadata rail: assignee, labels, epic, sprint, due date and the
  *  merge-request field, each editable in place. */
 export function DetailsRail({
-  ticket, projectId, ticketId, isAdmin, isMember, user,
+  ticket, projectId, ticketId, isAdmin, isMember, canEdit: canEditProp, user,
   members, labels, setLabels, epics, sprints,
   editAssigneeId, setEditAssigneeId, editLabelIds, setEditLabelIds,
   editEpicId, setEditEpicId, editSprintId, setEditSprintId,
   editDueDate, setEditDueDate, editMergeRequestUrl, setEditMergeRequestUrl,
   mrError, setMrError, loadTicketData, saveFieldDirectly, stacked = false,
 }: DetailsRailProps) {
+  const canEdit = canEditProp ?? (isAdmin || isMember);
   return (
               <div
                 style={{
@@ -101,7 +104,7 @@ export function DetailsRail({
                     ghost-quiet controls that reveal on hover; read-only span for viewers. */}
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   <DetailRow label="Assignee">
-                    {(isAdmin || isMember) ? (
+                    {canEdit ? (
                       <Select<number>
                         value={editAssigneeId}
                         onChange={(next) => {
@@ -145,7 +148,7 @@ export function DetailsRail({
                   </DetailRow>
 
                   <DetailRow label="Epic">
-                    {(isAdmin || isMember) ? (
+                    {canEdit ? (
                       <Select<number>
                         value={editEpicId}
                         onChange={(next) => {
@@ -170,7 +173,7 @@ export function DetailsRail({
                   </DetailRow>
 
                   <DetailRow label="Sprint">
-                    {(isAdmin || isMember) ? (
+                    {canEdit ? (
                       <Select<number>
                         value={editSprintId}
                         onChange={(next) => {
@@ -195,7 +198,7 @@ export function DetailsRail({
                   </DetailRow>
 
                   <DetailRow label="Labels" align="flex-start">
-                    {(isAdmin || isMember) ? (
+                    {canEdit ? (
                       <LabelPicker
                         projectId={projectId}
                         labels={labels}
@@ -231,10 +234,9 @@ export function DetailsRail({
                     )}
                   </DetailRow>
 
-                  {/* A due date can be ADDED when the ticket has none, but once set it
-                      is locked — the product treats an existing due date as fixed. */}
+                  {/* Anyone with edit access can set or change the due date. */}
                   <DetailRow label="Due date">
-                    {(isAdmin || isMember) && !ticket.due_date ? (
+                    {canEdit ? (
                       <input
                         type="date"
                         value={editDueDate ? editDueDate.slice(0, 10) : ''}
@@ -280,7 +282,7 @@ export function DetailsRail({
                   </DetailRow>
 
                   <DetailRow label="Merge request" align="flex-start">
-                    <MergeRequestField key={ticketId} value={editMergeRequestUrl} savedValue={ticket.merge_request_url || ''} editable={isAdmin || isMember} error={mrError} onChange={setEditMergeRequestUrl} onError={setMrError} onSave={value => saveFieldDirectly({ merge_request_url: value })} />
+                    <MergeRequestField key={ticketId} value={editMergeRequestUrl} savedValue={ticket.merge_request_url || ''} editable={canEdit} error={mrError} onChange={setEditMergeRequestUrl} onError={setMrError} onSave={value => saveFieldDirectly({ merge_request_url: value })} />
                   </DetailRow>
 
                 </div>

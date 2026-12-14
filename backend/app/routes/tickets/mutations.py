@@ -21,6 +21,11 @@ from ...core.storage import get_storage, serve_stored_file
 from ...db.mongo import get_mongo_db
 from ...db.queries import NOT_ARCHIVED
 from ...core.security import get_current_user, CurrentUser, require_admin
+from ...core.ticket_access import changed_actions, require_ticket_permission
+
+# Fields where an explicit null is a real change (clearing it); for the rest the
+# handler ignores None, so None must not count as a change either.
+NULLABLE_UPDATE_FIELDS = {"assignee_email", "epic_id", "parent_id", "sprint_id", "merge_request_url"}
 from ...schemas.tickets import (
     TicketPage,
     TicketPromote,
@@ -72,6 +77,13 @@ async def update_ticket(
     })
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
+
+    # Permission gate: a status change needs "move", any other changed field "edit".
+    requested = {
+        k: v for k, v in ticket_update.model_dump(exclude_unset=True).items()
+        if v is not None or k in NULLABLE_UPDATE_FIELDS
+    }
+    await require_ticket_permission(db, project_id, current_user, changed_actions(ticket, requested))
 
     # --- Due / start date gate (mirrors the frontend; this was previously
     # frontend-only, so the API accepted values the UI rejects). Validate only when a
@@ -413,6 +425,7 @@ async def promote_subtask(
     One call does both and records why.
     """
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
+    await require_ticket_permission(db, project_id, current_user, ["edit"])
 
     tickets_collection = db["tickets"]
     ticket = await tickets_collection.find_one({"ticket_number": ticket_id, "project_id": project_id})
@@ -464,6 +477,7 @@ async def archive_ticket(
 ):
     """Archive a ticket: hide it from the board, backlog, sprint and search. Reversible."""
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
+    await require_ticket_permission(db, project_id, current_user, ["edit"])
     ticket = await _set_archived(db, project_id, ticket_id, True, current_user.email)
     return await _ticket_out(db, project_id, ticket)
 
@@ -477,6 +491,7 @@ async def unarchive_ticket(
 ):
     """Restore an archived ticket back onto the work surfaces."""
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
+    await require_ticket_permission(db, project_id, current_user, ["edit"])
     ticket = await _set_archived(db, project_id, ticket_id, False, current_user.email)
     return await _ticket_out(db, project_id, ticket)
 

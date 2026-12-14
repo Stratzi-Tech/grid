@@ -10,12 +10,14 @@ interface StatusPipelineProps {
   ticket: Ticket;
   isAdmin: boolean;
   isMember: boolean;
+  /** May change status. Defaults to isAdmin || isMember. */
+  canChange?: boolean;
   saving: boolean;
   handleStatusChange: (statusId: number) => void;
 }
 
 /** Workflow statuses shown as a one-click pipeline (current step highlighted). */
-export function StatusPipeline({ statuses, editStatusId, ticket, isAdmin, isMember, saving, handleStatusChange }: StatusPipelineProps) {
+export function StatusPipeline({ statuses, editStatusId, ticket, isAdmin, isMember, canChange: canChangeProp, saving, handleStatusChange }: StatusPipelineProps) {
   return (
     <>
                 <div
@@ -38,7 +40,7 @@ export function StatusPipeline({ statuses, editStatusId, ticket, isAdmin, isMemb
                   {statuses.map((status) => {
                     const isCurrent = status.id === editStatusId;
                     const accent = status.color || tokens.colors.neutral[400];
-                    const canChange = isAdmin || isMember;
+                    const canChange = canChangeProp ?? (isAdmin || isMember);
                     // Only the next step forward (and any step back / Blocked) is allowed.
                     const allowed =
                       isCurrent ||
