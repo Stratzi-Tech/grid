@@ -79,6 +79,8 @@ ALLOWED_FILE_EXTENSIONS = {
     ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
     # Data / archives
     ".csv", ".json", ".zip",
+    # Web pages: stored as-is, only ever served as a download or sandboxed inline.
+    ".html", ".htm",
 }
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 

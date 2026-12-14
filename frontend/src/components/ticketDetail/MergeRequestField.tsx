@@ -35,7 +35,7 @@ export function MergeRequestField({ value, savedValue, editable, error, onChange
       <input data-ticket-field-editor autoFocus aria-label="Merge request URL" value={value} onChange={event => { onChange(event.target.value); onError(null); }} onBlur={save} onKeyDown={event => {
         if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); event.currentTarget.blur(); }
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelled.current = true; onChange(savedValue); onError(null); setEditing(false); }
-      }} placeholder="https://gitlab.com/…" className="td-ghost" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #b3d4ff', borderRadius: 4, font: 'inherit', fontSize: 'var(--text-body)', color: '#172b4d' }} />
+      }} placeholder="https://gitlab.com/…" className="td-input" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '6px 8px', borderRadius: 4, font: 'inherit', fontSize: 'var(--text-body)', color: '#172b4d' }} />
       {error && <p role="alert" style={{ margin: '4px 0 0', color: '#bf2600', fontSize: 'var(--text-caption)' }}>{error}</p>}
     </div>
   );

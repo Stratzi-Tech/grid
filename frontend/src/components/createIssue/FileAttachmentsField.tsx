@@ -40,7 +40,7 @@ export function FileAttachmentsField({
           Attachments{' '}
           {listedFiles.length > 0 && <span className={s.count}>{listedFiles.length}</span>}
         </span>
-        <span className={s.hint}>Images & PDFs · Up to 10 MB each</span>
+        <span className={s.hint}>Images, PDFs & HTML · Up to 10 MB each</span>
       </div>
       <button
         type="button"
@@ -85,7 +85,7 @@ export function FileAttachmentsField({
         ref={fileInputRef}
         type="file"
         multiple
-        accept="image/*,.pdf"
+        accept="image/*,.pdf,.html,.htm"
         onChange={handleFileSelect}
         style={{ display: 'none' }}
         aria-label="Attach screenshots or PDFs"

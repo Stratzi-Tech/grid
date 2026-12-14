@@ -10,6 +10,8 @@ interface DescriptionSectionProps {
   onImagePaste?: InlineImageUpload;
   /** Changes with the ticket, so a different ticket gets a fresh editor. */
   ticketId: number;
+  /** Ticket key (e.g. GRID-12), shown in the expanded view. */
+  ticketKey?: string;
   editDescription: string;
   setEditDescription: React.Dispatch<React.SetStateAction<string>>;
   canEdit: boolean;
@@ -31,6 +33,7 @@ const STATUS_TEXT: Record<Exclude<DescriptionSaveState, 'error'>, string> = {
 export function DescriptionSection({
   projectId,
   ticketId,
+  ticketKey,
   editDescription,
   setEditDescription,
   canEdit,
@@ -46,6 +49,7 @@ export function DescriptionSection({
             key={ticketId}
             format="html"
             expandable
+            expandedLabel={ticketKey}
             variant="compact"
             editable
             value={editDescription}
@@ -83,7 +87,7 @@ export function DescriptionSection({
           </div>
         </>
       ) : editDescription ? (
-        <RichEditor key={ticketId} format="html" variant="compact" editable={false} expandable value={editDescription} minHeight={360} />
+        <RichEditor key={ticketId} format="html" variant="compact" editable={false} expandable expandedLabel={ticketKey} value={editDescription} minHeight={360} />
       ) : (
         <div style={{ fontSize: 'var(--text-body-lg)', color: tokens.colors.neutral[500] }}>No description</div>
       )}

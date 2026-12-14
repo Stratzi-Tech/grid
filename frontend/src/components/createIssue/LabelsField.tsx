@@ -47,9 +47,9 @@ export function LabelsField({
   const chosen = labels.filter(label => selectedLabelIds.includes(label.id));
   return <div ref={labelsDropdownRef} className={s.field}>
     <span className={s.label}>Labels</span>
-    <div className={s.chips}>
-      {chosen.map(label => { const colors = labelChipColors(label); return <span key={label.id} className={s.chip} style={{ background: colors.bg, color: colors.fg }}><span>{label.name}</span><button type="button" onClick={() => setSelectedLabelIds(previous => previous.filter(id => id !== label.id))} aria-label={`Remove label ${label.name}`}><X size={11} /></button></span>; })}
-      <button type="button" className={s.add} onClick={toggle} aria-label="Add labels" aria-expanded={showLabelsDropdown}><Plus size={14} />{chosen.length === 0 && 'Add labels'}</button>
+    <div className={s.chips} onClick={toggle}>
+      {chosen.map(label => { const colors = labelChipColors(label); return <span key={label.id} className={s.chip} style={{ background: colors.bg, color: colors.fg }}><span>{label.name}</span><button type="button" onClick={event => { event.stopPropagation(); setSelectedLabelIds(previous => previous.filter(id => id !== label.id)); }} aria-label={`Remove label ${label.name}`}><X size={11} /></button></span>; })}
+      <button type="button" className={s.add} aria-label="Add labels" aria-expanded={showLabelsDropdown}><Plus size={14} />{chosen.length === 0 && 'Add labels'}</button>
     </div>
     {showLabelsDropdown && position && createPortal(<div className={s.menu} style={position} onMouseDown={event => event.stopPropagation()}>
       <LabelMenu projectId={projectId} labels={labels} selectedIds={selectedLabelIds} closeOnSelect={false}

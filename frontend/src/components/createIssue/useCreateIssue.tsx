@@ -27,6 +27,7 @@ import { CloneTicketData, FileAttachment, Priority, PriorityValue } from './type
 import { ISSUE_TYPES, DISCIPLINE_OPTIONS, PRIORITIES, PARENT_RESULT_LIMIT, PARENT_TYPES, MAX_ATTACHMENT_BYTES } from './constants';
 import { LabelsField } from './LabelsField';
 import { PriorityAssigneeRow } from './PriorityAssigneeRow';
+import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
 import { persistentDescription, hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
 import { API_BASE_URL } from '../../lib/api/client';
 
@@ -68,7 +69,7 @@ export function useCreateIssue({
   // dropped with a toast so the user is not left wondering why it vanished.
   const acceptAttachments = (incoming: File[]): File[] => {
     const typeOk = incoming.filter(
-      (f) => f.type.startsWith('image/') || f.type === 'application/pdf',
+      (f) => f.type.startsWith('image/') || f.type === 'application/pdf' || f.type === 'text/html' || /\.html?$/i.test(f.name),
     );
     const underCap = typeOk.filter((f) => f.size <= MAX_ATTACHMENT_BYTES);
     const tooBig = typeOk.length - underCap.length;
@@ -130,12 +131,14 @@ export function useCreateIssue({
   const createdTicketRef = useRef<Ticket | null>(null);
   const uploadedURLs = useRef(new Map<string,string>());
   const [pendingTicket, setPendingTicket] = useState<Ticket | null>(null);
+  let trackInlineImage: (attachmentId: string) => void = () => undefined;
   const addInlineImage = async (file: File): Promise<InlineImageResult> => {
     if (file.size > MAX_ATTACHMENT_BYTES) throw new Error('That image is larger than 10 MB.');
     const id = crypto.randomUUID();
     const name = file.name || `screenshot-${Date.now()}.png`;
     const preview = URL.createObjectURL(file);
     draftImageURLs.current.set(id,preview);
+    trackInlineImage(id);
     setFiles(previous => [...previous,{file,id,name,preview}]);
     return {src:preview,alt:name,attachmentId:id};
   };
@@ -581,6 +584,8 @@ export function useCreateIssue({
     if (url) URL.revokeObjectURL(url);
     draftImageURLs.current.delete(id);
   };
+  // A pasted image that is deleted from the description is dropped from the attachments too.
+  trackInlineImage = useInlineImageCleanup(description, removeFile);
 
   const getFileIcon = (file: File | Blob) => {
     if (file.type.startsWith('image/')) {

@@ -189,6 +189,9 @@ export default function TicketDetailModal({
           .td-ghost { border: 1px solid transparent; background: transparent; }
           .td-ghost:hover:not(:disabled) { border-color: #DFE1E6; background: #FFFFFF; }
           .td-ghost:focus-visible { outline: 2px solid #4C9AFF; outline-offset: 1px; }
+          /* Text fields in the rail: same focus as the rest of the app — primary blue border, no ring. */
+          .td-input { border: 1px solid #DFE1E6; background: #FFFFFF; outline: none; }
+          .td-input:focus { border-color: #0052CC; outline: none; }
           .td-prose:hover { background: #F4F5F7; }
           .td-prose p:first-child { margin-top: 0; }
           .td-prose p:last-child { margin-bottom: 0; }
@@ -381,6 +384,7 @@ export default function TicketDetailModal({
                 <DescriptionSection
                   projectId={projectId}
                   ticketId={ticketId}
+                  ticketKey={ticket?.key}
                   editDescription={editDescription}
                   setEditDescription={setEditDescription}
                   onImagePaste={addInlineImage}

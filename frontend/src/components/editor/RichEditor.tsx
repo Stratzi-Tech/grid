@@ -86,6 +86,8 @@ interface RichEditorProps {
   minHeight?: number;
   /** Let ticket descriptions expand without replacing the editor or its undo history. */
   expandable?: boolean;
+  /** Shown in the expanded view's header, e.g. the ticket key, so the ticket stays identifiable. */
+  expandedLabel?: string;
   /** Keep long modal descriptions scrollable without moving the toolbar. */
   maxHeight?: React.CSSProperties['maxHeight'];
   /**
@@ -173,6 +175,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     mentionProjectId,
     minHeight,
     expandable = false,
+    expandedLabel,
     maxHeight,
     selectionMenu,
     frameStyle,
@@ -801,7 +804,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     >
       {fullscreen && (
         <header className="rich-fullscreen-header">
-          <strong>Description</strong>
+          <strong>{expandedLabel ? `${expandedLabel} · Description` : 'Description'}</strong>
           <span>Changes stay in your ticket</span>
           <button type="button" onClick={() => setFullscreen(false)} aria-label="Return to ticket"><Minimize2 size={16} /> Back to ticket</button>
         </header>

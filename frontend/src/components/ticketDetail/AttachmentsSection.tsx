@@ -40,7 +40,7 @@ export function AttachmentsSection({ files, description, projectId, ticketId, is
         )}
       </div>
       {uploadingScreenshot && <p style={{ fontSize: 'var(--text-caption)', color: tokens.colors.primary[600], display: 'flex', alignItems: 'center', gap: 4 }}><Camera size={12} /> Uploading screenshot…</p>}
-      <input ref={fileInputRef} type="file" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.svg,.pdf,.md,.markdown,.txt,.log,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.json,.zip" onChange={handleFileSelect} style={{ display: 'none' }} aria-label="Attach files to ticket" />
+      <input ref={fileInputRef} type="file" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.svg,.pdf,.md,.markdown,.txt,.log,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.json,.zip,.html,.htm" onChange={handleFileSelect} style={{ display: 'none' }} aria-label="Attach files to ticket" />
       {listedFiles.length > 0 && (
         <div className={compact.list}>
           {listedFiles.map(file => {

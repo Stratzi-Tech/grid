@@ -10,6 +10,7 @@ import { todayLocal } from '../../lib/date';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { API_BASE_URL } from '../../lib/api/client';
 import { hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
+import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
 import TicketComments from '../TicketComments';
 import { Select, ButtonCore } from '../ui';
 import { Avatar } from '../../design-system/components';
@@ -75,6 +76,7 @@ export function useTicketDetail({
   const [uploading, setUploading] = useState(false);
   const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
   const inlineUploadCount = useRef(0);
+  let trackInlineImage: (attachmentId: string) => void = () => undefined;
   const addInlineImage = async (file: File): Promise<InlineImageResult> => {
     if (!isAdmin && !isMember) throw new Error('You cannot edit this ticket.');
     if (file.size > 10 * 1024 * 1024) throw new Error('That image is larger than 10 MB.');
@@ -85,6 +87,7 @@ export function useTicketDetail({
       const saved = result.files[0];
       if (!saved) throw new Error('The screenshot could not be saved.');
       setFiles(previous => previous.some(value => value.id === saved.id) ? previous : [...previous,saved]);
+      trackInlineImage(String(saved.id));
       return { src:`${API_BASE_URL}/projects/${projectId}/tickets/${ticketId}/files/${saved.id}/download?inline=1`, alt:saved.filename, attachmentId:String(saved.id) };
     } finally { inlineUploadCount.current -= 1; setUploadingScreenshot(inlineUploadCount.current > 0); }
   };
@@ -782,6 +785,9 @@ export function useTicketDetail({
       toast.error('Failed to delete file');
     }
   };
+
+  // A pasted image that is deleted from the description is deleted as an attachment too.
+  trackInlineImage = useInlineImageCleanup(editDescription, id => { void handleDeleteFile(Number(id)); });
 
   const handleRemoveLink = async (linkId: number) => {
     try {
