@@ -25,6 +25,7 @@ from .standup_time import ist_today, to_ist_date
 
 LIFECYCLES = "project_lifecycles"
 MODULES = "project_modules"
+STAGE_MODULES = "project_stage_modules"
 EVENTS = "project_lifecycle_events"
 # What a stage carries beside its dates: the running remarks, and the files and
 # links that prove the work. Both keyed by (project_id, stage_key).

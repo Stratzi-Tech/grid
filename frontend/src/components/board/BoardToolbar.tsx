@@ -22,6 +22,7 @@ import {
 import { tokens } from '../../design-system/tokens';
 import { Label } from '../../lib/api/settings';
 import { LabelFilterDropdown } from './LabelFilterDropdown';
+import { FilterSelect, ButtonCore } from '@/components/ui';
 
 interface FilterOption {
   id: number | string;
@@ -71,6 +72,28 @@ interface BoardToolbarProps {
   onToggleArchived?: () => void;
 }
 
+// Filter pill: shared FilterSelect (ui library), so board, sprint and backlog match.
+// Module-level on purpose: a component defined inside BoardToolbar gets a new
+// identity every render, which would remount the Select and close its menu.
+const Dropdown: React.FC<{
+  label: string;
+  icon: React.ReactNode;
+  value: string | number;
+  options: FilterOption[];
+  onChange: (value: any) => void;
+  allLabel?: string;
+}> = ({ label, icon, value, options, onChange, allLabel = 'All' }) => (
+  <FilterSelect<string | number>
+    icon={icon}
+    value={value}
+    onChange={onChange}
+    options={options.map((o) => ({ value: o.id, label: o.name }))}
+    allValue="all"
+    allLabel={allLabel}
+    ariaLabel={label}
+  />
+);
+
 export const BoardToolbar: React.FC<BoardToolbarProps> = ({
   showName = true,
   boardName = '',
@@ -106,21 +129,11 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
   showArchived = false,
   onToggleArchived,
 }) => {
-  const [showAssigneeDropdown, setShowAssigneeDropdown] = React.useState(false);
-  const [showTypeDropdown, setShowTypeDropdown] = React.useState(false);
-  const [showEpicDropdown, setShowEpicDropdown] = React.useState(false);
-  const [showPriorityDropdown, setShowPriorityDropdown] = React.useState(false);
   const [showLabelDropdown, setShowLabelDropdown] = React.useState(false);
-  const [showSprintDropdown, setShowSprintDropdown] = React.useState(false);
   const [showGroupByDropdown, setShowGroupByDropdown] = React.useState(false);
 
   const closeAllExcept = (keep: string) => {
-    if (keep !== 'assignee') setShowAssigneeDropdown(false);
-    if (keep !== 'type') setShowTypeDropdown(false);
-    if (keep !== 'epic') setShowEpicDropdown(false);
-    if (keep !== 'priority') setShowPriorityDropdown(false);
     if (keep !== 'label') setShowLabelDropdown(false);
-    if (keep !== 'sprint') setShowSprintDropdown(false);
     if (keep !== 'groupBy') setShowGroupByDropdown(false);
   };
   const [tempBoardName, setTempBoardName] = React.useState(boardName);
@@ -140,12 +153,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
       const target = event.target as HTMLElement;
       // Check if click is outside any dropdown
       if (!target.closest('[data-dropdown]')) {
-        setShowAssigneeDropdown(false);
-        setShowTypeDropdown(false);
-        setShowEpicDropdown(false);
-        setShowPriorityDropdown(false);
         setShowLabelDropdown(false);
-        setShowSprintDropdown(false);
         setShowGroupByDropdown(false);
       }
     };
@@ -174,146 +182,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
     }
   };
 
-  // Dropdown component
-  const Dropdown: React.FC<{
-    label: string;
-    icon: React.ReactNode;
-    value: string | number;
-    options: FilterOption[];
-    onChange: (value: any) => void;
-    isOpen: boolean;
-    onToggle: () => void;
-    allLabel?: string;
-  }> = ({ label, icon, value, options, onChange, isOpen, onToggle, allLabel = 'All' }) => {
-    const isFiltered = value !== 'all';
-    const selectedOption = options.find((opt) => opt.id === value);
 
-    return (
-      <div style={{ position: 'relative' }} data-dropdown>
-        <button
-          onClick={onToggle}
-          style={{
-            background: isFiltered ? '#EAF2FF' : '#FFFFFF',
-            border: `1px solid ${isFiltered ? '#4C9AFF' : 'rgba(9,30,66,0.14)'}`,
-            borderRadius: 8,
-            height: 34,
-            padding: '0 8px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            cursor: 'pointer',
-            fontSize: '13px',
-            fontWeight: 500,
-            color: isFiltered ? '#0052CC' : '#42526E',
-            fontFamily: tokens.fontFamily.sans,
-            transition: 'all 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            if (!isFiltered) {
-              e.currentTarget.style.backgroundColor = '#F4F5F7';
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (!isFiltered) {
-              e.currentTarget.style.backgroundColor = '#FFFFFF';
-            }
-          }}
-        >
-          {icon}
-          <span>{selectedOption?.name || allLabel}</span>
-          <ChevronDown size={14} />
-        </button>
-
-        {isOpen && (
-          <div
-            style={{
-              position: 'absolute',
-              top: 'calc(100% + 4px)',
-              left: 0,
-              minWidth: 200,
-              maxHeight: 300,
-              overflowY: 'auto',
-              backgroundColor: '#FFFFFF',
-              border: '1px solid rgba(9,30,66,0.14)',
-              borderRadius: 8,
-              boxShadow: '0 8px 24px rgba(9,30,66,0.18)',
-              zIndex: 1000,
-              padding: '4px 0',
-            }}
-          >
-            {/* All option */}
-            <div
-              onClick={() => {
-                onChange('all');
-                onToggle();
-              }}
-              style={{
-                padding: '8px 12px',
-                fontSize: '13px',
-                fontWeight: value === 'all' ? 600 : 400,
-                color: value === 'all' ? '#0052CC' : '#42526E',
-                cursor: 'pointer',
-                fontFamily: tokens.fontFamily.sans,
-                backgroundColor: value === 'all' ? 'rgba(0, 82, 204, 0.04)' : 'transparent',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-              onMouseEnter={(e) => {
-                if (value !== 'all') {
-                  e.currentTarget.style.backgroundColor = '#F4F5F7';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (value !== 'all') {
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                }
-              }}
-            >
-              <span>{allLabel}</span>
-              {value === 'all' && <Check size={14} />}
-            </div>
-
-            {/* Options */}
-            {options.map((option) => (
-              <div
-                key={option.id}
-                onClick={() => {
-                  onChange(option.id);
-                  onToggle();
-                }}
-                style={{
-                  padding: '8px 12px',
-                  fontSize: '13px',
-                  fontWeight: value === option.id ? 600 : 400,
-                  color: value === option.id ? '#0052CC' : '#42526E',
-                  cursor: 'pointer',
-                  fontFamily: tokens.fontFamily.sans,
-                  backgroundColor: value === option.id ? 'rgba(0, 82, 204, 0.04)' : 'transparent',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-                onMouseEnter={(e) => {
-                  if (value !== option.id) {
-                    e.currentTarget.style.backgroundColor = '#F4F5F7';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (value !== option.id) {
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                  }
-                }}
-              >
-                <span>{option.name}</span>
-                {value === option.id && <Check size={14} />}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
 
   return (
     <div
@@ -458,14 +327,6 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             value={assigneeFilter}
             options={assignees.map((a) => ({ ...a, name: a.name || (a as any).email || 'Unknown' }))}
             onChange={onAssigneeFilterChange}
-            isOpen={showAssigneeDropdown}
-            onToggle={() => {
-              setShowAssigneeDropdown(!showAssigneeDropdown);
-              setShowTypeDropdown(false);
-              setShowEpicDropdown(false);
-              setShowPriorityDropdown(false);
-              setShowGroupByDropdown(false);
-            }}
             allLabel="All assignees"
           />
 
@@ -475,14 +336,6 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             value={typeFilter}
             options={types}
             onChange={onTypeFilterChange}
-            isOpen={showTypeDropdown}
-            onToggle={() => {
-              setShowTypeDropdown(!showTypeDropdown);
-              setShowAssigneeDropdown(false);
-              setShowEpicDropdown(false);
-              setShowPriorityDropdown(false);
-              setShowGroupByDropdown(false);
-            }}
             allLabel="All types"
           />
 
@@ -492,14 +345,6 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             value={epicFilter}
             options={epics}
             onChange={onEpicFilterChange}
-            isOpen={showEpicDropdown}
-            onToggle={() => {
-              setShowEpicDropdown(!showEpicDropdown);
-              setShowAssigneeDropdown(false);
-              setShowTypeDropdown(false);
-              setShowPriorityDropdown(false);
-              setShowGroupByDropdown(false);
-            }}
             allLabel="All epics"
           />
 
@@ -509,12 +354,6 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             value={priorityFilter}
             options={priorities}
             onChange={onPriorityFilterChange}
-            isOpen={showPriorityDropdown}
-            onToggle={() => {
-              const next = !showPriorityDropdown;
-              closeAllExcept('priority');
-              setShowPriorityDropdown(next);
-            }}
             allLabel="All priorities"
           />
 
@@ -543,12 +382,6 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
               value={labelFilter}
               options={labels}
               onChange={onLabelFilterChange}
-              isOpen={showLabelDropdown}
-              onToggle={() => {
-                const next = !showLabelDropdown;
-                closeAllExcept('label');
-                setShowLabelDropdown(next);
-              }}
               allLabel="All labels"
             />
           )}
@@ -560,12 +393,6 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
               value={sprintFilter}
               options={sprints}
               onChange={onSprintFilterChange}
-              isOpen={showSprintDropdown}
-              onToggle={() => {
-                const next = !showSprintDropdown;
-                closeAllExcept('sprint');
-                setShowSprintDropdown(next);
-              }}
               allLabel="All sprints"
             />
           )}
@@ -581,10 +408,6 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             <button
               onClick={() => {
                 setShowGroupByDropdown(!showGroupByDropdown);
-                setShowAssigneeDropdown(false);
-                setShowTypeDropdown(false);
-                setShowEpicDropdown(false);
-                setShowPriorityDropdown(false);
               }}
               style={{
                 background: '#FFFFFF',
@@ -674,29 +497,16 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
           )}
 
           {onToggleArchived && (
-            <button
+            <ButtonCore
+              variant="secondary"
+              size="md"
+              aria-pressed={showArchived}
               onClick={onToggleArchived}
               title={showArchived ? 'Hide archived issues' : 'Show archived issues so you can restore them'}
-              style={{
-                background: showArchived ? '#DEEBFF' : '#FFFFFF',
-                border: `1px solid ${showArchived ? '#0052CC' : '#DFE1E6'}`,
-                borderRadius: 8,
-                height: 34,
-                padding: '0 8px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                cursor: 'pointer',
-                fontSize: '13px',
-                fontWeight: 500,
-                color: showArchived ? '#0052CC' : '#42526E',
-                fontFamily: tokens.fontFamily.sans,
-                transition: 'all 0.15s ease',
-              }}
+              leftIcon={<Archive size={14} />}
             >
-              <Archive size={14} />
-              <span>{showArchived ? 'Showing archived' : 'Show archived'}</span>
-            </button>
+              {showArchived ? 'Showing archived' : 'Show archived'}
+            </ButtonCore>
           )}
 
         </div>

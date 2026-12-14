@@ -44,22 +44,9 @@ export function LabelFilterDropdown({
     <div style={{ position: 'relative' }} data-dropdown>
       <button
         onClick={onToggle}
-        style={{
-          background: isFiltered ? '#EAF2FF' : '#FFFFFF',
-          border: `1px solid ${isFiltered ? '#4C9AFF' : 'rgba(9,30,66,0.14)'}`,
-          borderRadius: 8,
-          height: 34,
-          padding: '0 8px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          cursor: 'pointer',
-          fontSize: '13px',
-          fontWeight: 500,
-          color: isFiltered ? '#0052CC' : '#42526E',
-          fontFamily: tokens.fontFamily.sans,
-          transition: 'all 0.15s ease',
-        }}
+        className={`filter-pill${isFiltered ? ' filter-pill--active' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
       >
         <Tag size={14} />
         {chip && selected ? (

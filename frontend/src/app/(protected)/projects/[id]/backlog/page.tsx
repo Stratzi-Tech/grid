@@ -63,8 +63,6 @@ export default function BacklogPage() {
     setStatusFilter,
     epicFilter,
     setEpicFilter,
-    openDropdown,
-    setOpenDropdown,
     ticketById,
     activeSprints,
     futureSprints,
@@ -119,8 +117,6 @@ export default function BacklogPage() {
         members={members}
         statuses={statuses}
         epicsList={epicsList}
-        openDropdown={openDropdown}
-        setOpenDropdown={setOpenDropdown}
         assigneeFilter={assigneeFilter}
         setAssigneeFilter={setAssigneeFilter}
         typeFilter={typeFilter}

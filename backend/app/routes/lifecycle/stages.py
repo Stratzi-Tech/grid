@@ -29,7 +29,6 @@ from ...core.file_security import sniff
 from ...core.storage import get_storage, serve_stored_file, StorageError
 from ...core.security import CurrentUser, get_current_user
 from ...db.mongo import get_mongo_db
-from ...db.queries import NOT_ARCHIVED
 from ...schemas.lifecycle import (
     AdvanceIn,
     FlowIn,
@@ -41,8 +40,6 @@ from ...schemas.lifecycle import (
     ModuleIn,
     ModuleOrder,
     ModuleOut,
-    ModuleTicketOut,
-    ModuleTickets,
     ModuleUpdate,
     PersonOut,
     RemarkIn,
@@ -67,7 +64,6 @@ from ...services.project_lifecycle import (
     record_event,
 )
 from ...services.standup_time import ist_today, to_ist_date
-from ...services.status_category import categorize_status
 from ..tickets import verify_project_access
 
 logger = logging.getLogger(__name__)

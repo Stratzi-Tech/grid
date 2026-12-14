@@ -47,6 +47,17 @@ function describe(event: LifecycleEvent): string {
     }
     case 'module_removed':
       return `removed the module ${event.old_value}`;
+    case 'stage_module_added':
+      return `added the module ${event.new_value} to ${stage}`;
+    case 'stage_module_removed':
+      return `removed the module ${event.old_value} from ${stage}`;
+    case 'stage_module_updated': {
+      const module = event.note ?? 'a module';
+      if (event.field === 'name') return `renamed ${event.old_value ?? 'a module'} to ${event.new_value} in ${stage}`;
+      if (event.field === 'status') return `moved ${module} in ${stage} from ${stateLabel(event.old_value)} to ${stateLabel(event.new_value)}`;
+      if (!event.new_value) return `cleared the due date on ${module} in ${stage}`;
+      return `set the due date on ${module} in ${stage} to ${event.new_value}`;
+    }
     default:
       return 'updated the lifecycle';
   }

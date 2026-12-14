@@ -56,21 +56,6 @@ export function useBacklog() {
   // Search is sent to the server as `q`; debounce so each keystroke doesn't refetch.
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
-  // Dropdown open state
-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-
-  // Close dropdowns on outside click
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('[data-backlog-dropdown]')) {
-        setOpenDropdown(null);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
   // Check for ticketId in query params
   useEffect(() => {
     const ticketIdParam = searchParams.get('ticketId');
@@ -488,8 +473,6 @@ export function useBacklog() {
     setStatusFilter,
     epicFilter,
     setEpicFilter,
-    openDropdown,
-    setOpenDropdown,
     ticketById,
     activeSprints,
     futureSprints,

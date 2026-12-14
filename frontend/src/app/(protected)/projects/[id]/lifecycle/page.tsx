@@ -16,6 +16,9 @@ import {
   StageDraft,
   StagePatch,
   StageAttachment,
+  StageModule,
+  StageModules as StageModulesData,
+  TeamStatus,
   StageDetail as StageDetailData,
   errorStatus,
   lifecycleAPI,
@@ -28,7 +31,7 @@ import { CodeTag, JourneyTrack, StateChip } from '@/components/lifecycle/Journey
 import { StageDrawer } from '@/components/lifecycle/StageDrawer';
 import { StageRecord } from '@/components/lifecycle/StageRecord';
 import { DocumentViewer } from '@/components/lifecycle/DocumentViewer';
-import { ModuleDetail } from '@/components/lifecycle/ModuleDetail';
+import { StageModules } from '@/components/lifecycle/StageModules';
 import { LifecycleHero } from '@/components/lifecycle/LifecycleHero';
 import { type MemberOption, StageDetail } from '@/components/lifecycle/StageDetail';
 import { C, RADIUS, space } from '@/components/lifecycle/tokens';
@@ -74,7 +77,9 @@ export default function ProjectLifecyclePage() {
   const [detail, setDetail] = useState<StageDetailData | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [viewing, setViewing] = useState<StageAttachment | null>(null);
-  const [openModuleId, setOpenModuleId] = useState<number | null>(null);
+  const [dockTab, setDockTab] = useState<'overview' | 'modules'>('overview');
+  const [stageModules, setStageModules] = useState<StageModulesData | null>(null);
+  const [stageModulesLoading, setStageModulesLoading] = useState(false);
   const [me, setMe] = useState<{ email: string; role: string }>({ email: '', role: '' });
   const requestRef = useRef<AbortController | null>(null);
   const detailRef = useRef<AbortController | null>(null);
@@ -119,6 +124,20 @@ export default function ProjectLifecyclePage() {
         if (!controller.signal.aborted) setDetail(null);
       } finally {
         if (detailRef.current === controller) setDetailLoading(false);
+      }
+    },
+    [projectId],
+  );
+
+  const loadStageModules = useCallback(
+    async (stageKey: string) => {
+      setStageModulesLoading(true);
+      try {
+        setStageModules(await lifecycleAPI.stageModules(projectId, stageKey));
+      } catch {
+        setStageModules(null);
+      } finally {
+        setStageModulesLoading(false);
       }
     },
     [projectId],
@@ -173,11 +192,28 @@ export default function ProjectLifecyclePage() {
   useEffect(() => {
     if (!dockOpen || !selectedKey) return;
     loadDetail(selectedKey);
-  }, [dockOpen, selectedKey, loadDetail]);
+    loadStageModules(selectedKey);
+  }, [dockOpen, selectedKey, loadDetail, loadStageModules]);
 
   const openStage = (stage: LifecycleStage) => {
     setSelectedKey(stage.key);
     setDockOpen(true);
+  };
+
+  const runStageModules = async (request: () => Promise<StageModulesData>, failure: string): Promise<boolean> => {
+    setSaving(true);
+    try {
+      setStageModules(await request());
+      // The global list shows each team's status too, so it reloads with the stage.
+      load({ silent: true });
+      loadActivity();
+      return true;
+    } catch (error) {
+      toast.error(actionMessage(errorStatus(error), failure));
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const stages = board?.stages ?? [];
@@ -197,6 +233,8 @@ export default function ProjectLifecyclePage() {
         else await load({ silent: true });
         if (success) toast.success(success);
         loadActivity();
+        // A global module may have been renamed, re-dated or removed: an open stage list follows.
+        if (dockOpen && selectedKey) loadStageModules(selectedKey);
         return true;
       } catch (error) {
         toast.error(actionMessage(errorStatus(error), failure));
@@ -206,7 +244,7 @@ export default function ProjectLifecyclePage() {
         setSaving(false);
       }
     },
-    [load, loadActivity, toast],
+    [load, loadActivity, loadStageModules, dockOpen, selectedKey, toast],
   );
 
   const changeStage = (stage: LifecycleStage, patch: StagePatch) =>
@@ -268,14 +306,6 @@ export default function ProjectLifecyclePage() {
       failure: `Couldn't remove ${module.name}. Try again.`,
     });
 
-  const linkTickets = (module: LifecycleModule, ticketIds: number[]) =>
-    run(() => lifecycleAPI.linkModuleTickets(projectId, module.id, ticketIds), {
-      success: ticketIds.length
-        ? `${module.name} now follows ${ticketIds.length} ${ticketIds.length === 1 ? 'ticket' : 'tickets'}`
-        : `${module.name} is back to a manual tick`,
-      failure: `Couldn't link tickets to ${module.name}. Try again.`,
-    });
-
   const reorderModules = (ids: number[]) =>
     run(() => lifecycleAPI.reorderModules(projectId, ids), { failure: "Couldn't reorder the modules. Try again." });
 
@@ -325,9 +355,6 @@ export default function ProjectLifecyclePage() {
   if (!board) return null;
 
   const momentum = describeMomentum(board, events);
-  // Read from the board, so the modal follows a ticket closing without reopening.
-  const openModule = board.modules.find((module) => module.id === openModuleId) ?? null;
-  const setOpenModule = (module: LifecycleModule) => setOpenModuleId(module.id);
 
   return (
     <div className={`lc-backdrop${dockOpen ? ' is-docked' : ''}`}>
@@ -371,9 +398,6 @@ export default function ProjectLifecyclePage() {
               onChange={changeModule}
               onRemove={removeModule}
               onReorder={reorderModules}
-              onLinkTickets={linkTickets}
-              onOpen={setOpenModule}
-              onSearchTickets={(query, signal) => lifecycleAPI.searchTickets(projectId, query, signal)}
             />
             <ActivityTrail events={events} loading={activityLoading} />
           </div>
@@ -393,6 +417,39 @@ export default function ProjectLifecyclePage() {
             }
             onClose={() => setDockOpen(false)}
           >
+            <div role="tablist" aria-label="Stage sections" style={{ display: 'flex', gap: space(2), borderBottom: `1px solid ${C.border}`, marginBottom: space(2.5) }}>
+              {([['overview', 'Overview'], ['modules', 'Modules']] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={dockTab === id}
+                  onClick={() => setDockTab(id)}
+                  style={{
+                    padding: '8px 2px', marginBottom: -1, background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', fontSize: 14,
+                    fontWeight: 600, color: dockTab === id ? C.accent : C.textSubtle,
+                    borderBottom: `2px solid ${dockTab === id ? C.accent : 'transparent'}`,
+                  }}
+                >
+                  {label}{id === 'modules' && stageModules?.stage_key === selected.key && stageModules.modules.length > 0 ? ` (${stageModules.modules.length})` : ''}
+                </button>
+              ))}
+            </div>
+            {dockTab === 'modules' ? (
+              <StageModules
+                key={selected.key}
+                globalModules={board.modules}
+                data={stageModules?.stage_key === selected.key ? stageModules : null}
+                loading={stageModulesLoading}
+                saving={saving}
+                onImport={(id) => runStageModules(() => lifecycleAPI.addStageModule(projectId, selected.key, { global_module_id: id }), "Couldn't import that module. Try again.")}
+                onCreate={(name) => runStageModules(() => lifecycleAPI.addStageModule(projectId, selected.key, { name }), "Couldn't add that module. Try again.")}
+                onStatus={(module: StageModule, status: TeamStatus) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.id, { status }), "Couldn't update that status. Try again.")}
+                onRename={(module: StageModule, name: string) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.id, { name }), "Couldn't rename that module. Try again.")}
+                onDeadline={(module: StageModule, deadline: string | null) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.id, deadline ? { deadline } : { clear: ['deadline'] }), "Couldn't set the due date. Try again.")}
+                onRemove={(module: StageModule) => runStageModules(() => lifecycleAPI.removeStageModule(projectId, selected.key, module.id), "Couldn't remove that module. Try again.")}
+              />
+            ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: space(3) }}>
               <StageDetail
                 key={selected.key}
@@ -417,10 +474,9 @@ export default function ProjectLifecyclePage() {
                 onRemoveAttachment={(attachment) => runDetail(() => lifecycleAPI.removeAttachment(projectId, selected.key, attachment.id), "Couldn't remove that. Try again.")}
               />
             </div>
+            )}
           </StageDrawer>
         )}
-
-      <ModuleDetail module={openModule} onClose={() => setOpenModuleId(null)} />
 
       <DocumentViewer
         attachment={viewing}

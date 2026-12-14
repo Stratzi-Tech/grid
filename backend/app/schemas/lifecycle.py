@@ -49,17 +49,12 @@ class StageOut(BaseModel):
     attachment_count: int = 0
 
 
-class ModuleTicketOut(BaseModel):
-    """A ticket doing part of this module's work, with any subtasks under it."""
-    id: int
-    key: str
-    title: str
-    status: str
-    # From the shared categoriser, so "Done" here means what it means everywhere.
-    category: str
-    done: bool
-    assignee_email: Optional[str] = None
-    subtickets: List["ModuleTicketOut"] = []
+TeamStatus = Literal["not_started", "in_progress", "done", "blocked"]
+
+
+class StageModuleTeamOut(BaseModel):
+    team: str
+    status: TeamStatus = "not_started"
 
 
 class ModuleOut(BaseModel):
@@ -71,13 +66,10 @@ class ModuleOut(BaseModel):
     done_at: Optional[datetime] = None
     position: int = 0
     is_overdue: bool = False
-    tickets: List[ModuleTicketOut] = []
-    # Counted across the linked tickets and every subtask under them, so the bar
-    # on a module reflects all the work, not just its headline tickets.
-    tickets_done: int = 0
-    tickets_total: int = 0
-    # True once tickets are linked: the tickets decide, not the tick box.
-    done_from_tickets: bool = False
+    # Each team that has pulled this module into its stage, and where it has got to.
+    teams: List[StageModuleTeamOut] = []
+    # How many stages have imported this module, so removing it can say what goes with it.
+    stage_count: int = 0
 
 
 class LifecycleEvent(BaseModel):
@@ -247,14 +239,46 @@ class StageDetailOut(BaseModel):
     attachments: List[StageAttachmentOut] = []
 
 
-class ModuleTickets(BaseModel):
-    """The tickets a module's work is being done in. Replaces the whole list."""
-    ticket_ids: List[int] = Field(..., max_length=50)
-
-
-ModuleTicketOut.model_rebuild()
 
 
 class LifecycleActive(BaseModel):
     """Which projects have a lifecycle under way, for marking them in a list."""
     project_ids: List[int] = []
+
+
+# ---------- modules inside one stage ----------
+
+class StageModuleOut(BaseModel):
+    id: int
+    stage_key: str
+    name: str
+    # Set when imported from the project's global modules; None when local to the stage.
+    global_module_id: Optional[int] = None
+    is_local: bool = True
+    # The stage's team, and where it has got to on this module.
+    team: Optional[str] = None
+    status: TeamStatus = "not_started"
+    # Stage-only modules own their date; a global module shows the global one.
+    deadline: Optional[date] = None
+    is_overdue: bool = False
+    # One entry per team that has this module in its stage, this one included.
+    teams: List[StageModuleTeamOut] = []
+
+
+class StageModulesOut(BaseModel):
+    stage_key: str
+    modules: List[StageModuleOut] = []
+
+
+class StageModuleIn(BaseModel):
+    """Import a global module (`global_module_id`) or create a local one (`name`)."""
+    global_module_id: Optional[int] = None
+    name: Optional[str] = Field(None, max_length=200)
+
+
+class StageModuleUpdate(BaseModel):
+    name: Optional[str] = Field(None, max_length=200)
+    status: Optional[TeamStatus] = None
+    # Only a stage-only module takes a date here; a global one follows the global date.
+    deadline: Optional[date] = None
+    clear: List[Literal["deadline"]] = []

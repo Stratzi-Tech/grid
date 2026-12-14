@@ -32,7 +32,11 @@ export interface SelectProps<T extends string | number = string> {
    * 'ghost' renders the trigger as plain text until hovered or opened, so a
    * dense table reads as values rather than a wall of form controls.
    */
-  variant?: 'default' | 'ghost';
+  variant?: 'default' | 'ghost' | 'filter';
+  /** Leading icon in the trigger. Used by the 'filter' variant. */
+  icon?: React.ReactNode;
+  /** 'filter' variant only: draws the filtered (blue) state. */
+  active?: boolean;
   /** Shown in place of the placeholder when ghost triggers are not hovered. */
   emptyLabel?: string;
   fullWidth?: boolean;
@@ -93,7 +97,9 @@ export function Select<T extends string | number = string>({
   invalid = false,
   size = 'md',
   variant = 'default',
-  fullWidth = true,
+  icon,
+  active = false,
+  fullWidth,
   searchable,
   resetAfterSelect = false,
   ariaLabel,
@@ -261,6 +267,9 @@ export function Select<T extends string | number = string>({
     }
   };
 
+  const isFilter = variant === 'filter';
+  // Filter pills size to their content; form selects fill their field.
+  const isFullWidth = fullWidth ?? !isFilter;
   const isGhost = variant === 'ghost';
   const ghostQuiet = isGhost && !open && !hovered && !invalid;
   const borderColor = invalid
@@ -439,11 +448,14 @@ export function Select<T extends string | number = string>({
         disabled={disabled}
         onClick={() => !disabled && setOpen((current) => !current)}
         onKeyDown={handleKeyDown}
-        style={{
+        className={
+          isFilter ? `filter-pill${active ? ' filter-pill--active' : ''}` : undefined
+        }
+        style={isFilter ? { width: isFullWidth ? '100%' : undefined, ...style } : {
           display: 'flex',
           alignItems: 'center',
           gap: 6,
-          width: fullWidth ? '100%' : 'auto',
+          width: isFullWidth ? '100%' : 'auto',
           height: metrics.height,
           padding: `0 ${metrics.padX}px`,
           fontSize: metrics.font,
@@ -470,6 +482,7 @@ export function Select<T extends string | number = string>({
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
+        {isFilter && icon}
         {renderTrigger ? (
           <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center' }}>
             {renderTrigger(triggerLabel)}
@@ -504,7 +517,7 @@ export function Select<T extends string | number = string>({
         {!hideChevron && (
           <ChevronDown
             size={14}
-            color={COLORS.muted}
+            color={isFilter ? 'currentColor' : COLORS.muted}
             style={{
               flexShrink: 0,
               opacity: ghostQuiet ? 0 : 1,

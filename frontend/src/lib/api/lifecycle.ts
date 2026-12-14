@@ -69,17 +69,28 @@ export interface StageDetail {
   attachments: StageAttachment[];
 }
 
-/** A ticket doing part of a module's work. */
-export interface ModuleTicket {
+export type TeamStatus = 'not_started' | 'in_progress' | 'done' | 'blocked';
+
+export interface StageModule {
   id: number;
-  key: string;
-  title: string;
-  status: string;
-  category: 'todo' | 'in_progress' | 'in_review' | 'blocked' | 'done';
-  done: boolean;
-  assignee_email: string | null;
-  /** Subtasks under this ticket. They count towards the module's progress. */
-  subtickets: ModuleTicket[];
+  stage_key: string;
+  name: string;
+  /** Set when imported from the global modules; null when it lives only in this stage. */
+  global_module_id: number | null;
+  is_local: boolean;
+  /** The stage's team, and where it has got to on this module. */
+  team: string | null;
+  status: TeamStatus;
+  /** Stage-only modules own it; a global module shows the global date. */
+  deadline: string | null;
+  is_overdue: boolean;
+  /** Every team that has this module in its stage, this one included. */
+  teams: { team: string; status: TeamStatus }[];
+}
+
+export interface StageModules {
+  stage_key: string;
+  modules: StageModule[];
 }
 
 export interface LifecycleModule {
@@ -91,12 +102,10 @@ export interface LifecycleModule {
   done_at: string | null;
   position: number;
   is_overdue: boolean;
-  tickets: ModuleTicket[];
-  /** Counted across the linked tickets and every subtask under them. */
-  tickets_done: number;
-  tickets_total: number;
-  /** True once tickets are linked: the tickets decide, not the tick box. */
-  done_from_tickets: boolean;
+  /** Each team that has pulled this module into its stage, and where it has got to. */
+  teams: { team: string; status: TeamStatus }[];
+  /** How many stages have imported this module. */
+  stage_count: number;
 }
 
 export interface LifecycleEvent {
@@ -227,16 +236,29 @@ export const lifecycleAPI = {
   removeModule: (projectId: number, moduleId: number) =>
     apiDelete(`${base(projectId)}/modules/${moduleId}`, { signal: withTimeout() }),
 
-  linkModuleTickets: (projectId: number, moduleId: number, ticketIds: number[]) =>
-    apiPut<{ ticket_ids: number[] }, Lifecycle>(
-      `${base(projectId)}/modules/${moduleId}/tickets`, { ticket_ids: ticketIds }, { signal: withTimeout() },
-    ),
-
-  searchTickets: (projectId: number, q: string, signal?: AbortSignal) =>
-    apiGet<ModuleTicket[]>(`${base(projectId)}/tickets?q=${encodeURIComponent(q)}`, { signal: withTimeout(signal) }),
-
   reorderModules: (projectId: number, moduleIds: number[]) =>
     apiPut<{ module_ids: number[] }, Lifecycle>(`${base(projectId)}/modules/order`, { module_ids: moduleIds }, { signal: withTimeout() }),
+
+  /* ---- modules inside a stage ---- */
+
+  stageModules: (projectId: number, stageKey: string, signal?: AbortSignal) =>
+    apiGet<StageModules>(`${stageBase(projectId, stageKey)}/modules`, { signal: withTimeout(signal) }),
+
+  addStageModule: (projectId: number, stageKey: string, body: { global_module_id?: number; name?: string }) =>
+    apiPost<typeof body, StageModules>(`${stageBase(projectId, stageKey)}/modules`, body, { signal: withTimeout() }),
+
+  updateStageModule: (
+    projectId: number, stageKey: string, moduleId: number,
+    patch: { name?: string; status?: TeamStatus; deadline?: string | null; clear?: 'deadline'[] },
+  ) => apiPatch<typeof patch, StageModules>(`${stageBase(projectId, stageKey)}/modules/${moduleId}`, patch, { signal: withTimeout() }),
+
+  removeStageModule: async (projectId: number, stageKey: string, moduleId: number): Promise<StageModules> => {
+    const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/modules/${moduleId}`, {
+      method: 'DELETE', credentials: 'include', cache: 'no-store', signal: withTimeout(),
+    });
+    if (!response.ok) throw new Error(`Delete failed with status ${response.status}`);
+    return response.json();
+  },
 
   /* ---- what a stage carries ---- */
 

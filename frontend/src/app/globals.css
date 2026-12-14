@@ -220,6 +220,55 @@ textarea {
 
 .btn--ghost:disabled { color: var(--btn-disabled-fg-subtle); }
 
+/* Selected / "on" state for toggle buttons (e.g. Show archived). Set with
+   aria-pressed, so the state is visible to assistive tech and styled in one place. */
+.btn--secondary[aria-pressed='true'],
+.btn--secondary[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--filter-active-bg);
+  border-color: var(--filter-active-border);
+  color: var(--filter-active-fg);
+}
+
+/* Filter pill: the trigger for toolbar filters (board, backlog, ...). Same radius,
+   height, font and secondary colours as .btn--secondary at md size; the only
+   addition is the filtered (active) state. Used by <Select variant="filter">. */
+:root {
+  --filter-active-bg: #DEEBFF;
+  --filter-active-border: #0052CC;
+  --filter-active-fg: #0052CC;
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  max-width: 220px;
+  border: 1px solid var(--btn-secondary-border);
+  border-radius: var(--btn-radius);
+  background: var(--btn-secondary-bg);
+  color: var(--btn-secondary-fg);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: var(--btn-transition);
+}
+.filter-pill > svg { flex-shrink: 0; }
+.filter-pill:hover:not(:disabled) { background: var(--btn-secondary-bg-hover); }
+.filter-pill:focus-visible,
+.filter-pill[aria-expanded='true'] { box-shadow: var(--btn-focus-ring); }
+.filter-pill--active,
+.filter-pill--active:hover:not(:disabled) {
+  background: var(--filter-active-bg);
+  border-color: var(--filter-active-border);
+  color: var(--filter-active-fg);
+}
+
 .btn__spinner {
   width: 14px;
   height: 14px;

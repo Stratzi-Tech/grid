@@ -102,23 +102,5 @@ export const dockCss = `
       .lc-rename:disabled { cursor: not-allowed; }
       .lc-input--sm { height: 32px; font-size: 14px; margin-top: 3px; }
 
-      /* A linked ticket, shown as evidence under the module it belongs to. */
-      .lc-ticket-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        max-width: 320px;
-        padding: 2px 9px;
-        border: 1px solid ${C.border};
-        border-radius: ${RADIUS.pill}px;
-        background: ${C.surface};
-        font-size: 11.5px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .lc-ticket-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-      .lc-menu--tickets { min-width: 340px; }
-      .lc-menu-item--ticket { height: auto; min-height: 36px; padding: 6px 8px; }
 
 `;

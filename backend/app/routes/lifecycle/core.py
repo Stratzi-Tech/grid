@@ -41,8 +41,6 @@ from ...schemas.lifecycle import (
     ModuleIn,
     ModuleOrder,
     ModuleOut,
-    ModuleTicketOut,
-    ModuleTickets,
     ModuleUpdate,
     PersonOut,
     RemarkIn,
@@ -59,6 +57,7 @@ from ...services.project_lifecycle import (
     EVENTS,
     LIFECYCLES,
     MODULES,
+    STAGE_MODULES,
     REMARKS,
     apply_state,
     days_in_stage,
@@ -256,6 +255,11 @@ async def replace_flow(
         stages.append(stage)
 
     dropped = [stage["name"] for key, stage in existing.items() if key not in keys]
+    if dropped:
+        # A dropped stage takes the modules recorded in it along with it.
+        await db[STAGE_MODULES].delete_many(
+            {"project_id": project_id, "stage_key": {"$in": [key for key in existing if key not in keys]}},
+        )
     # Once a project tailors its flow it stops following changes to the company one.
     await db[LIFECYCLES].update_one(
         {"project_id": project_id}, {"$set": {"stages": stages, "customised": True, "updated_at": _now()}},
