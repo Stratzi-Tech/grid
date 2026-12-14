@@ -86,8 +86,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const kept = kind === 'error' ? prev.filter((t) => t.kind !== 'error') : prev;
         return [...kept, { id, kind, message, action: opts?.action }].slice(-MAX_TOASTS);
       });
-      // Errors stay until dismissed: they need to be read. Anything with an action stays longer.
-      if (kind !== 'error') window.setTimeout(() => dismiss(id), opts?.action ? 7000 : 4000);
+      // Every toast goes away on its own. Errors and anything with an action stay longer, so
+      // there is time to read them; the X still closes one early.
+      window.setTimeout(() => dismiss(id), kind === 'error' || opts?.action ? 7000 : 4000);
     },
     [dismiss]
   );
