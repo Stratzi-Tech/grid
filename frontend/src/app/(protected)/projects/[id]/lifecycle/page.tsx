@@ -446,6 +446,9 @@ export default function ProjectLifecyclePage() {
                 onStatus={(module: StageModule, status: TeamStatus) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, { status }), "Couldn't update that status. Try again.")}
                 onRename={(module: StageModule, name: string) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, { name }), "Couldn't rename that module. Try again.")}
                 onDeadline={(module: StageModule, deadline: string | null) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, deadline ? { deadline } : { clear: ['deadline'] }), "Couldn't set the due date. Try again.")}
+                onSearchTickets={(query, signal) => lifecycleAPI.searchTicketsToLink(projectId, query, signal)}
+                onLinkTicket={(module: StageModule, ticketId: number) => runStageModules(() => lifecycleAPI.linkTicket(projectId, selected.key, module.ref, ticketId), "Couldn't add that ticket. Try again.")}
+                onUnlinkTicket={(module: StageModule, ticketId: number) => runStageModules(() => lifecycleAPI.unlinkTicket(projectId, selected.key, module.ref, ticketId), "Couldn't remove that ticket. Try again.")}
                 onRemove={(module: StageModule) => runStageModules(() => lifecycleAPI.removeStageModule(projectId, selected.key, module.ref), "Couldn't remove that module. Try again.")}
               />
             ) : (

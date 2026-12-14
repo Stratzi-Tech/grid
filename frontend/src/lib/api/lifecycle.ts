@@ -75,6 +75,16 @@ export type TeamStatus = 'not_started' | 'in_progress' | 'done' | 'blocked';
 export const TEAMS = ['Product', 'Design', 'Development', 'QA'] as const;
 export type Team = (typeof TEAMS)[number];
 
+/** A ticket linked to a module in a stage. Shown for reference; it does not change the module's status. */
+export interface StageModuleTicket {
+  id: number;
+  key: string;
+  title: string;
+  status: string;
+  category: 'todo' | 'in_progress' | 'in_review' | 'blocked' | 'done';
+  done: boolean;
+}
+
 export interface StageModule {
   /** "g<id>" for a global module, "l<id>" for one made in this stage: how it is addressed. */
   ref: string;
@@ -90,6 +100,8 @@ export interface StageModule {
   /** Every module has its own due date in every stage. */
   deadline: string | null;
   is_overdue: boolean;
+  /** The tickets linked to this module in this stage, in the order they were added. */
+  tickets: StageModuleTicket[];
 }
 
 export interface StageModules {
@@ -260,6 +272,23 @@ export const lifecycleAPI = {
 
   removeStageModule: async (projectId: number, stageKey: string, ref: string): Promise<StageModules> => {
     const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/modules/${ref}`, {
+      method: 'DELETE', credentials: 'include', cache: 'no-store', signal: withTimeout(),
+    });
+    if (!response.ok) throw new Error(`Delete failed with status ${response.status}`);
+    return response.json();
+  },
+
+  /** Tickets on this project, for choosing which to link to a module. */
+  searchTicketsToLink: (projectId: number, q: string, signal?: AbortSignal) =>
+    apiGet<StageModuleTicket[]>(`${base(projectId)}/tickets?q=${encodeURIComponent(q)}`, { signal: withTimeout(signal) }),
+
+  linkTicket: (projectId: number, stageKey: string, ref: string, ticketId: number) =>
+    apiPost<{ ticket_id: number }, StageModules>(
+      `${stageBase(projectId, stageKey)}/modules/${ref}/tickets`, { ticket_id: ticketId }, { signal: withTimeout() },
+    ),
+
+  unlinkTicket: async (projectId: number, stageKey: string, ref: string, ticketId: number): Promise<StageModules> => {
+    const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/modules/${ref}/tickets/${ticketId}`, {
       method: 'DELETE', credentials: 'include', cache: 'no-store', signal: withTimeout(),
     });
     if (!response.ok) throw new Error(`Delete failed with status ${response.status}`);

@@ -51,6 +51,10 @@ function describe(event: LifecycleEvent): string {
       return `added the module ${event.new_value} to ${stage}`;
     case 'stage_module_removed':
       return `removed the module ${event.old_value} from ${stage}`;
+    case 'stage_module_ticket_added':
+      return `added ${event.new_value} to ${event.note ?? 'a module'} in ${stage}`;
+    case 'stage_module_ticket_removed':
+      return `removed ${event.old_value} from ${event.note ?? 'a module'} in ${stage}`;
     case 'stage_module_updated': {
       const moduleName = event.note ?? 'a module';
       if (event.field === 'name') return `renamed ${event.old_value ?? 'a module'} to ${event.new_value} in ${stage}`;

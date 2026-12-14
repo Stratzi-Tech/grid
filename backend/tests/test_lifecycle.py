@@ -843,3 +843,98 @@ async def test_stage_module_changes_are_recorded_in_the_activity(api, mongo_db):
     assert "stage_module_removed" in actions and "stage_module_added" in actions
     status_event = next(e for e in events if e["action"] == "stage_module_updated" and e["field"] == "status")
     assert (status_event["old_value"], status_event["new_value"], status_event["note"]) == ("not_started", "in_progress", "Layout page")
+
+
+# ---------- tickets linked to a module in a stage ----------
+
+async def _seed_tickets(db):
+    await db.ticket_statuses.insert_many([
+        {"status_number": 1, "project_id": PROJECT, "name": "In Progress", "position": 2},
+        {"status_number": 2, "project_id": PROJECT, "name": "Done", "position": 5},
+    ])
+    await db.tickets.insert_many([
+        {"ticket_number": 501, "project_id": PROJECT, "key": "DEMO-1", "title": "CSV import parser", "status_id": 1},
+        {"ticket_number": 502, "project_id": PROJECT, "key": "DEMO-2", "title": "CSV rate mapping", "status_id": 2},
+        {"ticket_number": 503, "project_id": PROJECT, "key": "DEMO-3", "title": "Archived work", "status_id": 1, "archived": True},
+        {"ticket_number": 601, "project_id": OTHER_PROJECT, "key": "SCR-1", "title": "Elsewhere", "status_id": 1},
+    ])
+
+
+async def test_tickets_are_linked_to_a_module_in_one_stage(api, mongo_db):
+    await seed(mongo_db)
+    await _seed_tickets(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    url = f"{_modules_url('design')}/g{glob}/tickets"
+
+    listing = (await api.post(url, json={"ticket_id": 501})).json()
+    await api.post(url, json={"ticket_id": 502})
+    await api.post(url, json={"ticket_id": 501})                       # twice does nothing
+    module = (await api.get(_modules_url("design"))).json()["modules"][0]
+    assert [(t["key"], t["status"], t["done"]) for t in module["tickets"]] == [("DEMO-1", "In Progress", False), ("DEMO-2", "Done", True)]
+    # the same module in another stage has its own list, and linking never changes the module's status
+    assert (await api.get(_modules_url("prd_received"))).json()["modules"][0]["tickets"] == []
+    assert module["status"] == "not_started"
+
+    # only this project's live tickets can be linked
+    assert (await api.post(url, json={"ticket_id": 601})).status_code == 404
+    assert (await api.post(url, json={"ticket_id": 503})).status_code == 404
+    assert (await api.post(url, json={"ticket_id": 99999})).status_code == 404
+
+    listing = (await api.delete(f"{url}/501")).json()
+    assert [t["key"] for t in listing["modules"][0]["tickets"]] == ["DEMO-2"]
+    assert (await api.delete(f"{url}/501")).status_code == 200          # already gone: nothing to do
+
+    # a ticket archived after it was linked stops showing, without error
+    await mongo_db.tickets.update_one({"ticket_number": 502}, {"$set": {"archived": True}})
+    assert (await api.get(_modules_url("design"))).json()["modules"][0]["tickets"] == []
+
+    events = [e["action"] for e in (await api.get(f"{BOARD}/activity")).json()]
+    assert "stage_module_ticket_added" in events and "stage_module_ticket_removed" in events
+
+
+async def test_a_stage_only_module_can_have_tickets_and_they_go_with_it(api, mongo_db):
+    await seed(mongo_db)
+    await _seed_tickets(mongo_db)
+    as_admin(api)
+    local = (await api.post(_modules_url(), json={"name": "Client info"})).json()["modules"][0]
+    await api.post(f"{_modules_url()}/{local['ref']}/tickets", json={"ticket_id": 501})
+    assert (await api.get(_modules_url())).json()["modules"][0]["tickets"][0]["key"] == "DEMO-1"
+    await api.delete(f"{_modules_url()}/{local['ref']}")
+    assert await mongo_db.project_stage_modules.count_documents({"stage_module_number": local["id"]}) == 0
+    assert await mongo_db.tickets.count_documents({"ticket_number": 501}) == 1      # the ticket survives
+
+
+async def test_taking_a_global_module_out_of_a_stage_drops_its_links(api, mongo_db):
+    await seed(mongo_db)
+    await _seed_tickets(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    await api.post(f"{_modules_url('design')}/g{glob}/tickets", json={"ticket_id": 501})
+    await api.delete(f"{_modules_url('design')}/g{glob}")
+    await api.post(_modules_url("design"), json={"global_module_id": glob})        # put back
+    assert (await api.get(_modules_url("design"))).json()["modules"][0]["tickets"] == []
+    # and a stage that never carried it cannot take a link
+    await api.delete(f"{_modules_url('design')}/g{glob}")
+    assert (await api.post(f"{_modules_url('design')}/g{glob}/tickets", json={"ticket_id": 501})).status_code == 404
+
+
+async def test_only_the_stages_team_can_link_tickets_but_anyone_can_search(api, mongo_db):
+    await seed(mongo_db)
+    await _seed_tickets(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    url = f"{_modules_url('design')}/g{glob}/tickets"
+
+    as_member(api)
+    denied = await api.post(url, json={"ticket_id": 501})
+    assert denied.status_code == 403 and "Design" in denied.json()["detail"]
+    assert (await api.delete(f"{url}/501")).status_code == 403
+
+    found = (await api.get(f"{BOARD}/tickets", params={"q": "csv"})).json()
+    assert [t["key"] for t in found] == ["DEMO-2", "DEMO-1"]               # newest first, this project, not archived
+    assert [t["key"] for t in (await api.get(f"{BOARD}/tickets", params={"q": "demo-1"})).json()] == ["DEMO-1"]
+    assert (await api.get(f"{BOARD}/tickets", params={"q": ".*"})).json() == []     # not a regular expression
+
+    await _join_team(api, "design")
+    assert (await api.post(url, json={"ticket_id": 501})).status_code == 201

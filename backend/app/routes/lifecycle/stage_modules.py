@@ -6,25 +6,30 @@ stage's team and its own due date, and only people assigned to that team (or an
 admin) may change them.
 """
 
+import re
 from datetime import datetime, timezone
 from typing import Annotated, Dict, List, Optional, Tuple
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import DuplicateKeyError
 
 from ...core.security import CurrentUser, get_current_user
 from ...db.mongo import get_mongo_db
+from ...db.queries import NOT_ARCHIVED
 from ...schemas.lifecycle import (
     RemovedStageModule,
     StageModuleIn,
     StageModuleOut,
     StageModulesOut,
+    StageModuleTicketIn,
+    StageModuleTicketOut,
     StageModuleUpdate,
     normalize_team,
 )
 from ...services.project_lifecycle import MODULES, STAGE_MODULES, get_or_create, record_event
 from ...services.standup_time import ist_today
+from ...services.status_category import categorize_status
 
 from ._shared import *  # noqa: F401,F403
 from ._shared import (
@@ -53,6 +58,29 @@ async def _stages(db: AsyncIOMotorDatabase, project_id: int) -> List[dict]:
     return sorted(lifecycle.get("stages") or [], key=lambda item: item.get("position", 0))
 
 
+TICKET_FIELDS = {"_id": 0, "ticket_number": 1, "key": 1, "title": 1, "status_id": 1}
+
+
+async def _statuses(db: AsyncIOMotorDatabase, project_id: int) -> Dict[int, str]:
+    return {
+        row["status_number"]: row.get("name") or ""
+        async for row in db["ticket_statuses"].find({"project_id": project_id}, {"_id": 0, "status_number": 1, "name": 1})
+    }
+
+
+def _ticket_out(ticket: dict, statuses: Dict[int, str]) -> StageModuleTicketOut:
+    name = statuses.get(ticket.get("status_id"), "")
+    category = categorize_status(name)
+    return StageModuleTicketOut(
+        id=ticket["ticket_number"],
+        key=ticket.get("key") or f"#{ticket['ticket_number']}",
+        title=ticket.get("title") or "",
+        status=name or "Unknown",
+        category=category,
+        done=category == "done",
+    )
+
+
 async def _listing(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, user: CurrentUser) -> StageModulesOut:
     stages = await _stages(db, project_id)
     stage = next((item for item in stages if item["key"] == stage_key), None)
@@ -66,13 +94,26 @@ async def _listing(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, us
     items: List[Tuple[datetime, StageModuleOut]] = []
     removed: List[RemovedStageModule] = []
 
+    # Every linked ticket in this stage, in one query. One that was archived or deleted
+    # since it was linked simply does not come back.
+    wanted = sorted({int(number) for row in rows for number in (row.get("ticket_ids") or [])})
+    found: Dict[int, StageModuleTicketOut] = {}
+    if wanted:
+        statuses = await _statuses(db, project_id)
+        async for ticket in db["tickets"].find(
+            {"project_id": project_id, "ticket_number": {"$in": wanted}, **NOT_ARCHIVED}, TICKET_FIELDS,
+        ):
+            found[ticket["ticket_number"]] = _ticket_out(ticket, statuses)
+
     def build(ref: str, number: int, name: str, glob: Optional[int], row: Optional[dict]) -> StageModuleOut:
         value = (row or {}).get("status") or "not_started"
         due = _as_date((row or {}).get("deadline"))
+        linked = [found[number] for number in ((row or {}).get("ticket_ids") or []) if number in found]
         return StageModuleOut(
             ref=ref, id=number, stage_key=stage_key, name=name,
             global_module_id=glob, is_local=glob is None, team=label,
             status=value, deadline=due, is_overdue=bool(due and due < today and value != "done"),
+            tickets=linked,
         )
 
     for module in globals_:
@@ -278,7 +319,7 @@ async def remove_stage_module(
         # Progress recorded here goes with it: putting it back starts clean.
         await db[STAGE_MODULES].update_one(
             {"_id": row["_id"]},
-            {"$set": {"excluded": True, "status": "not_started", "deadline": None, "updated_at": _now()}},
+            {"$set": {"excluded": True, "status": "not_started", "deadline": None, "ticket_ids": [], "updated_at": _now()}},
         )
         name = glob.get("name")
     else:
@@ -289,4 +330,94 @@ async def remove_stage_module(
         db, project_id, action="stage_module_removed", actor=current_user.email,
         stage_key=stage_key, stage_name=stage["name"], old_value=name,
     )
+    return await _listing(db, project_id, stage_key, current_user)
+
+
+@router.get("/{project_id}/lifecycle/tickets", response_model=List[StageModuleTicketOut])
+async def search_tickets_to_link(
+    project_id: int,
+    db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    q: Annotated[str, Query(max_length=120)] = "",
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    """Tickets on this project, for choosing which to link to a module."""
+    await _project(db, project_id, current_user)
+    where: Dict[str, object] = {"project_id": project_id, **NOT_ARCHIVED}
+    term = q.strip()
+    if term:
+        # Escaped: a search box is not a place to accept a regular expression.
+        pattern = {"$regex": re.escape(term), "$options": "i"}
+        where["$or"] = [{"title": pattern}, {"key": pattern}]
+    tickets = await db["tickets"].find(where, TICKET_FIELDS).sort("ticket_number", -1).to_list(length=limit)
+    statuses = await _statuses(db, project_id)
+    return [_ticket_out(ticket, statuses) for ticket in tickets]
+
+
+async def _live_row(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, ref: str, user: CurrentUser) -> Tuple[dict, str]:
+    """(the row that holds this module's links in the stage, the module's name); 404 if the stage took it out."""
+    glob, row = await _row_for(db, project_id, stage_key, ref)
+    if glob is not None:
+        row = await _ensure_row(db, project_id, stage_key, glob, user)
+        if row.get("excluded"):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module not found")
+    return row, ((glob.get("name") if glob else row.get("name")) or "")
+
+
+@router.post("/{project_id}/lifecycle/stages/{stage_key}/modules/{ref}/tickets", response_model=StageModulesOut, status_code=status.HTTP_201_CREATED)
+async def link_ticket_to_module(
+    project_id: int,
+    stage_key: str,
+    ref: str,
+    payload: StageModuleTicketIn,
+    db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    """Link a ticket to this module in this stage. Linking twice does nothing."""
+    await _project(db, project_id, current_user)
+    stage = await _stage_or_404(db, project_id, stage_key, current_user.email)
+    await _require_team(db, project_id, stage, current_user)
+    row, module_name = await _live_row(db, project_id, stage_key, ref, current_user)
+
+    ticket = await db["tickets"].find_one(
+        {"project_id": project_id, "ticket_number": payload.ticket_id, **NOT_ARCHIVED}, {"_id": 0, "ticket_number": 1, "key": 1},
+    )
+    if not ticket:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That ticket is not on this project")
+
+    if payload.ticket_id not in (row.get("ticket_ids") or []):
+        await db[STAGE_MODULES].update_one(
+            {"_id": row["_id"]}, {"$addToSet": {"ticket_ids": payload.ticket_id}, "$set": {"updated_at": _now()}},
+        )
+        await record_event(
+            db, project_id, action="stage_module_ticket_added", actor=current_user.email,
+            stage_key=stage_key, stage_name=stage["name"], new_value=ticket.get("key"), note=module_name,
+        )
+    return await _listing(db, project_id, stage_key, current_user)
+
+
+@router.delete("/{project_id}/lifecycle/stages/{stage_key}/modules/{ref}/tickets/{ticket_id}", response_model=StageModulesOut)
+async def unlink_ticket_from_module(
+    project_id: int,
+    stage_key: str,
+    ref: str,
+    ticket_id: int,
+    db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    """Take a ticket off this module in this stage. The ticket itself is untouched."""
+    await _project(db, project_id, current_user)
+    stage = await _stage_or_404(db, project_id, stage_key, current_user.email)
+    await _require_team(db, project_id, stage, current_user)
+    row, module_name = await _live_row(db, project_id, stage_key, ref, current_user)
+
+    if ticket_id in (row.get("ticket_ids") or []):
+        await db[STAGE_MODULES].update_one(
+            {"_id": row["_id"]}, {"$pull": {"ticket_ids": ticket_id}, "$set": {"updated_at": _now()}},
+        )
+        ticket = await db["tickets"].find_one({"project_id": project_id, "ticket_number": ticket_id}, {"_id": 0, "key": 1})
+        await record_event(
+            db, project_id, action="stage_module_ticket_removed", actor=current_user.email,
+            stage_key=stage_key, stage_name=stage["name"], old_value=(ticket or {}).get("key") or f"#{ticket_id}", note=module_name,
+        )
     return await _listing(db, project_id, stage_key, current_user)

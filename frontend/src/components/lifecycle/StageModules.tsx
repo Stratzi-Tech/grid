@@ -2,11 +2,12 @@
 
 import React, { useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { Lock, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Lock, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { TEAMS } from '@/lib/api/lifecycle';
-import type { StageModule, StageModules as StageModulesData, TeamStatus } from '@/lib/api/lifecycle';
+import type { StageModule, StageModuleTicket, StageModules as StageModulesData, TeamStatus } from '@/lib/api/lifecycle';
 import { ButtonCore, Select } from '@/components/ui';
-import { C, RADIUS, space } from './tokens';
+import { ModuleTicketPicker } from './ModuleTicketPicker';
+import { C, CATEGORY_STYLE, RADIUS, space } from './tokens';
 
 interface Props {
   data: StageModulesData | null;
@@ -18,6 +19,9 @@ interface Props {
   onRename: (module: StageModule, name: string) => void;
   onDeadline: (module: StageModule, deadline: string | null) => void;
   onRemove: (module: StageModule) => void;
+  onSearchTickets: (query: string, signal: AbortSignal) => Promise<StageModuleTicket[]>;
+  onLinkTicket: (module: StageModule, ticketId: number) => Promise<boolean>;
+  onUnlinkTicket: (module: StageModule, ticketId: number) => void;
 }
 
 export const STATUS: Record<TeamStatus, { label: string; bg: string; fg: string }> = {
@@ -36,7 +40,7 @@ const TAG: React.CSSProperties = {
  * can also have modules of its own. Each has a status for the stage's team and its
  * own due date. Only people on that team may change them; everyone else reads.
  */
-export function StageModules({ data, loading, saving, onRestore, onCreate, onStatus, onRename, onDeadline, onRemove }: Props) {
+export function StageModules({ data, loading, saving, onRestore, onCreate, onStatus, onRename, onDeadline, onRemove, onSearchTickets, onLinkTicket, onUnlinkTicket }: Props) {
   const [mode, setMode] = useState<'restore' | 'create' | null>(null);
   const [name, setName] = useState('');
   // A stage-only module can be renamed in place; a global one is renamed in the global list.
@@ -224,6 +228,59 @@ export function StageModules({ data, loading, saving, onRestore, onCreate, onSta
                     fullWidth
                   />
                 </div>
+              </div>
+
+              <div style={{ marginTop: space(1), display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {module.tickets.length > 0 && (
+                  <ul aria-label={`Tickets on ${module.name}`} style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {module.tickets.map((ticket) => {
+                      const style = CATEGORY_STYLE[ticket.category];
+                      return (
+                        <li
+                          key={ticket.id}
+                          title={`${ticket.key} ${ticket.title}: ${ticket.status}`}
+                          style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, padding: '2px 4px 2px 8px', borderRadius: RADIUS.md, background: C.surfaceSunken }}
+                        >
+                          <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: style?.dot ?? C.textMuted, flexShrink: 0 }} />
+                          <span style={{ fontWeight: 700, fontSize: 12, color: C.textSubtle, flexShrink: 0 }}>{ticket.key}</span>
+                          <span
+                            style={{
+                              flex: 1, minWidth: 0, fontSize: 13, color: ticket.done ? C.textMuted : C.text, overflow: 'hidden', textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap', textDecoration: ticket.done ? 'line-through' : 'none',
+                            }}
+                          >
+                            {ticket.title}
+                          </span>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: style?.fg ?? C.textSubtle, flexShrink: 0 }}>{ticket.status}</span>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="lc-icon-btn"
+                              style={{ width: 24, height: 24 }}
+                              aria-label={`Remove ${ticket.key} from ${module.name}`}
+                              title="Remove from this module"
+                              disabled={saving}
+                              onClick={() => onUnlinkTicket(module, ticket.id)}
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {canEdit && (
+                  <div style={{ alignSelf: 'flex-start', width: '100%' }}>
+                    <ModuleTicketPicker
+                      moduleName={module.name}
+                      linkedIds={module.tickets.map((ticket) => ticket.id)}
+                      disabled={saving}
+                      onSearch={onSearchTickets}
+                      onPick={(ticketId) => onLinkTicket(module, ticketId)}
+                    />
+                  </div>
+                )}
               </div>
             </li>
           ))}

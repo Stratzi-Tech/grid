@@ -273,6 +273,21 @@ class LifecycleActive(BaseModel):
 
 # ---------- modules inside one stage ----------
 
+class StageModuleTicketOut(BaseModel):
+    """A ticket linked to a module in a stage. Shown for reference: it does not change the module's status."""
+    id: int
+    key: str
+    title: str
+    status: str
+    # From the shared categoriser, so "Done" here means what it means everywhere.
+    category: str
+    done: bool = False
+
+
+class StageModuleTicketIn(BaseModel):
+    ticket_id: int
+
+
 class StageModuleOut(BaseModel):
     # "g<id>" for a global module, "l<id>" for one made in this stage: how it is addressed.
     ref: str
@@ -288,6 +303,8 @@ class StageModuleOut(BaseModel):
     # Every module carries its own due date in every stage.
     deadline: Optional[date] = None
     is_overdue: bool = False
+    # The tickets linked to this module in this stage, in the order they were added.
+    tickets: List[StageModuleTicketOut] = []
 
 
 class RemovedStageModule(BaseModel):
