@@ -63,7 +63,7 @@ export function useWikiAutosave({ pageId, baseVersion, onSaved }: Options) {
             ...batch,
             base_version: baseRef.current,
             ...(forceRef.current ? { force: true } : {}),
-          });
+          }, { silent: true }); // the save indicator shows failures; a toast per retry would be noise
           forceRef.current = false;
           baseRef.current = saved.updated_at ?? saved.created_at;
           onSavedRef.current(saved);

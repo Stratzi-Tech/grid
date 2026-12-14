@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation';
 import { TopNavigationBar } from '../../components/TopNavigationBar';
 import { CollapsibleSidebar } from '../../components/CollapsibleSidebar';
 import CreateIssueModal from '../../components/CreateIssueModal';
-import { apiGet } from '../../lib/api/client';
+import { apiGet, apiErrorStatus } from '../../lib/api/client';
 import { emitTicketsChanged } from '../../lib/ticketEvents';
-import { ToastProvider, useToast } from '../../components/ui';
+import { useToast } from '../../components/ui';
 import ForcePasswordReset from '../../components/ForcePasswordReset';
 import { ProjectProvider, useProjectContext } from '../../hooks/useProjectContext';
 import { NavigationConfigProvider } from '../../hooks/useNavigationConfig';
@@ -23,15 +23,13 @@ interface User {
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ToastProvider>
-      <ProjectProvider>
-        <NavigationConfigProvider>
-          <CapabilitiesProvider>
-            <ProtectedShell>{children}</ProtectedShell>
-          </CapabilitiesProvider>
-        </NavigationConfigProvider>
-      </ProjectProvider>
-    </ToastProvider>
+    <ProjectProvider>
+      <NavigationConfigProvider>
+        <CapabilitiesProvider>
+          <ProtectedShell>{children}</ProtectedShell>
+        </CapabilitiesProvider>
+      </NavigationConfigProvider>
+    </ProjectProvider>
   );
 }
 
@@ -73,8 +71,9 @@ function ProtectedShell({ children }: { children: React.ReactNode }) {
         setUser(userData);
         setLoading(false);
       } catch (error) {
-        // Not authenticated, redirect to login
-        router.push('/login');
+        // A 401 has already been redirected by the api client; anything else (e.g. the
+        // backend being unreachable) still sends the user to sign in.
+        if (apiErrorStatus(error) !== 401) router.replace('/login');
       }
     };
 

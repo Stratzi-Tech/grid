@@ -135,6 +135,12 @@ export interface Roster {
 export function errorStatus(error: unknown): number | 'offline' | 'timeout' | null {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
   if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'timeout';
+  const kind = (error as { kind?: string } | null)?.kind;
+  if (kind === 'timeout' || kind === 'aborted') return 'timeout';
+  if (kind === 'network') return 'offline';
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === 'number') return status;
+  // Errors thrown by direct fetch calls still carry the status only in their message.
   const match = error instanceof Error ? /status (\d{3})/.exec(error.message) : null;
   return match ? Number(match[1]) : null;
 }
@@ -155,6 +161,7 @@ function withTimeout(signal?: AbortSignal): AbortSignal {
 export const standupAPI = {
   getBoard: (date?: string, signal?: AbortSignal) =>
     apiGet<StandupBoard>(`/standup/board${date ? `?date=${encodeURIComponent(date)}` : ''}`, {
+      silent: true,
       signal: withTimeout(signal),
     }),
 
@@ -162,49 +169,49 @@ export const standupAPI = {
     apiPut<typeof body, typeof body>(
       '/standup/today',
       body,
-      { signal: withTimeout() },
+      { silent: true, signal: withTimeout() },
     ),
 
   removeTodayItem: ({ email, date, ticket_id }: { email: string; date: string; ticket_id: number }) => {
     const params = new URLSearchParams({ email, date, ticket_id: String(ticket_id) });
-    return apiDelete(`/standup/today?${params.toString()}`, { signal: withTimeout() });
+    return apiDelete(`/standup/today?${params.toString()}`, { silent: true, signal: withTimeout() });
   },
 
   /** Move a card between Yesterday and Today. 409 when the other column already has it. */
   moveCard: (body: { email: string; date: string; kind: 'ticket' | 'task'; to: 'yesterday' | 'today'; ticket_id?: number; task_id?: string }) =>
-    apiPost<typeof body, { to: 'yesterday' | 'today' }>('/standup/move', body, { signal: withTimeout() }),
+    apiPost<typeof body, { to: 'yesterday' | 'today' }>('/standup/move', body, { silent: true, signal: withTimeout() }),
 
   /** Add a ticket to someone's yesterday or blockers by hand. */
   addTicketItem: (section: AddedSection, body: { email: string; date: string; ticket_id: number }) =>
-    apiPut<typeof body, typeof body & { section: AddedSection }>(`/standup/items/${section}`, body, { signal: withTimeout() }),
+    apiPut<typeof body, typeof body & { section: AddedSection }>(`/standup/items/${section}`, body, { silent: true, signal: withTimeout() }),
 
   removeTicketItem: (section: AddedSection, { email, date, ticket_id }: { email: string; date: string; ticket_id: number }) => {
     const params = new URLSearchParams({ email, date, ticket_id: String(ticket_id) });
-    return apiDelete(`/standup/items/${section}?${params.toString()}`, { signal: withTimeout() });
+    return apiDelete(`/standup/items/${section}?${params.toString()}`, { silent: true, signal: withTimeout() });
   },
 
   addBlockerNote: (body: { email: string; date: string; text: string }) =>
-    apiPost<typeof body, BlockerNote>('/standup/blockers', body, { signal: withTimeout() }),
+    apiPost<typeof body, BlockerNote>('/standup/blockers', body, { silent: true, signal: withTimeout() }),
 
   removeBlockerNote: (id: string) =>
-    apiDelete(`/standup/blockers/${encodeURIComponent(id)}`, { signal: withTimeout() }),
+    apiDelete(`/standup/blockers/${encodeURIComponent(id)}`, { silent: true, signal: withTimeout() }),
 
   addTask: (body: { email: string; date: string; section: TaskSection; text: string; status: TaskStatus }) =>
-    apiPost<typeof body, StandupTask>('/standup/tasks', body, { signal: withTimeout() }),
+    apiPost<typeof body, StandupTask>('/standup/tasks', body, { silent: true, signal: withTimeout() }),
 
   updateTask: (id: string, changes: { text?: string; status?: TaskStatus }) =>
-    apiPatch<typeof changes, StandupTask>(`/standup/tasks/${encodeURIComponent(id)}`, changes, { signal: withTimeout() }),
+    apiPatch<typeof changes, StandupTask>(`/standup/tasks/${encodeURIComponent(id)}`, changes, { silent: true, signal: withTimeout() }),
 
-  removeTask: (id: string) => apiDelete(`/standup/tasks/${encodeURIComponent(id)}`, { signal: withTimeout() }),
+  removeTask: (id: string) => apiDelete(`/standup/tasks/${encodeURIComponent(id)}`, { silent: true, signal: withTimeout() }),
 
   carryTaskForward: (id: string) =>
-    apiPost<Record<string, never>, StandupTask>(`/standup/tasks/${encodeURIComponent(id)}/carry-forward`, {}, { signal: withTimeout() }),
+    apiPost<Record<string, never>, StandupTask>(`/standup/tasks/${encodeURIComponent(id)}/carry-forward`, {}, { silent: true, signal: withTimeout() }),
 
   /** Tickets the given column's picker may offer; the server applies the same status rules as the board. */
   searchPersonTickets: (email: string, q: string, section: PickerSection, signal?: AbortSignal) => {
     const params = new URLSearchParams({ email, q });
     params.set('section', section);
-    return apiGet<PersonTicketOption[]>(`/standup/tickets?${params.toString()}`, { signal: withTimeout(signal) });
+    return apiGet<PersonTicketOption[]>(`/standup/tickets?${params.toString()}`, { silent: true, signal: withTimeout(signal) });
   },
 
   /**
@@ -230,10 +237,10 @@ export const standupAPI = {
     URL.revokeObjectURL(url);
   },
 
-  getRoster: () => apiGet<Roster>('/standup/roster', { signal: withTimeout() }),
+  getRoster: () => apiGet<Roster>('/standup/roster', { silent: true, signal: withTimeout() }),
 
-  getRosterCandidates: () => apiGet<RosterMember[]>('/standup/roster/candidates', { signal: withTimeout() }),
+  getRosterCandidates: () => apiGet<RosterMember[]>('/standup/roster/candidates', { silent: true, signal: withTimeout() }),
 
   putRoster: (emails: string[]) =>
-    apiPut<{ emails: string[] }, Roster>('/standup/roster', { emails }, { signal: withTimeout() }),
+    apiPut<{ emails: string[] }, Roster>('/standup/roster', { emails }, { silent: true, signal: withTimeout() }),
 };

@@ -221,6 +221,12 @@ function withTimeout(signal?: AbortSignal): AbortSignal {
 export function errorStatus(error: unknown): number | 'offline' | 'timeout' | null {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
   if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'timeout';
+  const kind = (error as { kind?: string } | null)?.kind;
+  if (kind === 'timeout' || kind === 'aborted') return 'timeout';
+  if (kind === 'network') return 'offline';
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === 'number') return status;
+  // Errors thrown by direct fetch calls still carry the status only in their message.
   const match = error instanceof Error ? /status (\d{3})/.exec(error.message) : null;
   return match ? Number(match[1]) : null;
 }
@@ -248,38 +254,38 @@ const stageBase = (projectId: number, stageKey: string) => `${base(projectId)}/s
 
 export const lifecycleAPI = {
   get: (projectId: number, signal?: AbortSignal) =>
-    apiGet<Lifecycle>(base(projectId), { signal: withTimeout(signal) }),
+    apiGet<Lifecycle>(base(projectId), { silent: true, signal: withTimeout(signal) }),
 
   updateStage: (projectId: number, stageKey: string, patch: StagePatch) =>
-    apiPatch<StagePatch, Lifecycle>(`${base(projectId)}/stages/${encodeURIComponent(stageKey)}`, patch, { signal: withTimeout() }),
+    apiPatch<StagePatch, Lifecycle>(`${base(projectId)}/stages/${encodeURIComponent(stageKey)}`, patch, { silent: true, signal: withTimeout() }),
 
   replaceFlow: (projectId: number, stages: StageDraft[]) =>
-    apiPut<{ stages: StageDraft[] }, Lifecycle>(`${base(projectId)}/flow`, { stages }, { signal: withTimeout() }),
+    apiPut<{ stages: StageDraft[] }, Lifecycle>(`${base(projectId)}/flow`, { stages }, { silent: true, signal: withTimeout() }),
 
   addModule: (projectId: number, module: { name: string; assignees?: string[] }) =>
-    apiPost<typeof module, Lifecycle>(`${base(projectId)}/modules`, module, { signal: withTimeout() }),
+    apiPost<typeof module, Lifecycle>(`${base(projectId)}/modules`, module, { silent: true, signal: withTimeout() }),
 
   updateModule: (projectId: number, moduleId: number, patch: ModulePatch) =>
-    apiPatch<ModulePatch, Lifecycle>(`${base(projectId)}/modules/${moduleId}`, patch, { signal: withTimeout() }),
+    apiPatch<ModulePatch, Lifecycle>(`${base(projectId)}/modules/${moduleId}`, patch, { silent: true, signal: withTimeout() }),
 
   removeModule: (projectId: number, moduleId: number) =>
-    apiDelete(`${base(projectId)}/modules/${moduleId}`, { signal: withTimeout() }),
+    apiDelete(`${base(projectId)}/modules/${moduleId}`, { silent: true, signal: withTimeout() }),
 
   reorderModules: (projectId: number, moduleIds: number[]) =>
-    apiPut<{ module_ids: number[] }, Lifecycle>(`${base(projectId)}/modules/order`, { module_ids: moduleIds }, { signal: withTimeout() }),
+    apiPut<{ module_ids: number[] }, Lifecycle>(`${base(projectId)}/modules/order`, { module_ids: moduleIds }, { silent: true, signal: withTimeout() }),
 
   /* ---- modules inside a stage ---- */
 
   stageModules: (projectId: number, stageKey: string, signal?: AbortSignal) =>
-    apiGet<StageModules>(`${stageBase(projectId, stageKey)}/modules`, { signal: withTimeout(signal) }),
+    apiGet<StageModules>(`${stageBase(projectId, stageKey)}/modules`, { silent: true, signal: withTimeout(signal) }),
 
   addStageModule: (projectId: number, stageKey: string, body: { global_module_id?: number; name?: string }) =>
-    apiPost<typeof body, StageModules>(`${stageBase(projectId, stageKey)}/modules`, body, { signal: withTimeout() }),
+    apiPost<typeof body, StageModules>(`${stageBase(projectId, stageKey)}/modules`, body, { silent: true, signal: withTimeout() }),
 
   updateStageModule: (
     projectId: number, stageKey: string, ref: string,
     patch: { name?: string; status?: TeamStatus; deadline?: string | null; clear?: 'deadline'[] },
-  ) => apiPatch<typeof patch, StageModules>(`${stageBase(projectId, stageKey)}/modules/${ref}`, patch, { signal: withTimeout() }),
+  ) => apiPatch<typeof patch, StageModules>(`${stageBase(projectId, stageKey)}/modules/${ref}`, patch, { silent: true, signal: withTimeout() }),
 
   removeStageModule: async (projectId: number, stageKey: string, ref: string): Promise<StageModules> => {
     const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/modules/${ref}`, {
@@ -291,11 +297,11 @@ export const lifecycleAPI = {
 
   /** Tickets on this project, for choosing which to link to a module. */
   searchTicketsToLink: (projectId: number, q: string, signal?: AbortSignal) =>
-    apiGet<StageModuleTicket[]>(`${base(projectId)}/tickets?q=${encodeURIComponent(q)}`, { signal: withTimeout(signal) }),
+    apiGet<StageModuleTicket[]>(`${base(projectId)}/tickets?q=${encodeURIComponent(q)}`, { silent: true, signal: withTimeout(signal) }),
 
   linkTicket: (projectId: number, stageKey: string, ref: string, ticketId: number) =>
     apiPost<{ ticket_id: number }, StageModules>(
-      `${stageBase(projectId, stageKey)}/modules/${ref}/tickets`, { ticket_id: ticketId }, { signal: withTimeout() },
+      `${stageBase(projectId, stageKey)}/modules/${ref}/tickets`, { ticket_id: ticketId }, { silent: true, signal: withTimeout() },
     ),
 
   unlinkTicket: async (projectId: number, stageKey: string, ref: string, ticketId: number): Promise<StageModules> => {
@@ -309,11 +315,11 @@ export const lifecycleAPI = {
   /* ---- what a stage carries ---- */
 
   stageDetail: (projectId: number, stageKey: string, signal?: AbortSignal) =>
-    apiGet<StageDetail>(`${stageBase(projectId, stageKey)}/details`, { signal: withTimeout(signal) }),
+    apiGet<StageDetail>(`${stageBase(projectId, stageKey)}/details`, { silent: true, signal: withTimeout(signal) }),
 
   addRemark: (projectId: number, stageKey: string, body: string, track?: string | null) =>
     apiPost<{ body: string; track?: string | null }, StageDetail>(
-      `${stageBase(projectId, stageKey)}/remarks`, { body, track }, { signal: withTimeout() },
+      `${stageBase(projectId, stageKey)}/remarks`, { body, track }, { silent: true, signal: withTimeout() },
     ),
 
   removeRemark: (projectId: number, stageKey: string, remarkId: number) =>
@@ -321,7 +327,7 @@ export const lifecycleAPI = {
 
   addLink: (projectId: number, stageKey: string, url: string, label?: string, track?: string | null) =>
     apiPost<{ url: string; label?: string; track?: string | null }, StageDetail>(
-      `${stageBase(projectId, stageKey)}/links`, { url, label, track }, { signal: withTimeout() },
+      `${stageBase(projectId, stageKey)}/links`, { url, label, track }, { silent: true, signal: withTimeout() },
     ),
 
   removeAttachment: (projectId: number, stageKey: string, attachmentId: number) =>
@@ -353,8 +359,8 @@ export const lifecycleAPI = {
 
   /** Projects whose lifecycle has started and is not finished, for marking a list. */
   activeProjects: (signal?: AbortSignal) =>
-    apiGet<{ project_ids: number[] }>('/projects/lifecycle/active', { signal: withTimeout(signal) }),
+    apiGet<{ project_ids: number[] }>('/projects/lifecycle/active', { silent: true, signal: withTimeout(signal) }),
 
   activity: (projectId: number, signal?: AbortSignal) =>
-    apiGet<LifecycleEvent[]>(`${base(projectId)}/activity?limit=100`, { signal: withTimeout(signal) }),
+    apiGet<LifecycleEvent[]>(`${base(projectId)}/activity?limit=100`, { silent: true, signal: withTimeout(signal) }),
 };
