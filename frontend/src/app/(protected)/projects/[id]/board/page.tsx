@@ -1,6 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
+import { ListFilter, X } from 'lucide-react';
+import { useIsMobile } from '../../../../../hooks/useIsMobile';
 import { tokens } from '../../../../../design-system/tokens';
 import CreateIssueModal from '../../../../../components/CreateIssueModal';
 import TicketDetailModal from '../../../../../components/TicketDetailModal';
@@ -16,8 +18,48 @@ import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { NoFilterMatchBanner } from './NoFilterMatchBanner';
 import { UnassignedSubtasksWarning } from './UnassignedSubtasksWarning';
 
+/** Phones: the filter bar lives in a sidebar that slides in from the left. Desktop renders it inline. */
+function FilterDrawer({ mobile, onClose, children }: { mobile: boolean; onClose: () => void; children: React.ReactNode }) {
+  React.useEffect(() => {
+    if (!mobile) return;
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobile, onClose]);
+  if (!mobile) return <>{children}</>;
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 300 }}>
+      <style>{`@keyframes filterDrawerIn { from { transform: translateX(-100%); } to { transform: none; } }`}</style>
+      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(9,30,66,0.5)' }} />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Filters"
+        style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: 'min(88vw, 360px)', background: '#FFFFFF', display: 'flex', flexDirection: 'column', boxShadow: '8px 0 24px rgba(9,30,66,0.25)', animation: 'filterDrawerIn 200ms ease both' }}
+      >
+        <div style={{ height: 52, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 12px 0 16px', borderBottom: '1px solid #DFE1E6' }}>
+          <strong style={{ fontSize: 16, color: '#172B4D' }}>Filters</strong>
+          <button type="button" onClick={onClose} aria-label="Close filters" style={{ width: 40, height: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: '#42526E', cursor: 'pointer' }}>
+            <X size={20} aria-hidden />
+          </button>
+        </div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>{children}</div>
+        <div style={{ flex: 'none', padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', borderTop: '1px solid #DFE1E6' }}>
+          <button type="button" onClick={onClose} style={{ width: '100%', height: 46, border: 'none', borderRadius: 6, background: '#0052CC', color: '#FFFFFF', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>Done</button>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 export default function BoardPage() {
   const b = useBoardPage();
+  // Phones show one status column at a time, picked from a strip of tabs or by swiping,
+  // and keep the filter bar behind a button.
+  const isMobile = useIsMobile();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [mobileColumnId, setMobileColumnId] = useState<string | null>(null);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   // Loading state
   if (b.loading) {
@@ -128,6 +170,10 @@ export default function BoardPage() {
     );
   }
 
+  const activeIndex = Math.max(0, b.groupColumns.findIndex((column) => String(column.id) === mobileColumnId));
+  const activeColumn = b.groupColumns[activeIndex];
+  const visibleColumns = isMobile && activeColumn ? [activeColumn] : b.groupColumns;
+
   return (
     <div
       style={{
@@ -138,8 +184,23 @@ export default function BoardPage() {
         fontFamily: tokens.fontFamily.sans,
       }}
     >
+      {isMobile && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: '#FFFFFF', borderBottom: '1px solid #DFE1E6', flex: 'none' }}>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((open) => !open)}
+            aria-expanded={filtersOpen}
+            style={{ height: 40, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 14px', border: `1px solid ${b.activeFilterCount > 0 ? '#0052CC' : '#B3BAC5'}`, borderRadius: 6, background: b.activeFilterCount > 0 ? '#DEEBFF' : '#FFFFFF', color: b.activeFilterCount > 0 ? '#0052CC' : '#172B4D', fontSize: 14, fontWeight: 600, fontFamily: tokens.fontFamily.sans, cursor: 'pointer' }}
+          >
+            <ListFilter size={16} aria-hidden />
+            Filters{b.activeFilterCount > 0 ? ` (${b.activeFilterCount})` : ''}
+          </button>
+        </div>
+      )}
+
       {/* Toolbar */}
-      <BoardToolbar
+      {(!isMobile || filtersOpen) && <FilterDrawer mobile={isMobile} onClose={() => setFiltersOpen(false)}><BoardToolbar
+        compact={isMobile}
         boardName={b.boardName}
         isEditingName={b.isEditingName}
         onNameChange={b.setBoardName}
@@ -174,7 +235,7 @@ export default function BoardPage() {
         onToggleArchived={() => b.setFilter('showArchived', !b.showArchived)}
         showSubtasks={b.showSubtasks}
         onToggleSubtasks={() => b.setFilter('showSubtasks', !b.showSubtasks)}
-      />
+      /></FilterDrawer>}
 
       {/* Active filters, spelled out and individually removable */}
       <ActiveFilterChips
@@ -201,14 +262,47 @@ export default function BoardPage() {
         />
       )}
 
+      {isMobile && b.groupColumns.length > 1 && (
+        <div role="group" aria-label="Board columns" style={{ display: 'flex', gap: 6, padding: '10px 12px 0', overflowX: 'auto', flex: 'none', scrollbarWidth: 'none' }}>
+          {b.groupColumns.map((column) => {
+            const key = String(column.id);
+            const active = key === String(activeColumn.id);
+            const count = b.columnTotals[key] ?? (b.groupedTickets[column.id] || []).length;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setMobileColumnId(key)}
+                style={{ flex: 'none', height: 36, padding: '0 14px', border: `1.5px solid ${active ? '#0052CC' : '#B3BAC5'}`, borderRadius: 18, background: active ? '#DEEBFF' : '#FFFFFF', color: active ? '#0052CC' : '#172B4D', fontSize: 13, fontWeight: active ? 600 : 500, fontFamily: tokens.fontFamily.sans, whiteSpace: 'nowrap', cursor: 'pointer' }}
+              >
+                {column.name} · {count}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Board Container */}
       <div
+        onTouchStart={isMobile ? (e) => { swipeStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; } : undefined}
+        onTouchEnd={isMobile ? (e) => {
+          const start = swipeStart.current;
+          swipeStart.current = null;
+          if (!start) return;
+          const dx = e.changedTouches[0].clientX - start.x;
+          const dy = e.changedTouches[0].clientY - start.y;
+          // A deliberate sideways swipe, not a vertical scroll.
+          if (Math.abs(dx) < 60 || Math.abs(dy) > 40) return;
+          const next = b.groupColumns[activeIndex + (dx < 0 ? 1 : -1)];
+          if (next) setMobileColumnId(String(next.id));
+        } : undefined}
         style={{
           flex: 1,
           minHeight: 0,
-          overflowX: 'auto',
+          overflowX: isMobile ? 'hidden' : 'auto',
           overflowY: 'hidden',
-          padding: '16px 24px',
+          padding: isMobile ? '10px 12px' : '16px 24px',
         }}
       >
         <div
@@ -219,12 +313,12 @@ export default function BoardPage() {
             alignItems: 'flex-start',
           }}
         >
-          {b.groupColumns.map((column) => {
+          {visibleColumns.map((column) => {
             const colKey = String(column.id);
             const columnIssues = b.groupedTickets[column.id] || [];
             // Only persist collapse for status grouping to avoid leaking between view modes
             const collapsible = b.groupBy === 'none';
-            const isCollapsed = collapsible && b.collapsedColumns.has(colKey);
+            const isCollapsed = !isMobile && collapsible && b.collapsedColumns.has(colKey);
             return (
               <BoardColumn
                 key={column.id}
@@ -270,6 +364,7 @@ export default function BoardPage() {
                       : undefined,
                 })}
                 collapsed={isCollapsed}
+                fluid={isMobile}
                 onToggleCollapse={collapsible ? () => b.toggleColumnCollapsed(colKey) : undefined}
                 totalCount={b.columnTotals[colKey]}
                 // A column with no cursor holds nothing further, so it gets no

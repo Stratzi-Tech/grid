@@ -36,6 +36,8 @@ interface BoardToolbarProps {
   // (e.g. the sprint board, whose name lives in its SprintHeader) pass showName={false}
   // and reuse the rest of the toolbar - search, filters, dropdown behaviour - unchanged.
   showName?: boolean;
+  /** Phone layout: no board name, full-width search, filters wrap instead of overflowing. */
+  compact?: boolean;
   boardName?: string;
   isEditingName?: boolean;
   onNameChange?: (name: string) => void;
@@ -76,6 +78,18 @@ interface BoardToolbarProps {
   onToggleSubtasks?: () => void;
 }
 
+/** A labelled row in the stacked (mobile) filter layout; transparent wrapper on desktop. */
+function Field({ caption, show, stretch, children }: { caption: string; show: boolean; stretch?: boolean; children: React.ReactNode }) {
+  if (!show) return <>{children}</>;
+  return (
+    <div className={stretch ? 'bt-stretch' : undefined}>
+      {stretch && <style>{`.bt-stretch > div, .bt-stretch .filter-pill { width: 100%; }`}</style>}
+      <div style={{ marginBottom: 6, fontSize: 11, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: '#6B778C' }}>{caption}</div>
+      {children}
+    </div>
+  );
+}
+
 // Filter pill: shared FilterSelect (ui library), so board, sprint and backlog match.
 // Module-level on purpose: a component defined inside BoardToolbar gets a new
 // identity every render, which would remount the Select and close its menu.
@@ -86,7 +100,8 @@ const Dropdown: React.FC<{
   options: FilterOption[];
   onChange: (value: any) => void;
   allLabel?: string;
-}> = ({ label, icon, value, options, onChange, allLabel = 'All' }) => (
+  fullWidth?: boolean;
+}> = ({ label, icon, value, options, onChange, allLabel = 'All', fullWidth }) => (
   <FilterSelect<string | number>
     icon={icon}
     value={value}
@@ -95,11 +110,13 @@ const Dropdown: React.FC<{
     allValue="all"
     allLabel={allLabel}
     ariaLabel={label}
+    fullWidth={fullWidth}
   />
 );
 
 export const BoardToolbar: React.FC<BoardToolbarProps> = ({
-  showName = true,
+  showName: showNameProp = true,
+  compact = false,
   boardName = '',
   isEditingName = false,
   onNameChange,
@@ -190,17 +207,26 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
 
 
 
+  const showName = showNameProp && !compact;
+
   return (
     <div
+      className={compact ? 'bt-compact' : undefined}
       style={{
         position: 'sticky',
         top: 0,
         zIndex: 100,
         backgroundColor: '#FFFFFF',
         borderBottom: '1px solid #DFE1E6',
-        padding: '12px 24px',
+        padding: compact ? '10px 12px' : '12px 24px',
       }}
     >
+      {compact && (
+        <style>{`
+          .bt-compact .filter-pill { width: 100%; max-width: none; justify-content: flex-start; }
+          .bt-compact .filter-pill > span { text-align: left; }
+        `}</style>
+      )}
       {/* Top row: Board name + Search */}
       <div
         style={{
@@ -274,7 +300,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
         )}
 
         {/* Search */}
-        <div style={{ position: 'relative' }}>
+        <div style={{ position: 'relative', flex: compact ? 1 : undefined }}>
           <Search
             size={14}
             color="#8993A4"
@@ -292,15 +318,15 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search issues..."
             style={{
-              width: 240,
-              height: 32,
+              width: compact ? '100%' : 240,
+              height: compact ? 40 : 32,
               paddingLeft: 32,
               paddingRight: 12,
               border: '1px solid rgba(9,30,66,0.14)',
               borderRadius: '3px',
               backgroundColor: '#F4F5F7',
               color: '#172B4D',
-              fontSize: 'var(--text-body)',
+              fontSize: compact ? 16 : 'var(--text-body)',
               fontFamily: tokens.fontFamily.sans,
               outline: 'none',
               transition: 'all 0.15s ease',
@@ -321,13 +347,17 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
           justifyContent: 'space-between',
+          flexDirection: compact ? 'column' : 'row',
+          alignItems: compact ? 'stretch' : 'center',
+          gap: compact ? 16 : 0,
         }}
       >
         {/* Left: Quick filters */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: compact ? 'stretch' : 'center', flexDirection: compact ? 'column' : 'row', gap: compact ? 14 : 8 }}>
+          <Field caption="Assignee" show={compact}>
           <FilterSelect<number | 'unassigned'>
+            fullWidth={compact}
             multiple
             icon={<User size={14} />}
             values={assigneeFilter}
@@ -339,8 +369,11 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             allLabel="All assignees"
             ariaLabel="Assignee"
           />
+          </Field>
 
+          <Field caption="Type" show={compact}>
           <Dropdown
+            fullWidth={compact}
             label="Type"
             icon={<FileText size={14} />}
             value={typeFilter}
@@ -348,8 +381,11 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             onChange={onTypeFilterChange}
             allLabel="All types"
           />
+          </Field>
 
+          <Field caption="Epic" show={compact}>
           <Dropdown
+            fullWidth={compact}
             label="Epic"
             icon={<Zap size={14} />}
             value={epicFilter}
@@ -357,8 +393,11 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             onChange={onEpicFilterChange}
             allLabel="All epics"
           />
+          </Field>
 
+          <Field caption="Priority" show={compact}>
           <Dropdown
+            fullWidth={compact}
             label="Priority"
             icon={<Flag size={14} />}
             value={priorityFilter}
@@ -366,8 +405,10 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             onChange={onPriorityFilterChange}
             allLabel="All priorities"
           />
+          </Field>
 
           {onLabelFilterChange && projectId != null && projectLabels && onProjectLabelsChange && (
+            <Field caption="Label" show={compact} stretch>
             <LabelFilterDropdown
               projectId={projectId}
               labels={projectLabels}
@@ -383,10 +424,13 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
               onMutated={onLabelsMutated}
               allLabel="All labels"
             />
+            </Field>
           )}
 
           {onLabelFilterChange && !(projectId != null && projectLabels && onProjectLabelsChange) && (
+            <Field caption="Label" show={compact}>
             <Dropdown
+              fullWidth={compact}
               label="Label"
               icon={<Tag size={14} />}
               value={labelFilter}
@@ -394,10 +438,13 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
               onChange={onLabelFilterChange}
               allLabel="All labels"
             />
+            </Field>
           )}
 
           {onSprintFilterChange && (
+            <Field caption="Sprint" show={compact}>
             <Dropdown
+              fullWidth={compact}
               label="Sprint"
               icon={<Calendar size={14} />}
               value={sprintFilter}
@@ -405,11 +452,13 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
               onChange={onSprintFilterChange}
               allLabel="All sprints"
             />
+            </Field>
           )}
         </div>
 
         {/* Right: View controls + More */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={compact ? { display: 'flex', flexDirection: 'column', gap: 10, width: '100%', paddingTop: 16, borderTop: '1px solid #DFE1E6' } : { display: 'flex', alignItems: 'center', gap: 8 }}>
+          {compact && <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: '#6B778C' }}>View options</div>}
           {/* Group-by control commented out: grouping is view-only and drag-to-move
               is disabled while grouped, so the control was misleading. Left in place
               behind `false` for easy restore. */}
@@ -510,6 +559,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             <ButtonCore
               variant="secondary"
               size="md"
+              fullWidth={compact}
               aria-pressed={showArchived}
               onClick={onToggleArchived}
               title={showArchived ? 'Hide archived issues' : 'Show archived issues so you can restore them'}
@@ -523,6 +573,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             <ButtonCore
               variant="secondary"
               size="md"
+              fullWidth={compact}
               aria-pressed={showSubtasks}
               onClick={onToggleSubtasks}
               title={showSubtasks ? 'Hide subtasks from the board' : 'Show subtasks as cards in their own status column'}

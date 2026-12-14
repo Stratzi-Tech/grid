@@ -12,6 +12,8 @@ import ForcePasswordReset from '../../components/ForcePasswordReset';
 import { ProjectProvider, useProjectContext } from '../../hooks/useProjectContext';
 import { NavigationConfigProvider } from '../../hooks/useNavigationConfig';
 import { CapabilitiesProvider } from '../../hooks/useCapabilities';
+import { MobileShell } from '../../components/mobile/MobileShell';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 interface User {
   id: number;
@@ -36,6 +38,7 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
 function ProtectedShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const toast = useToast();
+  const isMobile = useIsMobile();
   // The project context resolves this from the URL first, falling back to the last
   // project visited. Read on click, never during render (that breaks SSR and made the
   // button a silent no-op when the key was missing).
@@ -123,6 +126,35 @@ function ProtectedShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const modals = (
+    <>
+      {/* Create Issue Modal */}
+      {createProjectId > 0 && (
+        <CreateIssueModal
+          isOpen={isCreateModalOpen}
+          projectId={createProjectId}
+          onClose={() => setIsCreateModalOpen(false)}
+          onIssueCreated={() => {
+            setIsCreateModalOpen(false);
+            emitTicketsChanged(createProjectId);
+          }}
+        />
+      )}
+    </>
+  );
+
+  // Phones get a purpose-built shell: no sidebar, three tabs.
+  if (isMobile) {
+    return (
+      <>
+        <MobileShell user={user || undefined} onCreate={openCreateModal}>
+          {children}
+        </MobileShell>
+        {modals}
+      </>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       {/* Top Navigation Bar */}
@@ -148,18 +180,7 @@ function ProtectedShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Create Issue Modal */}
-      {createProjectId > 0 && (
-        <CreateIssueModal
-          isOpen={isCreateModalOpen}
-          projectId={createProjectId}
-          onClose={() => setIsCreateModalOpen(false)}
-          onIssueCreated={() => {
-            setIsCreateModalOpen(false);
-            emitTicketsChanged(createProjectId);
-          }}
-        />
-      )}
+      {modals}
     </div>
   );
 }

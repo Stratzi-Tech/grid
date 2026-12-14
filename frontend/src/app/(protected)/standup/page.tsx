@@ -9,6 +9,7 @@ import CreateIssueModal from '@/components/CreateIssueModal';
 import { useToast, ButtonCore } from '@/components/ui';
 import { Avatar } from '@/design-system/components';
 import { useProjectContext } from '@/hooks/useProjectContext';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useAnyTicketsChanged } from '@/lib/ticketEvents';
 import type { Ticket } from '@/lib/api/tickets';
 import { apiErrorMessage } from '@/lib/api/client';
@@ -70,13 +71,16 @@ function StandupPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const toast = useToast();
+  // Phones get a read-and-update view: a date to step through and one person at a time.
+  // No presenting, no filters, no export or roster management.
+  const isMobile = useIsMobile();
   // Last project the user was in, used as the create modal's starting project.
   // The modal's own project dropdown lets them switch from there.
   const { projectId: contextProjectId } = useProjectContext();
 
   const dateParam = params.get('date') ?? undefined;
   const personParam = params.get('person');
-  const present = params.get('present') === '1';
+  const present = !isMobile && params.get('present') === '1';
   const manageParam = params.get('manage') === '1';
 
   const [board, setBoard] = useState<StandupBoard | null>(null);
@@ -162,13 +166,14 @@ function StandupPage() {
   }, [load]);
 
   useEffect(() => {
-    if (manageParam && board?.is_admin) setRosterOpen(true);
-  }, [manageParam, board?.is_admin]);
+    if (manageParam && board?.is_admin && !isMobile) setRosterOpen(true);
+  }, [manageParam, board?.is_admin, isMobile]);
 
   /* ---------- people ---------- */
 
   const people = useMemo(() => {
     const all = board?.people ?? [];
+    if (isMobile) return all;
     if (filter === 'blocked') return all.filter((person) => person.health === 'blocked');
     if (filter === 'no_update') return all.filter((person) => person.health === 'no_update');
     // "Updated" mirrors the summary count: anyone with something in yesterday.
@@ -176,7 +181,7 @@ function StandupPage() {
     if (filter === 'completed') return all.filter((person) => person.counts.completed > 0);
     if (filter === 'planned') return all.filter((person) => person.counts.today > 0);
     return all;
-  }, [board, filter]);
+  }, [board, filter, isMobile]);
 
   // No one picked yet: open the viewer's own board, falling back to the first person.
   const defaultIndex = Math.max(0, people.findIndex((person) => person.email === board?.viewer_email));
@@ -687,11 +692,14 @@ function StandupPage() {
           background: C.surface, borderBottom: `1px solid ${C.borderStrong}`,
         }}
       >
-        <div style={{ maxWidth: 1440, margin: '0 auto', padding: `${space(1.5)}px ${space(3)}px`, display: 'flex', alignItems: 'center', gap: space(3), flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 180 }}>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, color: C.text, letterSpacing: -0.2 }}>Daily Standup</h1>
-            <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>{summaryLine}</div>
-          </div>
+        <div style={{ maxWidth: 1440, margin: '0 auto', padding: isMobile ? `${space(1)}px ${space(1.5)}px` : `${space(1.5)}px ${space(3)}px`, display: 'flex', alignItems: isMobile ? 'stretch' : 'center', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? space(0.5) : space(3), flexWrap: 'wrap' }}>
+          {/* On a phone the app header already says "Daily Standup". */}
+          {!isMobile && (
+            <div style={{ minWidth: 180 }}>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, color: C.text, letterSpacing: -0.2 }}>Daily Standup</h1>
+              <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>{summaryLine}</div>
+            </div>
+          )}
 
           {board && (
             <DateNavigator
@@ -703,11 +711,13 @@ function StandupPage() {
             />
           )}
 
-          <div style={{ flex: 1 }} />
+          {isMobile && <div style={{ fontSize: 12, color: C.textMuted }}>{summaryLine}</div>}
 
-          {board && board.people.length > 0 && <TeamSummary summary={board.summary} filter={filter} onFilter={setFilter} />}
+          {!isMobile && <div style={{ flex: 1 }} />}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: space(1) }}>
+          {!isMobile && board && board.people.length > 0 && <TeamSummary summary={board.summary} filter={filter} onFilter={setFilter} />}
+
+          {!isMobile && <div style={{ display: 'flex', alignItems: 'center', gap: space(1) }}>
             <button type="button" className="su-icon-btn su-icon-btn--bordered" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen((v) => !v)} style={{ borderRadius: 3 }}>
               <Keyboard size={16} />
             </button>
@@ -733,7 +743,7 @@ function StandupPage() {
                 {present ? 'Stop Presenting' : 'Start Standup'}
               </ButtonCore>
             </span>
-          </div>
+          </div>}
         </div>
 
         {present && board && people.length > 0 && (
@@ -782,7 +792,7 @@ function StandupPage() {
         </div>
       )}
 
-      <main style={{ maxWidth: 1440, margin: '0 auto', padding: space(3) }}>
+      <main style={{ maxWidth: 1440, margin: '0 auto', padding: isMobile ? space(1.5) : space(3) }}>
         {/* Banners */}
         {board && !board.is_today && (
           <Banner icon={<Info size={16} />}>
@@ -823,7 +833,7 @@ function StandupPage() {
           />
         ) : board && selected ? (
           <div className="su-layout" style={present ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
-            {!present && <PeopleRail people={people} selectedEmail={selected.email} onSelect={selectPerson} />}
+            {!present && <PeopleRail people={people} selectedEmail={selected.email} onSelect={selectPerson} compact={isMobile} />}
             <PersonPanel
               key={`${selected.email}-${board.date}`}
               board={board}

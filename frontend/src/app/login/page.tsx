@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../../lib/api/client';
 import { login } from '../../lib/api/auth';
 import { GridLogo } from '@/components/GridLogo';
 import GuestGuard from '@/components/GuestGuard';
+import { useIsMobile } from '@/hooks/useIsMobile';
 
 export default function LoginPage() {
   return (
@@ -17,6 +18,9 @@ export default function LoginPage() {
 }
 
 function LoginForm() {
+  const isMobile = useIsMobile();
+  // 16px stops iOS Safari zooming the page when an input is focused.
+  const inputFont = isMobile ? '16px' : '14px';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -56,12 +60,12 @@ function LoginForm() {
     <div
       style={{
         display: 'flex',
-        minHeight: '100vh',
+        minHeight: '100dvh',
         background: '#FFFFFF',
       }}
     >
-      {/* Left Panel - Branding (60%) */}
-      <div
+      {/* Left Panel - Branding (60%). Not shown on phones: the form is the whole screen. */}
+      {!isMobile && <div
         style={{
           flex: '0 0 60%',
           background: 'linear-gradient(135deg, #0052CC 0%, #2684FF 100%)',
@@ -156,20 +160,29 @@ function LoginForm() {
         <div style={{ position: 'relative', zIndex: 1, color: 'rgba(255,255,255,0.7)', fontSize: '14px' }}>
           © 2026 GRID · Powered by Stratzi
         </div>
-      </div>
+      </div>}
 
       {/* Right Panel - Login Form (40%) */}
       <div
         style={{
-          flex: '0 0 40%',
+          flex: isMobile ? '1 1 auto' : '0 0 40%',
+          minWidth: 0,
           background: '#FAFBFC',
           display: 'flex',
-          alignItems: 'center',
+          alignItems: isMobile ? 'flex-start' : 'center',
           justifyContent: 'center',
-          padding: '40px',
+          padding: isMobile ? '32px 20px calc(24px + env(safe-area-inset-bottom))' : '40px',
         }}
       >
         <div style={{ width: '100%', maxWidth: '400px' }}>
+          {isMobile && (
+            <div style={{ marginBottom: '28px' }}>
+              <GridLogo variant="full" size={36} theme="light" />
+              <div style={{ fontSize: '11px', color: '#6B778C', marginTop: '8px', fontWeight: 500, letterSpacing: '0.08em' }}>
+                POWERED BY STRATZI AI
+              </div>
+            </div>
+          )}
           {/* Form Header */}
           <div style={{ marginBottom: '32px' }}>
             <h2
@@ -209,7 +222,7 @@ function LoginForm() {
             onClick={handleGoogleLogin}
             style={{
               width: '100%',
-              height: '44px',
+              height: isMobile ? '48px' : '44px',
               background: '#FFFFFF',
               border: '1px solid #DFE1E6',
               borderRadius: '3px',
@@ -300,12 +313,12 @@ function LoginForm() {
                   required
                   style={{
                     width: '100%',
-                    height: '44px',
+                    height: isMobile ? '48px' : '44px',
                     padding: '0 12px 0 42px',
                     background: '#FFFFFF',
                     border: '1px solid #DFE1E6',
                     borderRadius: '3px',
-                    fontSize: '14px',
+                    fontSize: inputFont,
                     fontFamily: 'var(--font-sans)',
                     color: '#172B4D',
                     outline: 'none',
@@ -357,12 +370,12 @@ function LoginForm() {
                   required
                   style={{
                     width: '100%',
-                    height: '44px',
+                    height: isMobile ? '48px' : '44px',
                     padding: '0 42px',
                     background: '#FFFFFF',
                     border: '1px solid #DFE1E6',
                     borderRadius: '3px',
-                    fontSize: '14px',
+                    fontSize: inputFont,
                     fontFamily: 'var(--font-sans)',
                     color: '#172B4D',
                     outline: 'none',
@@ -389,10 +402,11 @@ function LoginForm() {
                     border: 'none',
                     cursor: 'pointer',
                     color: '#5E6C84',
-                    padding: '4px',
+                    padding: isMobile ? '10px' : '4px',
                     display: 'flex',
                     alignItems: 'center',
                   }}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -400,7 +414,7 @@ function LoginForm() {
             </div>
 
             {/* Remember Me & Forgot Password */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '24px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -426,7 +440,7 @@ function LoginForm() {
               variant="primary"
               fullWidth
               disabled={isLoading}
-              style={{ height: '44px' }}
+              style={{ height: isMobile ? '48px' : '44px' }}
             >
               {isLoading ? 'Signing in...' : 'Sign in'}
             </ButtonCore>

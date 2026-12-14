@@ -15,6 +15,8 @@ interface FilterSelectBaseProps<T extends string | number> {
   icon?: React.ReactNode;
   ariaLabel?: string;
   minMenuWidth?: number;
+  /** Stretch the pill to its container (stacked layouts such as the mobile filter sidebar). */
+  fullWidth?: boolean;
 }
 
 export interface FilterSelectSingleProps<T extends string | number>
@@ -51,7 +53,7 @@ export type FilterSelectProps<T extends string | number> =
  * "Clear all" action at the top right, and the pill shows the first pick plus "+N".
  */
 export function FilterSelect<T extends string | number>(props: FilterSelectProps<T>) {
-  const { options, allLabel, icon, ariaLabel, minMenuWidth = 200 } = props;
+  const { options, allLabel, icon, ariaLabel, minMenuWidth = 200, fullWidth } = props;
 
   const rows = useMemo<SelectOption<T>[]>(() => {
     if (props.multiple) return options;
@@ -73,6 +75,7 @@ export function FilterSelect<T extends string | number>(props: FilterSelectProps
         placeholder={allLabel}
         ariaLabel={ariaLabel ?? allLabel}
         minMenuWidth={minMenuWidth}
+        fullWidth={fullWidth}
       />
     );
   }
@@ -88,6 +91,7 @@ export function FilterSelect<T extends string | number>(props: FilterSelectProps
       placeholder={allLabel}
       ariaLabel={ariaLabel ?? allLabel}
       minMenuWidth={minMenuWidth}
+      fullWidth={fullWidth}
     />
   );
 }

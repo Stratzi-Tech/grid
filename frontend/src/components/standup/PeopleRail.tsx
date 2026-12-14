@@ -9,6 +9,8 @@ interface Props {
   people: StandupPerson[];
   selectedEmail: string | null;
   onSelect: (email: string) => void;
+  /** Phone layout: a horizontal strip of avatars instead of the vertical list. */
+  compact?: boolean;
 }
 
 function railSubline(person: StandupPerson): string {
@@ -21,12 +23,41 @@ function railSubline(person: StandupPerson): string {
 }
 
 /** The list of people, in roster order. Arrow keys move between them. */
-export function PeopleRail({ people, selectedEmail, onSelect }: Props) {
+export function PeopleRail({ people, selectedEmail, onSelect, compact = false }: Props) {
   const move = (from: number, delta: number) => {
     const next = Math.min(people.length - 1, Math.max(0, from + delta));
     onSelect(people[next].email);
     requestAnimationFrame(() => document.getElementById(`su-rail-${next}`)?.focus());
   };
+
+  if (compact) {
+    return (
+      <nav aria-label="People in standup" style={{ display: 'flex', gap: space(1), overflowX: 'auto', padding: `${space(0.5)}px 2px`, scrollbarWidth: 'none' }}>
+        {people.map((person) => {
+          const selected = person.email === selectedEmail;
+          const health = HEALTH_STYLE[person.health];
+          return (
+            <button
+              key={person.email}
+              type="button"
+              aria-pressed={selected}
+              aria-label={`${person.name}, ${health.label}`}
+              onClick={() => onSelect(person.email)}
+              style={{ flex: 'none', minWidth: 64, minHeight: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '6px 8px', border: `1px solid ${selected ? C.accent : C.border}`, borderRadius: RADIUS.lg, background: selected ? C.accentSoft : C.surface, font: 'inherit', cursor: 'pointer' }}
+            >
+              <span style={{ position: 'relative', display: 'inline-flex' }}>
+                <Avatar name={person.name} src={person.photo} colorful size={32} />
+                <span aria-hidden style={{ position: 'absolute', right: -2, bottom: -2, width: 10, height: 10, borderRadius: '50%', background: health.dot, border: '2px solid #fff' }} />
+              </span>
+              <span style={{ maxWidth: 72, fontSize: 12, fontWeight: selected ? 600 : 500, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {person.name.split(' ')[0]}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+    );
+  }
 
   return (
     <nav

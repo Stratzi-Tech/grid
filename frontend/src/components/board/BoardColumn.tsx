@@ -27,6 +27,8 @@ interface BoardColumnProps {
   onToggleSelect?: (issueId: number, e: React.MouseEvent) => void;
   // Column collapse
   collapsed?: boolean;
+  /** Phone layout: fill the available width instead of the fixed desktop column width. */
+  fluid?: boolean;
   onToggleCollapse?: () => void;
   /** Per-issue "..." menu actions, resolved by the board for each issue. */
   issueActions?: (issue: IssueCardData) => Omit<IssueCardActions, 'onOpen'>;
@@ -60,6 +62,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
   selectedIds,
   onToggleSelect,
   collapsed = false,
+  fluid = false,
   onToggleCollapse,
   issueActions,
   totalCount,
@@ -175,8 +178,8 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
       }}
       onDrop={(e) => onDrop(e, id)}
       style={{
-        minWidth: 296,
-        width: 296,
+        minWidth: fluid ? 0 : 296,
+        width: fluid ? '100%' : 296,
         // A blocked target reads as "not here": dimmed, muted, never the drop highlight.
         backgroundColor: dropBlocked ? '#F7F8F9' : (isDraggingOver ? '#E9F2FF' : '#F7F8F9'),
         borderRadius: 10,
