@@ -25,11 +25,13 @@ interface Props {
   prevDate: string;
   nextDate: string | null;
   onChange: (date: string) => void;
+  /** Phones: shorter date (no year) and a "Today" link, so the row fits on one line. */
+  compact?: boolean;
 }
 
 const iso = (day: Date) => format(day, 'yyyy-MM-dd');
 
-export function DateNavigator({ date, today, prevDate, nextDate, onChange }: Props) {
+export function DateNavigator({ date, today, prevDate, nextDate, onChange, compact = false }: Props) {
   const selected = parseISO(date);
   const todayDate = parseISO(today);
   const [open, setOpen] = useState(false);
@@ -89,7 +91,7 @@ export function DateNavigator({ date, today, prevDate, nextDate, onChange }: Pro
         onClick={() => setOpen((value) => !value)}
       >
         <CalendarDays size={16} aria-hidden color={C.textSubtle} />
-        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{format(selected, 'EEE, d MMM yyyy')}</span>
+        <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{format(selected, compact ? 'EEE, d MMM' : 'EEE, d MMM yyyy')}</span>
       </button>
 
       <button
@@ -104,8 +106,8 @@ export function DateNavigator({ date, today, prevDate, nextDate, onChange }: Pro
       </button>
 
       {!isToday && (
-        <button type="button" className="su-link-btn" onClick={() => onChange(today)} style={{ marginLeft: 4 }}>
-          Back to today
+        <button type="button" className="su-link-btn" onClick={() => onChange(today)} style={{ marginLeft: 4, whiteSpace: 'nowrap' }}>
+          {compact ? 'Today' : 'Back to today'}
         </button>
       )}
 

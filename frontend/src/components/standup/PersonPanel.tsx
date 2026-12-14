@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { AlertOctagon, CalendarCheck, CheckCircle2, ChevronLeft, ChevronRight, History, Inbox, UserX } from 'lucide-react';
 import { Avatar } from '@/design-system/components';
@@ -71,6 +71,8 @@ interface Props extends PersonPanelHandlers {
   onNext: () => void;
   /** Display name for an email, falling back to its local part. */
   nameFor: (email: string) => string;
+  /** Phone layout: compact header, one column at a time behind tabs, swipe to change person. */
+  compact?: boolean;
 }
 
 function InsightChip({ severity, children }: { severity: 'info' | 'warning' | 'danger'; children: React.ReactNode }) {
@@ -102,8 +104,10 @@ function TaskGroupHeading({ count }: { count: number }) {
 }
 
 export function PersonPanel(props: Props) {
-  const { board, person, position, total, present, onPrev, onNext, onOpen, nameFor } = props;
+  const { board, person, position, total, present, onPrev, onNext, onOpen, nameFor, compact = false } = props;
   const [showAllToday, setShowAllToday] = useState(false);
+  const [tab, setTab] = useState<'yesterday' | 'today' | 'blockers'>('yesterday');
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
   // Past standups are fixed, and a board belongs to its person (admins excepted).
   const readOnly = !board.is_today || !person.can_edit;
   const since = board.yesterday_window.since_label.toLowerCase();
@@ -304,10 +308,86 @@ export function PersonPanel(props: Props) {
   const worked = person.counts.worked_on;
   const health = HEALTH_STYLE[person.health];
 
+  const tabs = [
+    { id: 'yesterday' as const, label: board.yesterday_window.since_label, count: yesterdayCount },
+    { id: 'today' as const, label: board.is_today ? 'Today' : 'Planned', count: todayCount },
+    { id: 'blockers' as const, label: 'Blockers', count: blockerCount },
+  ];
+  const shows = (column: 'yesterday' | 'today' | 'blockers') => !compact || tab === column;
+
   return (
-    <div key={person.email} className="su-panel" style={{ display: 'flex', flexDirection: 'column', gap: space(2), minWidth: 0 }}>
+    <div
+      key={person.email}
+      className="su-panel"
+      style={{ display: 'flex', flexDirection: 'column', gap: compact ? space(1.5) : space(2), minWidth: 0 }}
+      // Phones: a sideways swipe moves to the next or previous person.
+      onTouchStart={compact ? (event) => { swipeStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; } : undefined}
+      onTouchCancel={compact ? () => { swipeStart.current = null; } : undefined}
+      onTouchEnd={compact ? (event) => {
+        const start = swipeStart.current;
+        swipeStart.current = null;
+        if (!start) return;
+        const dx = event.changedTouches[0].clientX - start.x;
+        const dy = event.changedTouches[0].clientY - start.y;
+        if (Math.abs(dx) < 70 || Math.abs(dy) > 40) return;
+        if (dx < 0 && position < total) onNext();
+        if (dx > 0 && position > 1) onPrev();
+      } : undefined}
+    >
+      {compact && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: space(1.5), padding: `0 ${space(0.5)}px` }}>
+            <Avatar name={person.name} src={person.photo} colorful size={44} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: C.text, lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{person.name}</h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, fontSize: 13, color: C.textMuted }}>
+                <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: health.dot, flexShrink: 0 }} />
+                <span>{health.label}</span>
+                <span aria-hidden>·</span>
+                <span style={{ fontVariantNumeric: 'tabular-nums' }}>{person.counts.completed} done</span>
+              </div>
+            </div>
+          </div>
+          {(!person.has_account || (board.is_today && !person.can_edit)) && (
+            <div style={{ display: 'flex', gap: space(1), flexWrap: 'wrap' }}>
+              {!person.has_account && <InsightChip severity="info">Not on GRID yet</InsightChip>}
+              {board.is_today && !person.can_edit && <InsightChip severity="info">View only</InsightChip>}
+            </div>
+          )}
+          <div role="tablist" aria-label="Standup sections" style={{ display: 'flex', padding: 3, gap: 2, background: '#EBECF0', borderRadius: 10 }}>
+            {tabs.map((item) => {
+              const active = tab === item.id;
+              const alert = item.id === 'blockers' && item.count > 0;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  id={`su-tab-${item.id}`}
+                  aria-controls="su-tabpanel"
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+                    const index = tabs.findIndex((t) => t.id === tab);
+                    const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+                    setTab(next.id);
+                    document.getElementById(`su-tab-${next.id}`)?.focus();
+                  }}
+                  onClick={() => setTab(item.id)}
+                  style={{ flex: 1, minWidth: 0, minHeight: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 6px', border: 'none', borderRadius: 8, background: active ? C.surface : 'transparent', boxShadow: active ? '0 1px 2px rgba(9,30,66,0.2)' : 'none', color: active ? C.text : C.textSubtle, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
+                  <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, background: alert ? C.dangerSoft : active ? C.surfaceSunken : 'rgba(255,255,255,0.6)', color: alert ? C.danger : C.textSubtle }}>{item.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
       {/* Header */}
-      <div
+      {!compact && <div
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -349,11 +429,12 @@ export function PersonPanel(props: Props) {
             <ChevronRight size={18} />
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* Columns */}
-      <div className="su-columns">
-        <StandupColumn
+      <div className="su-columns" {...(compact ? { id: 'su-tabpanel', role: 'tabpanel', 'aria-labelledby': `su-tab-${tab}` } : {})}>
+        {shows('yesterday') && <StandupColumn
+          bare={compact}
           id={`yesterday-${person.email}`}
           drop={dropZone('yesterday')}
           title={board.yesterday_window.since_label}
@@ -395,9 +476,10 @@ export function PersonPanel(props: Props) {
               {renderTasks(person.yesterday.tasks, 'today')}
             </>
           )}
-        </StandupColumn>
+        </StandupColumn>}
 
-        <StandupColumn
+        {shows('today') && <StandupColumn
+          bare={compact}
           id={`today-${person.email}`}
           drop={dropZone('today')}
           title={board.is_today ? 'Today' : 'Planned'}
@@ -446,9 +528,10 @@ export function PersonPanel(props: Props) {
               {renderTasks(person.today.tasks, carryDay)}
             </>
           )}
-        </StandupColumn>
+        </StandupColumn>}
 
-        <StandupColumn
+        {shows('blockers') && <StandupColumn
+          bare={compact}
           id={`blockers-${person.email}`}
           drop={dropZone('blockers')}
           title="Blockers"
@@ -498,7 +581,7 @@ export function PersonPanel(props: Props) {
               )}
             </>
           )}
-        </StandupColumn>
+        </StandupColumn>}
       </div>
     </div>
   );

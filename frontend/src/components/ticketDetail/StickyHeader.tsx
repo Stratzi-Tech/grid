@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, Copy, Eye, ChevronDown, Check, Archive, ArchiveRestore, Trash2, MoreHorizontal, Link as LinkIcon } from 'lucide-react';
+import { X, Copy, Eye, ChevronDown, ChevronLeft, Check, Archive, ArchiveRestore, Trash2, MoreHorizontal, Link as LinkIcon } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { ButtonCore, useToast } from '../ui';
 import IssueHierarchyBreadcrumb from '../issue/IssueHierarchyBreadcrumb';
@@ -15,6 +15,8 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 type MenuPos = { top: number; left: number } | null;
 
 interface StickyHeaderProps {
+  /** Phone layout: back arrow on the left, only the essential actions on the right. */
+  compact?: boolean;
   ticket: Ticket;
   projectId: number;
   ticketId: number;
@@ -66,6 +68,7 @@ interface StickyHeaderProps {
 /** The modal's sticky header: issue key/type/breadcrumb, inline status and
  *  priority pickers, and the actions row (copy, watch, more-menu, save, close). */
 export function StickyHeader({
+  compact = false,
   ticket, projectId, ticketId, onClose, isAdmin, isMember, user, saving,
   statuses, epics, editStatusId, editPriority, parentTicket, currentStatusColor,
   canDelete, hasChanges,
@@ -93,15 +96,25 @@ export function StickyHeader({
               {/* Top Header Row */}
               <div
                 style={{
-                  padding: '16px 32px',
+                  padding: compact ? '8px 8px 8px 4px' : '16px 32px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  minHeight: 60,
+                  minHeight: compact ? 52 : 60,
                 }}
               >
                 {/* Left: Issue Key + Type + Breadcrumb */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, overflow: 'hidden' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 8 : 12, flex: 1, minWidth: 0, overflow: 'hidden' }}>
+                  {compact && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close ticket"
+                      style={{ width: 40, height: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: tokens.colors.neutral[700], cursor: 'pointer', borderRadius: 8 }}
+                    >
+                      <ChevronLeft size={22} />
+                    </button>
+                  )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {/* Issue Type Badge */}
                     <IssueTypePicker
@@ -117,6 +130,7 @@ export function StickyHeader({
                         fontSize: 'var(--text-body-lg)',
                         fontWeight: 600,
                         color: tokens.colors.neutral[700],
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       {ticket.key}
@@ -124,7 +138,7 @@ export function StickyHeader({
                   </div>
 
                   {/* Breadcrumb */}
-                  {(() => {
+                  {!compact && (() => {
                     const breadcrumbItems: Array<{
                       id: number;
                       key: string;
@@ -303,7 +317,7 @@ export function StickyHeader({
                 {/* Right: Actions */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   {/* Copy link: one click beats hand-selecting the URL from the address bar. */}
-                  <button
+                  {!compact && <button
                     onClick={async () => {
                       const url = `${window.location.origin}/projects/${projectId}/board?ticketId=${ticketId}`;
                       try {
@@ -335,10 +349,13 @@ export function StickyHeader({
                     }}
                   >
                     <LinkIcon size={16} />
-                  </button>
+                  </button>}
 
-                  {/* Watch Button */}
-                  {(isAdmin || isMember) && (
+                  {/* Watch Button: blue "Unwatch" while watching, plain "Watch" otherwise */}
+                  {(isAdmin || isMember) && (() => {
+                    const isWatching = Boolean(ticket.watchers?.some((w: any) => w.user_id === user?.id));
+                    const restBackground = isWatching ? tokens.colors.primary[50] : 'white';
+                    return (
                     <button
                       onClick={async () => {
                         try {
@@ -353,12 +370,14 @@ export function StickyHeader({
                           console.error('Error updating watchers:', error);
                         }
                       }}
+                      aria-label={isWatching ? 'Unwatch' : 'Watch'}
+                      aria-pressed={isWatching}
                       style={{
-                        padding: '6px 12px',
+                        padding: compact ? 8 : '6px 12px',
                         borderRadius: 6,
-                        border: `1px solid ${tokens.colors.neutral[300]}`,
-                        backgroundColor: 'white',
-                        color: tokens.colors.neutral[700],
+                        border: `1px solid ${isWatching ? tokens.colors.primary[300] : tokens.colors.neutral[300]}`,
+                        backgroundColor: restBackground,
+                        color: isWatching ? tokens.colors.primary[600] : tokens.colors.neutral[700],
                         fontSize: 'var(--text-body)',
                         fontWeight: 500,
                         cursor: 'pointer',
@@ -368,16 +387,17 @@ export function StickyHeader({
                         transition: 'all 0.15s',
                       }}
                       onMouseEnter={(e) => {
-                        e.currentTarget.style.backgroundColor = tokens.colors.neutral[50];
+                        e.currentTarget.style.backgroundColor = isWatching ? tokens.colors.primary[100] : tokens.colors.neutral[50];
                       }}
                       onMouseLeave={(e) => {
-                        e.currentTarget.style.backgroundColor = 'white';
+                        e.currentTarget.style.backgroundColor = restBackground;
                       }}
                     >
-                      <Eye size={14} />
-                      {ticket.watchers?.some((w: any) => w.user_id === user?.id) ? 'Watching' : 'Watch'}
+                      <Eye size={compact ? 16 : 14} />
+                      {!compact && (isWatching ? 'Unwatch' : 'Watch')}
                     </button>
-                  )}
+                    );
+                  })()}
 
                   {/* Clone / Archive / Delete live behind one menu. As five peer
                       buttons — with Delete red and permanently visible — the header
@@ -498,8 +518,8 @@ export function StickyHeader({
                     </ButtonCore>
                   )}
 
-                  {/* Close Button */}
-                  <button
+                  {/* Close Button (the phone layout has a back arrow instead) */}
+                  {!compact && <button
                     onClick={onClose}
                     style={{
                       background: 'none',
@@ -523,7 +543,7 @@ export function StickyHeader({
                     }}
                   >
                     <X size={20} />
-                  </button>
+                  </button>}
                 </div>
               </div>
             </div>

@@ -14,6 +14,8 @@ interface Props {
   id?: string;
   /** Set while a card is being dragged over the board. */
   drop?: DropZone;
+  /** No title row: used on phones, where a tab above already names the column. */
+  bare?: boolean;
 }
 
 export interface DropZone {
@@ -27,7 +29,7 @@ export interface DropZone {
 
 const DROP_RING = { idle: undefined, valid: `0 0 0 2px ${C.accent}`, invalid: `0 0 0 2px ${C.dangerDot}` } as const;
 
-export function StandupColumn({ title, icon, count, attention, children, footer, id, drop }: Props) {
+export function StandupColumn({ title, icon, count, attention, children, footer, id, drop, bare = false }: Props) {
   return (
     <section
       className="su-col"
@@ -71,7 +73,7 @@ export function StandupColumn({ title, icon, count, attention, children, footer,
       )}
       <header
         style={{
-          display: 'flex',
+          display: bare ? 'none' : 'flex',
           alignItems: 'center',
           gap: space(1),
           padding: `${space(1.5)}px ${space(2)}px`,

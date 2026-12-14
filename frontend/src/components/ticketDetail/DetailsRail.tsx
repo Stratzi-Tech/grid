@@ -15,6 +15,8 @@ import { readValueStyle, readEmptyStyle } from './utils';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 interface DetailsRailProps {
+  /** Phone layout: a full-width section in the page flow instead of a side rail. */
+  stacked?: boolean;
   ticket: Ticket;
   projectId: number;
   ticketId: number;
@@ -52,17 +54,20 @@ export function DetailsRail({
   editAssigneeId, setEditAssigneeId, editLabelIds, setEditLabelIds,
   editEpicId, setEditEpicId, editSprintId, setEditSprintId,
   editDueDate, setEditDueDate, editMergeRequestUrl, setEditMergeRequestUrl,
-  mrError, setMrError, loadTicketData, saveFieldDirectly,
+  mrError, setMrError, loadTicketData, saveFieldDirectly, stacked = false,
 }: DetailsRailProps) {
   return (
               <div
                 style={{
-                  flex: '0 0 280px',
+                  flex: stacked ? 'none' : '0 0 280px',
                   minWidth: 0,
-                  overflowY: 'auto',
+                  overflowY: stacked ? 'visible' : 'auto',
                   overflowX: 'hidden',
                   boxSizing: 'border-box',
-                  padding: '32px 16px',
+                  padding: stacked ? '16px' : '32px 16px',
+                  margin: stacked ? '0 -16px 24px' : undefined,
+                  borderTop: stacked ? `1px solid ${tokens.colors.neutral[200]}` : undefined,
+                  borderBottom: stacked ? `1px solid ${tokens.colors.neutral[200]}` : undefined,
                   backgroundColor: tokens.colors.neutral[50],
                 }}
               >

@@ -688,6 +688,8 @@ function StandupPage() {
       <header
         className="su-header"
         style={{
+          // Phones keep the date bar pinned while the person's work scrolls under it.
+          ...(isMobile ? { position: 'sticky' as const, top: 0 } : null),
           zIndex: LAYER.sticky,
           background: C.surface, borderBottom: `1px solid ${C.borderStrong}`,
         }}
@@ -708,10 +710,9 @@ function StandupPage() {
               prevDate={board.prev_date}
               nextDate={board.next_date}
               onChange={(value) => setQuery({ date: value === board.today ? null : value })}
+              compact={isMobile}
             />
           )}
-
-          {isMobile && <div style={{ fontSize: 12, color: C.textMuted }}>{summaryLine}</div>}
 
           {!isMobile && <div style={{ flex: 1 }} />}
 
@@ -796,7 +797,9 @@ function StandupPage() {
         {/* Banners */}
         {board && !board.is_today && (
           <Banner icon={<Info size={16} />}>
-            Viewing the standup for {format(parseISO(board.date), 'EEEE, d MMM yyyy')}. Tickets show their current state. Adding, carrying forward and editing only work on today&apos;s standup.
+            {isMobile
+              ? <>Past standup · view only</>
+              : <>Viewing the standup for {format(parseISO(board.date), 'EEEE, d MMM yyyy')}. Tickets show their current state. Adding, carrying forward and editing only work on today&apos;s standup.</>}
           </Banner>
         )}
         {board?.is_weekend && (
@@ -865,6 +868,7 @@ function StandupPage() {
               onRemoveBlocker={removeBlocker}
               onMove={moveCard}
               nameFor={nameFor}
+              compact={isMobile}
             />
           </div>
         ) : null}
