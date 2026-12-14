@@ -342,38 +342,6 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
                     : 'Load more'}
               </button>
             )}
-            {(
-              <button
-                onClick={onAddIssue}
-                style={{
-                  width: '100%',
-                  background: 'transparent',
-                  border: 'none',
-                  borderRadius: 3,
-                  padding: '6px 8px',
-                  textAlign: 'left',
-                  fontSize: 'var(--text-body)',
-                  fontWeight: 500,
-                  color: '#5E6C84',
-                  cursor: 'pointer',
-                  fontFamily: tokens.fontFamily.sans,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  opacity: isHovered ? 1 : 0,
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#EBECF0';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                }}
-              >
-                <Plus size={14} />
-                Create issue
-              </button>
-            )}
           </>
         ) : (
           /* Empty state */
@@ -463,6 +431,46 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
           </div>
         )}
       </div>
+
+      {/* Create issue footer: always visible, flush with the column's bottom edge.
+          Sits outside the scroll area, so cards scroll above it. */}
+      {issues.length > 0 && (
+        <button
+          onClick={onAddIssue}
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            flexShrink: 0,
+            width: '100%',
+            background: dropBlocked ? '#F7F8F9' : (isDraggingOver ? '#E9F2FF' : '#F7F8F9'),
+            border: 'none',
+            borderBottomLeftRadius: 8,
+            borderBottomRightRadius: 8,
+            padding: '10px 14px',
+            textAlign: 'left',
+            fontSize: 'var(--text-body)',
+            fontWeight: 500,
+            color: '#44546F',
+            cursor: 'pointer',
+            fontFamily: tokens.fontFamily.sans,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            transition: 'background-color 0.15s ease, color 0.15s ease',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = '#E9F2FF';
+            e.currentTarget.style.color = '#0052CC';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = dropBlocked ? '#F7F8F9' : (isDraggingOver ? '#E9F2FF' : '#F7F8F9');
+            e.currentTarget.style.color = '#44546F';
+          }}
+        >
+          <Plus size={14} />
+          Create issue
+        </button>
+      )}
     </div>
   );
 };

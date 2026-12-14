@@ -44,6 +44,22 @@ body {
   background-color: #FAFBFC;
 }
 
+/* Scrollbars: thin, and only visible while the scrollable area is hovered.
+   The track keeps its (thin) width when hidden, so nothing shifts on hover. The
+   page-level scrollbar (html) stays visible, since the pointer is always over it. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+html {
+  scrollbar-color: #C1C7D0 transparent;
+}
+
+*:not(html):hover {
+  scrollbar-color: #C1C7D0 transparent;
+}
+
 button {
   font: inherit;
 }
