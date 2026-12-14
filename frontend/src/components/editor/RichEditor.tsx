@@ -314,9 +314,16 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       // While editable, a plain click on a link places the cursor in it; Ctrl (Cmd on a Mac)
       // + click opens it, as in Google Docs. The hover card also offers Open. Read-only, a plain
       // click opens it. Shift+click still extends the selection.
+      handleDoubleClick: (_view, _pos, event) => {
+        const image = (event.target as HTMLElement | null)?.closest?.('img');
+        if (!image || image.hasAttribute('data-upload-token')) return false;
+        setPreviewImage({ src: image.src, name: image.alt || 'Screenshot' });
+        return true;
+      },
       handleClick: (view, _pos, event) => {
         const image = (event.target as HTMLElement | null)?.closest?.('img');
-        if (image && !image.hasAttribute('data-upload-token')) {
+        // While editing, a click selects the image (to resize or wrap it); double-click previews.
+        if (image && !view.editable && !image.hasAttribute('data-upload-token')) {
           setPreviewImage({ src: image.src, name: image.alt || 'Screenshot' });
           return true;
         }

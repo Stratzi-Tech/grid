@@ -172,7 +172,7 @@
 }
 
 /* Inline ticket photos retain their place without overflowing the editor. */
-.rich-prose img { max-width: 100%; height: auto; display: block; margin: 12px 0; }
+.rich-prose img { max-width: 100%; height: auto; display: inline-block; vertical-align: bottom; margin: 4px 4px 4px 0; }
 
 .rich-editor-scroll::-webkit-scrollbar { width: 9px; }
 .rich-editor-scroll::-webkit-scrollbar-thumb { background: #c5ccd6; border: 2px solid #fff; border-radius: 8px; }
@@ -182,16 +182,37 @@
 /* Keep description images readable at their natural size within the canvas.
    Only the separate attachment list uses compact thumbnails. */
 :is([data-description-field], [data-ticket-description]) .rich-prose img {
-  width: auto;
   height: auto;
   max-width: 100%;
   object-fit: contain;
   object-position: left center;
-  margin: 8px 0;
+  margin: 4px 4px 4px 0;
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   cursor: zoom-in;
 }
+
+/* Image wrapping (like Word): floated images let the text flow around them. */
+.rich-prose img[data-align='left'], .rich-prose .rich-image-frame[data-align='left'] { float: left; margin: 8px 16px 8px 0; }
+.rich-prose img[data-align='right'], .rich-prose .rich-image-frame[data-align='right'] { float: right; margin: 8px 0 8px 16px; }
+.rich-prose .rich-image-frame { position: relative; display: inline-block; vertical-align: bottom; max-width: 100%; line-height: 0; margin: 4px 4px 4px 0; }
+.rich-prose .rich-image-frame.in-selection img { outline: 2px solid #4c9aff; filter: brightness(.92); }
+.rich-prose .rich-image-frame img { margin: 0; }
+.rich-prose .rich-image-frame[data-align='left'] img, .rich-prose .rich-image-frame[data-align='right'] img { float: none; margin: 0; }
+.rich-prose .rich-image-handle, .rich-prose .rich-image-bar { display: none; position: absolute; }
+.rich-prose .rich-image-frame.is-selected .rich-image-handle, .rich-prose .rich-image-frame.is-selected .rich-image-bar { display: flex; }
+.rich-prose .rich-image-frame.is-selected img { outline: 2px solid #4c9aff; }
+.rich-prose .rich-image-handle { right: -6px; bottom: -6px; width: 12px; height: 12px; background: #4c9aff; border: 2px solid #fff; border-radius: 3px; cursor: nwse-resize; }
+.rich-prose .rich-image-bar { top: 6px; left: 6px; gap: 2px; padding: 2px; background: #fff; border-radius: 6px; box-shadow: 0 2px 8px rgba(9, 30, 66, .25); }
+.rich-prose .rich-image-bar button { width: 26px; height: 24px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; font-size: 12px; line-height: 24px; color: #42526e; }
+.rich-prose .rich-image-bar button.is-active { background: #e9f2ff; color: #0c66e4; }
+.rich-prose .rich-image-bar button[data-align='left']::before { content: '◧'; }
+.rich-prose .rich-image-bar button[data-align='none']::before { content: '▭'; }
+.rich-prose .rich-image-bar button[data-align='right']::before { content: '◨'; }
+
+/* ProseMirror's caret placeholder after a trailing inline image must stay invisible and unstyled,
+   or it blocks typing after the image. */
+.rich-prose .ProseMirror img.ProseMirror-separator { display: inline !important; border: 0 !important; margin: 0 !important; outline: 0 !important; width: 0 !important; height: 0 !important; cursor: text !important; }
 
 /* Keep formatting controls above scrolled ticket content. */
 :is([data-description-field], [data-ticket-description]) .rich-compact-toolbar {

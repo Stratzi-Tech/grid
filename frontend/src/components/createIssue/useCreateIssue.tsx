@@ -84,7 +84,7 @@ export function useCreateIssue({
   const [assigneeId, setAssigneeId] = useState<number | null>(null);
   const [epicId, setEpicId] = useState<number | null>(null);
   const [statusId, setStatusId] = useState<number | null>(null);
-  const [dueDate, setDueDate] = useState<string>('');
+  const [dueDate, setDueDate] = useState<string>(todayLocal);
   const [startDate, setStartDate] = useState<string>('');
   const [sprintId, setSprintId] = useState<number | null>(null);
   const [storyPoints, setStoryPoints] = useState<string>('');
@@ -458,7 +458,7 @@ export function useCreateIssue({
       setRelatedTicketId(null);
       setShowRelatedDropdown(false);
       setStoryPoints('');
-      setDueDate('');
+      setDueDate(todayLocal());
       setStartDate('');
       setFiles([]);
       setError(null);
@@ -857,7 +857,7 @@ export function useCreateIssue({
   const defaultAssignee = members.find(member => member.email === user?.email)?.user_id ?? null;
   const hasDraftChanges = Boolean(
     title.trim() || description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, '').trim() || /<img\b/i.test(description) ||
-    files.length || dueDate || startDate || storyPoints || type !== 'task' || priority !== 'medium' ||
+    files.length || (dueDate && dueDate !== todayLocal()) || startDate || storyPoints || type !== 'task' || priority !== 'medium' ||
     activeProjectId !== projectId || epicId || parentId || relatedTicketId || selectedLabelIds.length ||
     selectedDisciplines.length || (sprintId != null && sprintId !== defaultSprintId) ||
     (assigneeDefaultedRef.current && assigneeId !== defaultAssignee) || pendingTicket

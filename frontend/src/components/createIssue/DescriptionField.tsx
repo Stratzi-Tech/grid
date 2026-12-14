@@ -26,10 +26,6 @@ export function DescriptionField({
 }: DescriptionFieldProps) {
   return (
     <section data-description-field className={s.descriptionSection}>
-      <div className={s.sectionHeader}>
-        <span className={s.label}>Description</span>
-        <span className={s.hint}>Use / for formatting · @ to mention</span>
-      </div>
       <RichEditor
         format="html"
             expandable
@@ -50,7 +46,7 @@ export function DescriptionField({
         onChange={setDescription}
       />
       <p className={s.editorHint}>
-        Paste screenshots with Ctrl+V or ⌘V. Images stay inline and also become attachments.
+        Use / for formatting · @ to mention · Paste screenshots with Ctrl+V or ⌘V. Images stay inline and also become attachments.
       </p>
     </section>
   );

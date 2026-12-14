@@ -82,6 +82,18 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
 }) => {
   const [isHovered, setIsHovered] = React.useState(false);
   const inlineRef = React.useRef<InlineCreateIssueHandle>(null);
+  // The footer's top shadow only shows while the cards actually overflow (i.e. scroll under it).
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = React.useState(false);
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const check = () => setOverflowing(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [issues.length, collapsed]);
   const addIssue = inlineCreate ? () => inlineRef.current?.open() : onAddIssue;
   const inlineForm = inlineCreate && (
     <InlineCreateIssue
@@ -317,6 +329,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
 
       {/* Issues List - Scrollable */}
       <div
+        ref={scrollRef}
         style={{
           flex: 1,
           overflowY: 'auto',
@@ -438,9 +451,6 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
           </div>
         )}
 
-        {/* Inline create: scrolls with the cards, right under the last one. */}
-        {inlineForm}
-
         {/* Drop zone indicator */}
         {isDraggingOver && (
           <div
@@ -461,6 +471,26 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
           </div>
         )}
       </div>
+
+      {/* Inline create: pinned to the column's bottom like the Create issue footer, so cards scroll above it. */}
+      {inlineForm && (
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            flexShrink: 0,
+            padding: '2px 10px 8px',
+            background: '#F7F8F9',
+            borderBottomLeftRadius: 8,
+            borderBottomRightRadius: 8,
+            boxShadow: overflowing ? '0 -6px 8px -6px rgba(9, 30, 66, 0.18)' : 'none',
+            maxHeight: '70%',
+            overflowY: 'auto',
+          }}
+        >
+          {inlineForm}
+        </div>
+      )}
 
       {/* Create issue footer: always visible, flush with the column's bottom edge.
           Sits outside the scroll area, so cards scroll above it. */}

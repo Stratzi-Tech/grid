@@ -283,11 +283,9 @@ export default function CreateIssueModal({
                 />
               </div>
             </div>
-            <label className={s.titleLabel} htmlFor="create-issue-title">
-              Title <span>*</span>
-            </label>
             <input
               id="create-issue-title"
+              aria-label="Title"
               className={s.titleInput}
               autoFocus
               placeholder={

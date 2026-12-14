@@ -9,6 +9,7 @@ import { PRIORITY_OPTIONS, priorityColor, type Priority } from '../../lib/priori
 import { todayLocal } from '../../lib/date';
 import { useToast } from '../ui';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useAuth } from '../../hooks/useAuth';
 
 /** Values a column fixes for every issue made in it (e.g. the assignee column's person). */
 export interface InlineCreatePresets {
@@ -82,12 +83,13 @@ function PriorityDot({ color, size }: { color: string | null; size: number }) {
   );
 }
 
-function emptyDraft(presets?: InlineCreatePresets): Draft {
+/** Defaults: the column's preset, else the creator (assignee), today (due), medium (priority). */
+function emptyDraft(presets?: InlineCreatePresets, creatorId?: number | null): Draft {
   return {
     title: '',
-    assigneeId: presets?.assigneeId ?? null,
-    due: '',
-    priority: presets?.priority ?? null,
+    assigneeId: presets?.assigneeId ?? creatorId ?? null,
+    due: todayLocal(),
+    priority: presets?.priority ?? 'medium',
   };
 }
 
@@ -102,7 +104,13 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
     const toast = useToast();
     const isMobile = useIsMobile();
     const [open, setOpen] = React.useState(false);
-    const [draft, setDraft] = React.useState<Draft>(() => emptyDraft(presets));
+    const { user } = useAuth();
+    const creatorId = members.find((m) => m.email === user?.email && m.active !== false)?.user_id ?? null;
+    const [draft, setDraft] = React.useState<Draft>(() => emptyDraft(presets, creatorId));
+    // Members can load after first render; fill the creator in once, only if still unassigned.
+    React.useEffect(() => {
+      if (creatorId) setDraft((prev) => (prev.assigneeId == null ? { ...prev, assigneeId: creatorId } : prev));
+    }, [creatorId]);
     const [active, setActive] = React.useState<Field | null>(null);
     const [error, setError] = React.useState<{ field: Field; message: string } | null>(null);
     const [submitting, setSubmitting] = React.useState(false);
@@ -222,7 +230,7 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
         created = true;
         toast.success(`${ticket.key} created`);
         // Anything typed while the request was in flight is kept.
-        setDraft((prev) => (prev === submitted ? emptyDraft(presets) : prev));
+        setDraft((prev) => (prev === submitted ? emptyDraft(presets, creatorId) : prev));
         setError(null);
         focusField('title');
       } catch {
@@ -466,11 +474,16 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
           boxShadow: '0 4px 14px rgba(9,30,66,0.12)',
           fontFamily: tokens.fontFamily.sans,
           outline: 'none',
-          animation: 'inlineCreateIn 140ms ease both',
+          animation: 'inlineCreateOpen 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards',
+          transformOrigin: 'bottom center',
         }}
       >
         <style>{`
           @keyframes spin { to { transform: rotate(360deg); } }
+          @keyframes inlineCreateOpen {
+            from { opacity: 0; max-height: 40px; transform: translateY(10px) scale(0.97); overflow: hidden; }
+            to { opacity: 1; max-height: 360px; transform: none; overflow: hidden; }
+          }
           @keyframes inlineCreateIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
           .inline-create-date::-webkit-calendar-picker-indicator { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
           .inline-create-row:hover { background: ${HOVER}; }
@@ -718,12 +731,12 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
           role="status"
           aria-live="polite"
           style={{
-            marginTop: error || allFilled ? 4 : 0,
+            marginTop: error ? 4 : 0,
             fontSize: 'var(--text-caption)',
             color: error ? '#AE2E24' : MUTED,
           }}
         >
-          {error ? error.message : allFilled ? 'Press Enter to create · Esc to close' : null}
+          {error ? error.message : null}
         </div>
       </div>
     );
