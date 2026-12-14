@@ -190,7 +190,7 @@ export const sprintsAPI = {
    * Get sprint capacity (story points and issue counts)
    */
   async getSprintCapacity(projectId: number, sprintId: number): Promise<SprintCapacity> {
-    const response = await apiClient.get<SprintCapacity>(`/projects/${projectId}/sprints/${sprintId}/capacity`);
+    const response = await apiClient.get<SprintCapacity>(`/projects/${projectId}/sprints/${sprintId}/capacity`, { silent: true });
     return response.data;
   },
 };

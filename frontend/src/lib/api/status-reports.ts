@@ -1,11 +1,9 @@
+import { apiFetch } from './client';
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 // Helper function to handle API responses
 async function handleResponse<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-    throw new Error(error.detail || `HTTP ${response.status}`);
-  }
 
   // Handle 204 No Content
   if (response.status === 204) {
@@ -328,7 +326,7 @@ export const statusReportsApi = {
    * Get status report for a specific project
    */
   async getProjectReport(projectId: number, period: 'daily' | 'weekly' = 'weekly'): Promise<StatusReport> {
-    const response = await fetch(
+    const response = await apiFetch(
       `${API_BASE_URL}/status-reports/project/${projectId}?period=${period}`,
       {
         method: 'GET',
@@ -346,7 +344,7 @@ export const statusReportsApi = {
    */
   async getComparisonReport(projectIds: number[], period: 'daily' | 'weekly' = 'weekly'): Promise<ComparisonReport> {
     const queryString = projectIds.map(id => `project_ids=${id}`).join('&');
-    const response = await fetch(
+    const response = await apiFetch(
       `${API_BASE_URL}/status-reports/compare?${queryString}&period=${period}`,
       {
         method: 'GET',
@@ -363,7 +361,7 @@ export const statusReportsApi = {
    * Get status report for all user's projects
    */
   async getMyProjectsStatus(period: 'daily' | 'weekly' = 'weekly'): Promise<ComparisonReport> {
-    const response = await fetch(
+    const response = await apiFetch(
       `${API_BASE_URL}/status-reports/my-projects?period=${period}`,
       {
         method: 'GET',
@@ -380,7 +378,7 @@ export const statusReportsApi = {
    * Get comprehensive status report with per-status metrics and transitions
    */
   async getComprehensiveReport(projectId: number, period: 'daily' | 'weekly' = 'weekly'): Promise<ComprehensiveStatusReport> {
-    const response = await fetch(
+    const response = await apiFetch(
       `${API_BASE_URL}/status-reports/comprehensive/${projectId}?period=${period}`,
       {
         method: 'GET',
@@ -402,7 +400,7 @@ export const statusReportsApi = {
       ? `${API_BASE_URL}/status-reports/standup/${projectId}?assignee_id=${assigneeId}`
       : `${API_BASE_URL}/status-reports/standup/${projectId}`;
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       method: 'GET',
       credentials: 'include',
       headers: {
@@ -417,7 +415,7 @@ export const statusReportsApi = {
    * Perfect for team stand-ups where everyone shares their updates
    */
   async getTeamStandupReport(projectId: number): Promise<TeamStandupReport> {
-    const response = await fetch(
+    const response = await apiFetch(
       `${API_BASE_URL}/status-reports/standup/team/${projectId}`,
       {
         method: 'GET',

@@ -10,6 +10,18 @@
      face actually loaded by next/font is the one that renders. */
   --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+
+  /* Type scale. Every text size in the app should be one of these steps; weights are
+     400 (regular), 500 (medium) and 600 (semibold) only. */
+  --text-caption: 11px;   /* meta, timestamps, counters */
+  --text-small: 12px;     /* labels, badges, helper text */
+  --text-body: 13px;      /* default UI text */
+  --text-body-lg: 14px;   /* inputs, comfortable reading text */
+  --text-subtitle: 16px;  /* section and dialog headings */
+  --text-title: 20px;     /* modal and ticket titles */
+  --text-display: 24px;   /* page titles */
+  --leading-tight: 1.25;  /* headings */
+  --leading-body: 1.5;    /* paragraphs */
 }
 
 body {
@@ -30,6 +42,22 @@ body {
 body {
   margin: 0;
   background-color: #FAFBFC;
+}
+
+/* Scrollbars: thin, and only visible while the scrollable area is hovered.
+   The track keeps its (thin) width when hidden, so nothing shifts on hover. The
+   page-level scrollbar (html) stays visible, since the pointer is always over it. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+html {
+  scrollbar-color: #C1C7D0 transparent;
+}
+
+*:not(html):hover {
+  scrollbar-color: #C1C7D0 transparent;
 }
 
 button {
@@ -187,6 +215,15 @@ textarea {
 }
 .btn--ghost:hover:not(:disabled) { background: var(--btn-secondary-bg-hover); }
 
+/* A destructive action that is not the final confirm: red text, no fill. */
+.btn--danger-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--btn-danger-bg);
+}
+.btn--danger-ghost:hover:not(:disabled) { background: rgba(222, 53, 11, .08); color: var(--btn-danger-bg-hover); }
+.btn--danger-ghost:disabled { color: var(--btn-disabled-fg-subtle); }
+
 /* One pressed state for every variant. An ::after overlay rather than an inset
    shadow, because the focus ring below already owns box-shadow. */
 .btn:active:not(:disabled)::after {
@@ -219,6 +256,66 @@ textarea {
 }
 
 .btn--ghost:disabled { color: var(--btn-disabled-fg-subtle); }
+
+/* Selected / "on" state for toggle buttons (e.g. Show archived). Set with
+   aria-pressed, so the state is visible to assistive tech and styled in one place. */
+.btn--secondary[aria-pressed='true'],
+.btn--secondary[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--filter-active-bg);
+  border-color: var(--filter-active-border);
+  color: var(--filter-active-fg);
+}
+
+/* Filter pill: the trigger for toolbar filters (board, backlog, ...). Same radius,
+   height, font and secondary colours as .btn--secondary at md size; the only
+   addition is the filtered (active) state. Used by <Select variant="filter">. */
+:root {
+  --filter-active-bg: #DEEBFF;
+  --filter-active-border: #0052CC;
+  --filter-active-fg: #0052CC;
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  max-width: 220px;
+  border: 1px solid var(--btn-secondary-border);
+  border-radius: var(--btn-radius);
+  background: var(--btn-secondary-bg);
+  color: var(--btn-secondary-fg);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: var(--btn-transition);
+}
+.filter-pill > svg { flex-shrink: 0; }
+.filter-pill:hover:not(:disabled) { background: var(--btn-secondary-bg-hover); }
+.filter-pill:focus-visible,
+.filter-pill[aria-expanded='true'] { box-shadow: var(--btn-focus-ring); }
+/* "+N" after the first pick of a multi-select pill. */
+.filter-pill__count {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: var(--filter-active-border);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+.filter-pill--active,
+.filter-pill--active:hover:not(:disabled) {
+  background: var(--filter-active-bg);
+  border-color: var(--filter-active-border);
+  color: var(--filter-active-fg);
+}
 
 .btn__spinner {
   width: 14px;

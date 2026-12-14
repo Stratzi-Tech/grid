@@ -1,8 +1,9 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, usePathname } from 'next/navigation';
 import { apiGet } from '../lib/api/client';
+import { clearRememberedBoardFilters } from '../lib/boardFilters';
 
 export interface ContextProject {
   id: number;
@@ -14,6 +15,19 @@ export interface ContextProject {
    * Served by GET /projects; older responses without it are treated as "member".
    */
   my_role?: string;
+  /** The signed-in user's ticket permissions here; enforced by the API too. */
+  ticket_permissions?: TicketPermissions;
+}
+
+export interface TicketPermissions {
+  create: boolean;
+  edit: boolean;
+  move: boolean;
+  delete: boolean;
+  /** May change members' ticket access on the Members page. */
+  manage_access: boolean;
+  /** The project's "project admins manage access" toggle. */
+  access_enabled: boolean;
 }
 
 interface ProjectContextValue {
@@ -86,6 +100,17 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
 
   const urlProjectId = projectIdFromPath(pathname);
 
+  // Moving to a different project resets the remembered board filters. Done while rendering,
+  // not in an effect: effects run children first, so the board would read the old project's
+  // remembered filters before this parent got the chance to clear them. The ref guard makes
+  // it a one-off per switch, and routes with no project (dashboard) leave it untouched, so
+  // X -> dashboard -> X is not a switch but X -> dashboard -> Y is.
+  const lastUrlProjectId = useRef<number | null>(null);
+  if (urlProjectId !== null && urlProjectId !== lastUrlProjectId.current) {
+    if (lastUrlProjectId.current !== null) clearRememberedBoardFilters();
+    lastUrlProjectId.current = urlProjectId;
+  }
+
   const refresh = useCallback(async () => {
     try {
       const data = await apiGet<ContextProject[]>('/projects');
@@ -134,6 +159,24 @@ export function useProjectContext(): ProjectContextValue {
     throw new Error('useProjectContext must be used inside a ProjectProvider');
   }
   return context;
+}
+
+const UNKNOWN_PERMISSIONS: TicketPermissions = {
+  create: true, edit: true, move: true, delete: true, manage_access: false, access_enabled: false,
+};
+
+/**
+ * The signed-in user's ticket permissions on a project (default: the route's project).
+ *
+ * Until the project list has loaded (or outside a ProjectProvider) every action is
+ * offered and the API stays the authority, so a slow list never locks the UI.
+ */
+export function useTicketPermissions(projectId?: number | null): TicketPermissions {
+  const context = useContext(ProjectContext);
+  if (!context) return UNKNOWN_PERMISSIONS;
+  const id = projectId ?? context.projectId;
+  const project = context.projects.find((p) => p.id === id);
+  return project?.ticket_permissions ?? UNKNOWN_PERMISSIONS;
 }
 
 /**

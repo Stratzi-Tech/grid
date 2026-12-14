@@ -9,6 +9,7 @@ from pymongo import ReturnDocument
 
 from ..db.mongo import get_mongo_db
 from ..core.security import get_current_user, CurrentUser
+from ..core.ticket_access import require_ticket_permission
 from ..schemas.worklogs import (
     WorklogCreate,
     WorklogUpdate,
@@ -391,6 +392,7 @@ async def update_time_estimate(
 ):
     """Update time estimates for an issue."""
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
+    await require_ticket_permission(db, project_id, current_user, ["edit"])
     ticket = await verify_issue_access(project_id, issue_id, db)
 
     tickets_collection = db["tickets"]

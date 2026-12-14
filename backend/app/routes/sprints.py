@@ -13,6 +13,7 @@ from pymongo import ReturnDocument
 from ..db.mongo import get_mongo_db
 from ..db.queries import NOT_ARCHIVED
 from ..core.security import get_current_user, require_project_admin, CurrentUser
+from ..core.ticket_access import require_ticket_permission
 from ..schemas.sprints import (
     SprintCreate,
     SprintComplete,
@@ -662,6 +663,7 @@ async def add_issues_to_sprint(
     """Add issues to a sprint."""
     # Verify user has access to this project
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
+    await require_ticket_permission(db, project_id, current_user, ["edit"])
 
     sprints_collection = db["sprints"]
     tickets_collection = db["tickets"]
@@ -710,6 +712,7 @@ async def remove_issue_from_sprint(
     """Remove an issue from a sprint."""
     # Verify user has access to this project
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
+    await require_ticket_permission(db, project_id, current_user, ["edit"])
 
     tickets_collection = db["tickets"]
 

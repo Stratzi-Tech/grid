@@ -29,7 +29,6 @@ from ...core.file_security import sniff
 from ...core.storage import get_storage, serve_stored_file, StorageError
 from ...core.security import CurrentUser, get_current_user
 from ...db.mongo import get_mongo_db
-from ...db.queries import NOT_ARCHIVED
 from ...schemas.lifecycle import (
     AdvanceIn,
     FlowIn,
@@ -41,13 +40,14 @@ from ...schemas.lifecycle import (
     ModuleIn,
     ModuleOrder,
     ModuleOut,
-    ModuleTicketOut,
-    ModuleTickets,
     ModuleUpdate,
     PersonOut,
     RemarkIn,
     StageAttachmentOut,
     StageDetailOut,
+    StageModuleTeamOut,
+    TEAMS,
+    normalize_team,
     StageOut,
     StageRemarkOut,
     StageUpdate,
@@ -60,14 +60,19 @@ from ...services.project_lifecycle import (
     LIFECYCLES,
     MODULES,
     REMARKS,
+    STAGE_MODULES,
     apply_state,
+    counts_for,
     days_in_stage,
+    derived_state,
     get_or_create,
+    is_pinned,
     new_stage,
     record_event,
+    stage_module_counts,
+    sync_stage_states,
 )
 from ...services.standup_time import ist_today, to_ist_date
-from ...services.status_category import categorize_status
 from ..tickets import verify_project_access
 
 logger = logging.getLogger(__name__)
@@ -218,17 +223,23 @@ def _stage_out(
     today: date,
     remarks: Optional[Dict[str, int]] = None,
     attachments: Optional[Dict[str, int]] = None,
+    module_counts: Optional[Dict[str, Dict[str, int]]] = None,
 ) -> StageOut:
     target = _as_date(stage.get("target_date"))
     people = stage_assignees(stage)
+    tally = counts_for(module_counts, stage["key"]) if module_counts else {}
     return StageOut(
+        modules_total=tally.get("total", 0),
+        modules_in_progress=tally.get("in_progress", 0),
+        modules_done=tally.get("done", 0),
+        modules_blocked=tally.get("blocked", 0),
         remark_count=(remarks or {}).get(stage["key"], 0),
         attachment_count=(attachments or {}).get(stage["key"], 0),
         key=stage["key"],
         codename=stage.get("codename") or DEFAULT_CODENAMES.get(stage["key"]),
         name=stage["name"],
         is_milestone=bool(stage.get("is_milestone", stage["key"] in DEFAULT_MILESTONES)),
-        team=stage.get("team"),
+        team=normalize_team(stage.get("team")),
         description=stage.get("description"),
         position=stage.get("position", 0),
         state=stage.get("state") or "not_started",
@@ -240,72 +251,8 @@ def _stage_out(
         completed_at=stage.get("completed_at"),
         days=days_in_stage(stage),
         is_overdue=bool(target and target < today and stage.get("state") not in ("done", "skipped")),
+        is_pinned=is_pinned(stage),
     )
-
-
-def _ticket_out(ticket: dict, statuses: Dict[int, str], children: Optional[List[ModuleTicketOut]] = None) -> ModuleTicketOut:
-    name = statuses.get(ticket.get("status_id"), "")
-    category = categorize_status(name)
-    return ModuleTicketOut(
-        id=ticket["ticket_number"],
-        key=ticket.get("key") or f"#{ticket['ticket_number']}",
-        title=ticket.get("title") or "",
-        status=name or "Unknown",
-        category=category,
-        done=category == "done",
-        assignee_email=(ticket.get("assignee_email") or "").lower() or None,
-        subtickets=children or [],
-    )
-
-
-TICKET_FIELDS = {"_id": 0, "ticket_number": 1, "key": 1, "title": 1, "status_id": 1, "assignee_email": 1, "parent_id": 1}
-
-
-async def _project_statuses(db: AsyncIOMotorDatabase, project_id: int) -> Dict[int, str]:
-    return {
-        row["status_number"]: row.get("name") or ""
-        async for row in db["ticket_statuses"].find({"project_id": project_id}, {"_id": 0, "status_number": 1, "name": 1})
-    }
-
-
-async def _linked_tickets(db: AsyncIOMotorDatabase, project_id: int, modules: List[dict]) -> Dict[int, ModuleTicketOut]:
-    """Every ticket the modules point at, with its subtasks, by ticket number.
-
-    A ticket that was archived or deleted since it was linked simply does not come
-    back, so a module counts only the work that still exists.
-    """
-    wanted = sorted({int(number) for module in modules for number in (module.get("ticket_ids") or [])})
-    if not wanted:
-        return {}
-
-    tickets = await db["tickets"].find(
-        {"project_id": project_id, "ticket_number": {"$in": wanted}, **NOT_ARCHIVED}, TICKET_FIELDS,
-    ).to_list(length=None)
-    # The work under those tickets counts too: a module with an open subtask is not done.
-    subtasks = await db["tickets"].find(
-        {"project_id": project_id, "parent_id": {"$in": [ticket["ticket_number"] for ticket in tickets]}, **NOT_ARCHIVED},
-        TICKET_FIELDS,
-    ).sort("ticket_number", 1).to_list(length=None)
-    statuses = await _project_statuses(db, project_id)
-
-    under: Dict[int, List[ModuleTicketOut]] = {}
-    for subtask in subtasks:
-        under.setdefault(int(subtask["parent_id"]), []).append(_ticket_out(subtask, statuses))
-
-    return {
-        ticket["ticket_number"]: _ticket_out(ticket, statuses, under.get(ticket["ticket_number"]))
-        for ticket in tickets
-    }
-
-
-def _ticket_tally(tickets: List[ModuleTicketOut]) -> tuple:
-    """How many of a module's items are finished, counting subtasks as their own work."""
-    done = total = 0
-    for ticket in tickets:
-        for item in [ticket, *ticket.subtickets]:
-            total += 1
-            done += 1 if item.done else 0
-    return done, total
 
 
 def module_assignees(module: dict) -> List[str]:
@@ -317,34 +264,97 @@ def module_assignees(module: dict) -> List[str]:
     return [owner] if owner else []
 
 
+def _rollup(values: List[str]) -> str:
+    """One status for a team that has the same module in several stages."""
+    if values and all(value == "done" for value in values):
+        return "done"
+    if "blocked" in values:
+        return "blocked"
+    if "in_progress" in values or "done" in values:
+        return "in_progress"
+    return "not_started"
+
+
+def stage_team(stage: dict) -> str:
+    """What a stage is labelled by in module progress: its team, else its own name."""
+    return normalize_team(stage.get("team")) or stage.get("name") or stage["key"]
+
+
+def _team_progress(stages: List[dict], module_ids: List[int], rows: List[dict]):
+    """Per global module: each team's status, the statuses that decide 'done', and the stage count.
+
+    Every global module is in every stage unless a stage took it out (an `excluded`
+    row). A team running the module in several stages is shown once, rolled up. A
+    skipped stage will never do the work, so it must not keep the module from finishing.
+    """
+    recorded = {(row["stage_key"], row["global_module_id"]): row for row in rows if row.get("global_module_id") is not None}
+    spread: Dict[int, List[StageModuleTeamOut]] = {}
+    deciding: Dict[int, List[str]] = {}
+    counts: Dict[int, int] = {}
+    for glob in module_ids:
+        grouped: Dict[str, List[str]] = {}
+        decide: List[str] = []
+        count = 0
+        for stage in stages:
+            row = recorded.get((stage["key"], glob))
+            if row and row.get("excluded"):
+                continue
+            value = (row or {}).get("status") or "not_started"
+            count += 1
+            grouped.setdefault(stage_team(stage), []).append(value)
+            if stage.get("state") != "skipped":
+                decide.append(value)
+        order = sorted(grouped, key=lambda team: (TEAMS.index(team) if team in TEAMS else len(TEAMS)))
+        spread[glob] = [StageModuleTeamOut(team=team, status=_rollup(grouped[team])) for team in order]
+        deciding[glob] = decide
+        counts[glob] = count
+    return spread, deciding, counts
+
+
+async def can_edit_team_modules(db: AsyncIOMotorDatabase, project_id: int, stages: List[dict], stage: dict, user) -> bool:
+    """Whether `user` may change the modules of `stage`.
+
+    Admins always may. Everyone else must be assigned to a stage owned by the same
+    team, so Design's modules are Design's people to change. A stage with no team
+    has nobody to own it, so only admins may.
+    """
+    if user.role == "admin":
+        return True
+    member = await db["project_members"].find_one(
+        {"project_id": project_id, "user_email": user.email, "role": "admin"}, {"_id": 1},
+    )
+    if member:
+        return True
+    team = normalize_team(stage.get("team"))
+    if not team:
+        return False
+    me = user.email.lower()
+    return any(normalize_team(item.get("team")) == team and me in stage_assignees(item) for item in stages)
+
+
 def _module_out(
     module: dict,
     names: Dict[str, str],
     today: date,
-    tickets: Optional[Dict[int, ModuleTicketOut]] = None,
+    teams: Optional[List[StageModuleTeamOut]] = None,
+    stage_statuses: Optional[List[str]] = None,
+    stage_count: int = 0,
 ) -> ModuleOut:
-    deadline = _as_date(module.get("deadline"))
     people = module_assignees(module)
 
-    linked = [(tickets or {})[number] for number in (module.get("ticket_ids") or []) if number in (tickets or {})]
-    # Once a module says which tickets do its work, those tickets and their subtasks
-    # decide whether it is finished. The tick box only speaks for a module with none.
-    items_done, items_total = _ticket_tally(linked)
-    done = items_done == items_total if linked else bool(module.get("done"))
+    # While any stage carries the module, those stages decide: done only when every one
+    # that is still running says done. A module in no stage keeps its tick box.
+    done = (bool(stage_statuses) and all(value == "done" for value in stage_statuses)) if stage_statuses is not None else bool(module.get("done"))
 
     return ModuleOut(
-        tickets=linked,
-        tickets_done=items_done,
-        tickets_total=items_total,
-        done_from_tickets=bool(linked),
         id=module["module_number"],
+        teams=teams or [],
+        stage_count=stage_count,
         name=module.get("name") or "",
         assignees=[PersonOut(email=email, name=names.get(email) or email.split("@")[0]) for email in people],
-        deadline=deadline,
         done=done,
-        done_at=None if linked else module.get("done_at"),
+        done_at=None if stage_statuses is not None else module.get("done_at"),
         position=module.get("position", 0),
-        is_overdue=bool(deadline and deadline < today and not done),
     )
 
 
@@ -376,8 +386,12 @@ def _summary(stages: List[dict], modules: List[ModuleOut]) -> LifecycleSummary:
     )
 
 
-async def _lifecycle_response(db: AsyncIOMotorDatabase, project_id: int, project: dict) -> LifecycleOut:
+async def _lifecycle_response(db: AsyncIOMotorDatabase, project_id: int, project: dict, actor: Optional[str] = None) -> LifecycleOut:
     lifecycle = await get_or_create(db, project_id)
+    # Stage states follow their modules; settle them before anything is read back.
+    if await sync_stage_states(db, project_id, actor or "system"):
+        lifecycle = await get_or_create(db, project_id)
+    module_counts = await stage_module_counts(db, project_id)
     stages = sorted(lifecycle.get("stages") or [], key=lambda stage: stage.get("position", 0))
     modules = await db[MODULES].find({"project_id": project_id}).sort([("position", 1), ("module_number", 1)]).to_list(length=None)
 
@@ -387,7 +401,6 @@ async def _lifecycle_response(db: AsyncIOMotorDatabase, project_id: int, project
     for module in modules:
         emails.extend(module_assignees(module))
     names = await _names_for(db, emails)
-    module_tickets = await _linked_tickets(db, project_id, modules)
     remark_counts = await _counts_by_stage(db, REMARKS, project_id)
     attachment_counts = await _counts_by_stage(db, ATTACHMENTS, project_id)
     today = ist_today()
@@ -396,12 +409,18 @@ async def _lifecycle_response(db: AsyncIOMotorDatabase, project_id: int, project
     done = [stage for stage in stages if stage.get("state") == "done"]
     current = in_progress[0]["key"] if in_progress else (done[-1]["key"] if done else None)
 
-    shown = [_module_out(module, names, today, module_tickets) for module in modules]
+    links = await db[STAGE_MODULES].find({"project_id": project_id, "global_module_id": {"$ne": None}}).to_list(length=None)
+    spread, statuses, counts = _team_progress(stages, [module["module_number"] for module in modules], links)
+
+    shown = [
+        _module_out(module, names, today, teams=spread.get(module["module_number"]), stage_statuses=statuses.get(module["module_number"]) if counts.get(module["module_number"]) else None, stage_count=counts.get(module["module_number"], 0))
+        for module in modules
+    ]
     return LifecycleOut(
         project_id=project_id,
         project_name=project.get("name") or "",
         project_key=project.get("key") or "",
-        stages=[_stage_out(stage, names, today, remark_counts, attachment_counts) for stage in stages],
+        stages=[_stage_out(stage, names, today, remark_counts, attachment_counts, module_counts) for stage in stages],
         current_stage=current,
         modules=shown,
         summary=_summary(stages, shown),
@@ -593,13 +612,16 @@ __all__ = [
     "stage_assignees",
     "_counts_by_stage",
     "_stage_out",
-    "_ticket_out",
-    "TICKET_FIELDS",
-    "_project_statuses",
-    "_linked_tickets",
-    "_ticket_tally",
     "module_assignees",
     "_module_out",
+    "_rollup",
+    "stage_team",
+    "counts_for",
+    "derived_state",
+    "stage_module_counts",
+    "sync_stage_states",
+    "_team_progress",
+    "can_edit_team_modules",
     "_summary",
     "_lifecycle_response",
     "_aware",

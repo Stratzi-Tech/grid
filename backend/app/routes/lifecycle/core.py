@@ -41,8 +41,6 @@ from ...schemas.lifecycle import (
     ModuleIn,
     ModuleOrder,
     ModuleOut,
-    ModuleTicketOut,
-    ModuleTickets,
     ModuleUpdate,
     PersonOut,
     RemarkIn,
@@ -59,12 +57,19 @@ from ...services.project_lifecycle import (
     EVENTS,
     LIFECYCLES,
     MODULES,
+    STAGE_MODULES,
     REMARKS,
+    MANUAL_STATES,
     apply_state,
+    counts_for,
     days_in_stage,
+    derived_state,
     get_or_create,
+    is_pinned,
     new_stage,
+    pin_state,
     record_event,
+    stage_module_counts,
 )
 from ...services.standup_time import ist_today, to_ist_date
 from ...services.status_category import categorize_status
@@ -127,9 +132,30 @@ async def update_stage(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stage not found")
 
     changes: List[tuple] = []
-    if payload.state and payload.state != stage.get("state"):
-        changes.append(("state", stage.get("state") or "not_started", payload.state))
-        apply_state(stage, payload.state)
+    # A pin added or dropped is saved even when the state it holds does not move.
+    pin_changed = False
+    current = stage.get("state") or "not_started"
+    if payload.release and (current in MANUAL_STATES or is_pinned(stage)):
+        # Releasing a stage set by hand hands it back to its modules.
+        counts = await stage_module_counts(db, project_id)
+        fallback = "not_started" if current in MANUAL_STATES else current
+        released = derived_state(counts_for(counts, stage_key)) or fallback
+        pin_state(stage, None)
+        pin_changed = True
+        if released != current:
+            changes.append(("state", current, released))
+            apply_state(stage, released)
+    elif payload.state:
+        if payload.state != current:
+            changes.append(("state", current, payload.state))
+            apply_state(stage, payload.state)
+        if payload.state in MANUAL_STATES:
+            pin_state(stage, None)
+        else:
+            # Set by hand: it holds until the stage's modules next move.
+            counts = await stage_module_counts(db, project_id)
+            pin_state(stage, counts_for(counts, stage_key))
+        pin_changed = True
 
     if payload.assignees is not None or "assignees" in payload.clear:
         wanted = [] if "assignees" in payload.clear else await _known_people(db, payload.assignees or [])
@@ -155,7 +181,7 @@ async def update_stage(
     if any(field in ("started_at", "completed_at") for field, _old, _new in changes):
         _rebuild_clock(stage)
 
-    if changes:
+    if changes or pin_changed:
         await db[LIFECYCLES].update_one(
             {"project_id": project_id}, {"$set": {"stages": stages, "updated_at": _now()}},
         )
@@ -168,63 +194,7 @@ async def update_stage(
                 note=payload.note if field == "state" else None,
             )
 
-    return await _lifecycle_response(db, project_id, project)
-
-
-@router.post("/{project_id}/lifecycle/advance", response_model=LifecycleOut)
-async def advance_stage(
-    project_id: int,
-    payload: AdvanceIn,
-    db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
-    current_user: Annotated[CurrentUser, Depends(get_current_user)],
-):
-    """Finish the stage in hand and start the next one, in one step.
-
-    This is the move the team makes most often, so it is one action rather than
-    two. Both moves are recorded separately, exactly as if they had been made by
-    hand, and the write is guarded so two people advancing at the same moment
-    cannot skip a stage between them.
-    """
-    project = await _project(db, project_id, current_user)
-    lifecycle = await get_or_create(db, project_id, created_by=current_user.email)
-    stages = sorted(lifecycle.get("stages") or [], key=lambda item: item.get("position", 0))
-
-    index = next((position for position, item in enumerate(stages) if item["key"] == payload.stage_key), None)
-    if index is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stage not found")
-
-    stage = stages[index]
-    if stage.get("state") in ("done", "skipped"):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="That stage has already been finished. Refresh to see where the project is.",
-        )
-
-    moves = [(stage, stage.get("state") or "not_started", "done")]
-    apply_state(stage, "done")
-    following = next((item for item in stages[index + 1:] if item.get("state") not in ("done", "skipped")), None)
-    if following is not None:
-        moves.append((following, following.get("state") or "not_started", "in_progress"))
-        apply_state(following, "in_progress")
-
-    result = await db[LIFECYCLES].update_one(
-        {"project_id": project_id, "updated_at": lifecycle.get("updated_at")},
-        {"$set": {"stages": stages, "updated_at": _now()}},
-    )
-    if result.matched_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Someone else changed this lifecycle a moment ago. Refresh and try again.",
-        )
-
-    for moved, old_value, new_value in moves:
-        await record_event(
-            db, project_id, action="stage_moved", actor=current_user.email,
-            stage_key=moved["key"], stage_name=moved["name"],
-            field="state", old_value=old_value, new_value=new_value,
-        )
-
-    return await _lifecycle_response(db, project_id, project)
+    return await _lifecycle_response(db, project_id, project, current_user.email)
 
 
 @router.put("/{project_id}/lifecycle/flow", response_model=LifecycleOut)
@@ -256,6 +226,11 @@ async def replace_flow(
         stages.append(stage)
 
     dropped = [stage["name"] for key, stage in existing.items() if key not in keys]
+    if dropped:
+        # A dropped stage takes the modules recorded in it along with it.
+        await db[STAGE_MODULES].delete_many(
+            {"project_id": project_id, "stage_key": {"$in": [key for key in existing if key not in keys]}},
+        )
     # Once a project tailors its flow it stops following changes to the company one.
     await db[LIFECYCLES].update_one(
         {"project_id": project_id}, {"$set": {"stages": stages, "customised": True, "updated_at": _now()}},

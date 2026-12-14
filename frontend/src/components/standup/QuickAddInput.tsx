@@ -69,9 +69,9 @@ export function QuickAddInput({ triggerLabel, label, placeholder, maxLength, emp
 
   if (!open) {
     return (
-      <ButtonCore ref={triggerRef} variant="ghost" size="md" onClick={() => setOpen(true)} leftIcon={<Plus size={14} aria-hidden />}>
-        {triggerLabel}
-      </ButtonCore>
+      <button ref={triggerRef} type="button" className="su-add-trigger" onClick={() => setOpen(true)}>
+        <Plus size={14} aria-hidden /> {triggerLabel}
+      </button>
     );
   }
 

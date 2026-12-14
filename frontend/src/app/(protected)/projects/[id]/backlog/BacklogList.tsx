@@ -56,7 +56,7 @@ export function BacklogList({
 }: BacklogListProps) {
   return (
     <div style={{ flex: '0 0 60%', overflow: 'auto', padding: 16, borderRight: `2px solid ${COLORS.border}` }}>
-      <div style={{ marginBottom: 12, fontSize: 12, fontWeight: 600, color: COLORS.textSecondary, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+      <div style={{ marginBottom: 12, fontSize: 'var(--text-small)', fontWeight: 600, color: COLORS.textSecondary, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
         Backlog ({total} issues)
       </div>
 
@@ -75,13 +75,13 @@ export function BacklogList({
         >
           {epicsOpen ? <ChevronDown size={16} color={COLORS.textSecondary} /> : <ChevronRight size={16} color={COLORS.textSecondary} />}
           <Target size={14} color="#6554C0" />
-          <div style={{ flex: 1, fontSize: 14, fontWeight: 600, color: COLORS.textPrimary }}>Epics</div>
-          <div style={{ fontSize: 12, color: COLORS.textSecondary }}>{epicsList.length} epics</div>
+          <div style={{ flex: 1, fontSize: 'var(--text-body-lg)', fontWeight: 600, color: COLORS.textPrimary }}>Epics</div>
+          <div style={{ fontSize: 'var(--text-small)', color: COLORS.textSecondary }}>{epicsList.length} epics</div>
         </div>
 
         {epicsOpen && (
           epicsList.length === 0 ? (
-            <div style={{ padding: 12, fontSize: 13, color: COLORS.textTertiary, fontStyle: 'italic' }}>
+            <div style={{ padding: 12, fontSize: 'var(--text-body)', color: COLORS.textTertiary, fontStyle: 'italic' }}>
               No epics in this project yet.
             </div>
           ) : (
@@ -99,9 +99,9 @@ export function BacklogList({
                   onMouseLeave={(e) => { e.currentTarget.style.background = COLORS.cardBg; e.currentTarget.style.borderColor = COLORS.border; }}
                 >
                   <span style={{ width: 10, height: 10, borderRadius: 2, background: epic.color || '#6554C0', flexShrink: 0 }} />
-                  <div style={{ width: 72, flexShrink: 0, fontSize: 12, fontWeight: 600, color: COLORS.primary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{epic.key}</div>
-                  <div style={{ flex: 1, minWidth: 0, fontSize: 14, color: COLORS.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{epic.title}</div>
-                  <div style={{ fontSize: 12, color: COLORS.textSecondary, flexShrink: 0 }}>{epic.completed_tickets}/{epic.total_tickets} done</div>
+                  <div style={{ width: 72, flexShrink: 0, fontSize: 'var(--text-small)', fontWeight: 600, color: COLORS.primary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{epic.key}</div>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--text-body-lg)', color: COLORS.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{epic.title}</div>
+                  <div style={{ fontSize: 'var(--text-small)', color: COLORS.textSecondary, flexShrink: 0 }}>{epic.completed_tickets}/{epic.total_tickets} done</div>
                 </div>
               ))}
             </div>
@@ -123,13 +123,13 @@ export function BacklogList({
           onMouseLeave={(e) => { e.currentTarget.style.background = COLORS.hoverBg; }}
         >
           {ticketsOpen ? <ChevronDown size={16} color={COLORS.textSecondary} /> : <ChevronRight size={16} color={COLORS.textSecondary} />}
-          <div style={{ flex: 1, fontSize: 14, fontWeight: 600, color: COLORS.textPrimary }}>Tickets</div>
-          <div style={{ fontSize: 12, color: COLORS.textSecondary }}>{total} issues</div>
+          <div style={{ flex: 1, fontSize: 'var(--text-body-lg)', fontWeight: 600, color: COLORS.textPrimary }}>Tickets</div>
+          <div style={{ fontSize: 'var(--text-small)', color: COLORS.textSecondary }}>{total} issues</div>
         </div>
 
         {ticketsOpen && (
           tickets.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 48, color: COLORS.textSecondary, fontSize: 14 }}>
+            <div style={{ textAlign: 'center', padding: 48, color: COLORS.textSecondary, fontSize: 'var(--text-body-lg)' }}>
               {searchQuery ? 'No issues match your search' : 'No issues in backlog'}
             </div>
           ) : (
@@ -196,9 +196,9 @@ export function BacklogList({
                         {isSelected ? <Check size={11} /> : null}
                       </button>
                       <GripVertical size={14} color={COLORS.textTertiary} style={{ cursor: 'grab', flexShrink: 0 }} />
-                      <div style={{ width: 72, flexShrink: 0, fontSize: 12, fontWeight: 600, color: COLORS.primary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ticket.key}</div>
+                      <div style={{ width: 72, flexShrink: 0, fontSize: 'var(--text-small)', fontWeight: 600, color: COLORS.primary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ticket.key}</div>
                       <div style={{ width: 80, flexShrink: 0 }}>{getTypeBadge(ticket.type)}</div>
-                      <div style={{ flex: 1, minWidth: 0, fontSize: 14, color: COLORS.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--text-body-lg)', color: COLORS.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {ticket.title}
                       </div>
                       {/* Priority — fixed slot, left blank (not collapsed) when none, so columns align */}
@@ -233,7 +233,7 @@ export function BacklogList({
                               padding: '2px 8px',
                               border: `2px solid ${COLORS.primary}`,
                               borderRadius: 4,
-                              fontSize: 13,
+                              fontSize: 'var(--text-body)',
                               textAlign: 'center',
                               outline: 'none',
                             }}
@@ -253,7 +253,7 @@ export function BacklogList({
                               height: 22,
                               padding: '0 8px',
                               borderRadius: 11,
-                              fontSize: 11,
+                              fontSize: 'var(--text-caption)',
                               fontWeight: 600,
                               whiteSpace: 'nowrap',
                               cursor: 'pointer',
@@ -282,7 +282,7 @@ export function BacklogList({
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              fontSize: 10,
+                              fontSize: 'var(--text-caption)',
                               fontWeight: 600,
                             }}
                             title={ticket.assignee.name}
@@ -307,7 +307,7 @@ export function BacklogList({
                     color: (pageIndex === 0 || loading) ? COLORS.textTertiary : COLORS.primary,
                     border: `1px solid ${COLORS.border}`,
                     borderRadius: 3,
-                    fontSize: 13,
+                    fontSize: 'var(--text-body)',
                     fontWeight: 500,
                     cursor: (pageIndex === 0 || loading) ? 'default' : 'pointer',
                     opacity: (pageIndex === 0 || loading) ? 0.6 : 1,
@@ -315,7 +315,7 @@ export function BacklogList({
                 >
                   ← Previous
                 </button>
-                <div style={{ fontSize: 12, color: COLORS.textSecondary }}>
+                <div style={{ fontSize: 'var(--text-small)', color: COLORS.textSecondary }}>
                   {loading ? 'Loading…' : `Page ${pageIndex + 1} of ${totalPages}`}
                 </div>
                 <button
@@ -327,7 +327,7 @@ export function BacklogList({
                     color: (!nextCursor || loading) ? COLORS.textTertiary : COLORS.primary,
                     border: `1px solid ${COLORS.border}`,
                     borderRadius: 3,
-                    fontSize: 13,
+                    fontSize: 'var(--text-body)',
                     fontWeight: 500,
                     cursor: (!nextCursor || loading) ? 'default' : 'pointer',
                     opacity: (!nextCursor || loading) ? 0.6 : 1,

@@ -1,0 +1,336 @@
+/* Colours come in as CSS variables set from design-system/tokens on the root elements
+   (see DatePicker.tsx), so this file only describes layout and states. */
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Zero-specificity defaults: any caller class (e.g. an old date-input class) wins. */
+:where(.trigger) {
+  font: inherit;
+  color: var(--dp-text);
+  background: #fff;
+  border: 1px solid var(--dp-border);
+  border-radius: 6px;
+  padding: 0 10px;
+  min-height: 32px;
+  box-sizing: border-box;
+}
+
+/* Default box, used when the caller gives no className of its own. */
+.triggerBox {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--dp-border);
+  border-radius: 6px;
+  background: #fff;
+  font-size: var(--text-body, 14px);
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+
+.triggerBox:hover:not(:disabled) {
+  border-color: var(--dp-border-strong);
+}
+
+.trigger:focus-visible,
+.triggerOpen {
+  outline: none;
+  border-color: var(--dp-primary);
+  box-shadow: 0 0 0 2px var(--dp-primary-soft);
+}
+
+.trigger[data-invalid] {
+  border-color: var(--dp-danger);
+}
+
+.trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.triggerIcon {
+  flex-shrink: 0;
+  color: var(--dp-muted);
+}
+
+.triggerValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.placeholder {
+  color: var(--dp-muted);
+}
+
+.hint {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--dp-soft);
+  color: var(--dp-muted-strong);
+  white-space: nowrap;
+}
+
+.hintOverdue {
+  background: var(--dp-danger-soft);
+  color: var(--dp-danger);
+}
+
+.hintSoon {
+  background: var(--dp-warning-soft);
+  color: var(--dp-warning);
+}
+
+/* Native-validation stand-in: keeps `required` working inside <form>. */
+.validationProxy {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
+
+/* ---------- popover ---------- */
+
+.popover {
+  position: fixed;
+  display: flex;
+  background: #fff;
+  border: 1px solid var(--dp-border);
+  border-radius: 8px;
+  box-shadow: var(--dp-shadow);
+  color: var(--dp-text);
+  font-size: 13px;
+  font-family: inherit;
+  z-index: 100050;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  animation: dpIn 0.12s ease-out;
+}
+
+@keyframes dpIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popover { animation: none; }
+}
+
+.calendar {
+  padding: 10px 12px 8px;
+  width: 260px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.monthLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dp-text);
+}
+
+.navBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dp-muted-strong);
+  cursor: pointer;
+}
+
+.navBtn:hover:not(:disabled),
+.navBtn:focus-visible {
+  outline: none;
+  background: var(--dp-soft);
+  color: var(--dp-text);
+}
+
+.navBtn:disabled {
+  color: var(--dp-faint);
+  cursor: not-allowed;
+}
+
+.grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.weekday {
+  height: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dp-muted);
+  text-align: center;
+}
+
+.weekendHead {
+  color: var(--dp-faint);
+}
+
+.cell {
+  padding: 1px;
+  text-align: center;
+}
+
+.day {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--dp-text);
+  cursor: pointer;
+}
+
+.day:hover:not(:disabled) {
+  background: var(--dp-soft);
+}
+
+.day:focus-visible {
+  outline: 2px solid var(--dp-primary);
+  outline-offset: -2px;
+}
+
+.weekend {
+  color: var(--dp-muted);
+}
+
+.outside {
+  color: var(--dp-faint);
+}
+
+.today {
+  color: var(--dp-primary);
+  font-weight: 700;
+}
+
+/* Small dot under today's number. */
+.today::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--dp-primary);
+}
+
+.selected,
+.selected:hover:not(:disabled) {
+  background: var(--dp-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.selected.today::after {
+  background: #fff;
+}
+
+.day:disabled {
+  color: var(--dp-faint);
+  cursor: not-allowed;
+  text-decoration: line-through;
+  text-decoration-color: var(--dp-border-strong);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dp-border-soft);
+}
+
+.footerHint {
+  font-size: 11px;
+  color: var(--dp-muted);
+}
+
+.linkBtn {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--dp-primary);
+  cursor: pointer;
+}
+
+.linkBtn:hover:not(:disabled),
+.linkBtn:focus-visible {
+  outline: none;
+  background: var(--dp-primary-tint);
+}
+
+.linkBtn:disabled {
+  color: var(--dp-faint);
+  cursor: not-allowed;
+}
+
+.clearBtn {
+  color: var(--dp-muted-strong);
+}
+
+.clearBtn:hover:not(:disabled),
+.clearBtn:focus-visible {
+  background: var(--dp-soft);
+  color: var(--dp-danger);
+}
+
+/* Phones: the popover never exceeds the viewport (it scrolls if the screen is
+   short) and day cells grow to comfortable touch targets. */
+@media (max-width: 480px) {
+  .calendar {
+    width: min(316px, calc(100vw - 18px));
+    padding: 12px 12px 10px;
+    box-sizing: border-box;
+  }
+  .day {
+    width: 100%;
+    height: 40px;
+    font-size: 15px;
+  }
+  .navBtn {
+    width: 36px;
+    height: 36px;
+  }
+  .linkBtn {
+    padding: 8px 10px;
+  }
+}

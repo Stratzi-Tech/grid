@@ -83,6 +83,8 @@ export const epicsApi = {
     filters?: {
       status?: string;
       assignee_id?: number;
+      /** Only epics with no assignee at all. */
+      no_assignee?: boolean;
       /** Matches the epic's key or title, case-insensitively. */
       q?: string;
     }
@@ -90,6 +92,7 @@ export const epicsApi = {
     const params = new URLSearchParams();
     if (filters?.status) params.append('status', filters.status);
     if (filters?.assignee_id) params.append('assignee_id', filters.assignee_id.toString());
+    if (filters?.no_assignee) params.append('no_assignee', 'true');
 
     if (filters?.q) params.append('q', filters.q);
 

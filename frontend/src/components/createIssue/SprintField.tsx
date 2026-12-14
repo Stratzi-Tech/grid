@@ -28,12 +28,12 @@ export function SprintField(props: SprintFieldProps) {
     setShowEpicDropdown, setShowLabelsDropdown, setShowParentDropdown,
   } = props;
   return (
-        <div style={{ marginBottom: 24, position: 'relative' }} ref={sprintDropdownRef}>
+        <div style={{ marginBottom: 18, position: 'relative' }} ref={sprintDropdownRef}>
           <label
             style={{
               display: 'block',
               marginBottom: 8,
-              fontSize: 14,
+              fontSize: 'var(--text-small)',
               fontWeight: 600,
               color: '#0a0a0a',
               fontFamily: tokens.fontFamily.sans,
@@ -55,7 +55,7 @@ export function SprintField(props: SprintFieldProps) {
             }}
             style={{
               width: '100%',
-              padding: '12px 16px',
+              padding: '9px 10px',
               backgroundColor: 'white',
               border: '1px solid rgba(0,0,0,0.1)',
               borderRadius: 8,
@@ -63,7 +63,7 @@ export function SprintField(props: SprintFieldProps) {
               alignItems: 'center',
               justifyContent: 'space-between',
               cursor: 'pointer',
-              fontSize: 16,
+              fontSize: 'var(--text-body)',
               fontFamily: tokens.fontFamily.sans,
               color: sprintId ? tokens.colors.semantic.text.primary : tokens.colors.semantic.text.tertiary,
             }}
@@ -97,7 +97,7 @@ export function SprintField(props: SprintFieldProps) {
                 }}
                 style={{
                   width: '100%',
-                  padding: '12px 16px',
+                  padding: '9px 10px',
                   backgroundColor: sprintId === null ? 'rgba(248,250,252,0.8)' : 'white',
                   border: 'none',
                   borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -105,7 +105,7 @@ export function SprintField(props: SprintFieldProps) {
                   alignItems: 'center',
                   gap: 12,
                   cursor: 'pointer',
-                  fontSize: 16,
+                  fontSize: 'var(--text-body)',
                   fontFamily: tokens.fontFamily.sans,
                   color: '#0a0a0a',
                 }}
@@ -132,7 +132,7 @@ export function SprintField(props: SprintFieldProps) {
                   }}
                   style={{
                     width: '100%',
-                    padding: '12px 16px',
+                    padding: '9px 10px',
                     backgroundColor: sprintId === sprint.id ? 'rgba(248,250,252,0.8)' : 'white',
                     border: 'none',
                     borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -140,7 +140,7 @@ export function SprintField(props: SprintFieldProps) {
                     alignItems: 'center',
                     gap: 12,
                     cursor: 'pointer',
-                    fontSize: 16,
+                    fontSize: 'var(--text-body)',
                     fontFamily: tokens.fontFamily.sans,
                     color: '#0a0a0a',
                   }}
@@ -159,7 +159,7 @@ export function SprintField(props: SprintFieldProps) {
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', flex: 1 }}>
                     <span>{sprint.name}</span>
                     {sprint.start_date && sprint.end_date && (
-                      <span style={{ fontSize: 12, color: tokens.colors.neutral[500] }}>
+                      <span style={{ fontSize: 'var(--text-small)', color: tokens.colors.neutral[500] }}>
                         {new Date(sprint.start_date).toLocaleDateString()} - {new Date(sprint.end_date).toLocaleDateString()}
                       </span>
                     )}

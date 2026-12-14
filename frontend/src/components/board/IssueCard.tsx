@@ -1,6 +1,8 @@
 'use client';
 
+import { readableTextColor } from '../../lib/labelColors';
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar,
   CheckSquare,
@@ -13,9 +15,11 @@ import {
   Archive,
   ArchiveRestore,
   Trash2,
+  CornerDownRight,
 } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
-import { priorityColor, type Priority } from '../../lib/priority';
+import { normalizePriority, priorityColor, PRIORITY_LABELS, type Priority } from '../../lib/priority';
+import { IssueTypeTile } from '../issue/issueTypeMeta';
 
 export interface IssueCardData {
   id: number;
@@ -38,6 +42,10 @@ export interface IssueCardData {
   subtasksTotal?: number;
   dueDate?: string;
   archived?: boolean;
+  /** Set when this card is a subtask, shown on the board by "Show subtasks". */
+  parentId?: number;
+  /** The parent's key, for the "Subtask of" line. */
+  parentKey?: string;
   /** Used to decide whether this user may delete the issue (reporter or admin). */
   reporterEmail?: string;
   /** Merge request / PR link, used to gate moving the issue to Done. */
@@ -65,84 +73,48 @@ interface IssueCardProps {
   actions?: Omit<IssueCardActions, 'onOpen'>;
 }
 
-// Type icons
-const TypeIcon: React.FC<{ type: string }> = ({ type }) => {
-  const iconStyle = {
-    width: 16,
-    height: 16,
-    borderRadius: '3px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: '10px',
-    fontWeight: 700,
-    fontFamily: tokens.fontFamily.sans,
-  };
-
-  switch (type) {
-    case 'task':
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#0052CC', color: '#fff' }}>
-          T
-        </div>
-      );
-    case 'bug':
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#E34935', color: '#fff' }}>
-          B
-        </div>
-      );
-    case 'story':
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#00875A', color: '#fff' }}>
-          S
-        </div>
-      );
-    case 'epic':
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#6554C0', color: '#fff' }}>
-          E
-        </div>
-      );
-    default:
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#8993A4', color: '#fff' }}>
-          ?
-        </div>
-      );
-  }
-};
-
-// Priority indicator
+// Priority chip: arrow glyph + label, so priority reads without opening the ticket.
+/** Dot + label, colored like the ticket modal's Priority dropdown. */
 const PriorityIndicator: React.FC<{ priority?: string }> = ({ priority }) => {
-  if (!priority) return null;
-
-  const color = priorityColor(priority);
-
+  const level = normalizePriority(priority);
+  if (!level) return null;
+  const color = priorityColor(level);
   return (
-    <div
+    <span
+      aria-label={`Priority: ${PRIORITY_LABELS[level]}`}
       style={{
-        width: 16,
-        height: 16,
-        display: 'flex',
+        display: 'inline-flex',
         alignItems: 'center',
-        justifyContent: 'center',
+        gap: 6,
+        height: 20,
+        padding: '0 8px 0 7px',
+        borderRadius: 999,
+        // Faint wash of the priority colour, so the pill belongs to it without shouting.
+        background: `${color}0F`,
+        boxShadow: `inset 0 0 0 1px ${color}29`,
+        color: tokens.colors.neutral[800],
+        fontSize: 'var(--text-caption)',
+        fontWeight: 600,
+        letterSpacing: 0.1,
+        lineHeight: 1,
+        whiteSpace: 'nowrap',
+        fontFamily: tokens.fontFamily.sans,
       }}
-      title={`Priority: ${priority.toUpperCase()}`}
     >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <path d="M8 2L10 6H6L8 2Z" fill={color} />
-        {priority === 'urgent' && (
-          <>
-            <path d="M8 6L10 10H6L8 6Z" fill={color} />
-            <path d="M8 10L10 14H6L8 10Z" fill={color} />
-          </>
-        )}
-        {priority === 'high' && (
-          <path d="M8 6L10 10H6L8 6Z" fill={color} />
-        )}
-      </svg>
-    </div>
+      <span
+        aria-hidden
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: '50%',
+          background: color,
+          // Soft halo makes the dot read as a status light.
+          boxShadow: `0 0 0 2.5px ${color}33`,
+          flexShrink: 0,
+        }}
+      />
+      {PRIORITY_LABELS[level]}
+    </span>
   );
 };
 
@@ -159,20 +131,47 @@ export const IssueCard: React.FC<IssueCardProps> = ({
   const [isHovered, setIsHovered] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  // The menu renders in a portal (fixed to the viewport) so the column's
+  // overflow:auto never clips it — cards at the bottom of a column used to lose
+  // the lower half of this menu behind the column edge.
+  const portalMenuRef = React.useRef<HTMLDivElement>(null);
+  const [menuCoords, setMenuCoords] = React.useState<{ top?: number; bottom?: number; right: number } | null>(null);
+
+  const openMenu = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (rect) {
+      // ~34px per item plus padding; flip above the button when there's no room below.
+      const estHeight = menuItems.length * 34 + 8;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUp = spaceBelow < estHeight + 8 && rect.top > spaceBelow;
+      setMenuCoords({
+        top: openUp ? undefined : rect.bottom + 4,
+        bottom: openUp ? window.innerHeight - rect.top + 4 : undefined,
+        right: window.innerWidth - rect.right,
+      });
+    }
+    setMenuOpen(true);
+  };
 
   React.useEffect(() => {
     if (!menuOpen) return;
     const close = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+      const target = e.target as Node;
+      if (!menuRef.current?.contains(target) && !portalMenuRef.current?.contains(target)) setMenuOpen(false);
     };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenuOpen(false);
     };
+    // A fixed menu would drift from its card once the column scrolls; close it instead.
+    const onScroll = () => setMenuOpen(false);
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', onEsc);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('mousedown', close);
       document.removeEventListener('keydown', onEsc);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [menuOpen]);
 
@@ -215,6 +214,11 @@ export const IssueCard: React.FC<IssueCardProps> = ({
     ? new Date(issue.dueDate) < new Date()
     : false;
 
+  // A subtask with nobody on it gets an amber border; the board's warning below the
+  // columns, and the card's tooltip, say why (so colour is not the only signal).
+  const isSubtask = issue.parentId !== undefined;
+  const isUnassignedSubtask = isSubtask && !issue.assignee;
+
   // Truncate labels to max 3
   const visibleLabels = issue.labels?.slice(0, 3) || [];
   const hiddenLabelsCount = (issue.labels?.length || 0) - visibleLabels.length;
@@ -227,10 +231,12 @@ export const IssueCard: React.FC<IssueCardProps> = ({
       onClick={handleCardClick}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      data-unassigned-subtask={isUnassignedSubtask || undefined}
+      title={isUnassignedSubtask ? 'This subtask has no assignee' : undefined}
       style={{
         position: 'relative',
         background: '#FFFFFF',
-        border: `1px solid ${isSelected ? '#0052CC' : isHovered ? '#C1C7D0' : '#E4E6EA'}`,
+        border: `1px solid ${isSelected ? '#0052CC' : isUnassignedSubtask ? '#FF991F' : isHovered ? '#C1C7D0' : '#E4E6EA'}`,
         boxShadow: isSelected ? '0 0 0 1px #0052CC' : 'none',
         borderRadius: 8,
         padding: '9px 11px',
@@ -253,8 +259,8 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             border: '1px solid #DFE1E6',
             borderRadius: 3,
             padding: '1px 6px',
-            fontSize: 10,
-            fontWeight: 700,
+            fontSize: 'var(--text-caption)',
+            fontWeight: 600,
             letterSpacing: 0.3,
             textTransform: 'uppercase',
             marginBottom: 6,
@@ -263,6 +269,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
           Archived
         </div>
       )}
+
 
       {/* Selection checkbox: appears on hover or when selected */}
       {onSelectToggle && (isHovered || isSelected) && (
@@ -304,10 +311,10 @@ export const IssueCard: React.FC<IssueCardProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <TypeIcon type={issue.type} />
+          <IssueTypeTile type={issue.type} />
           <span
             style={{
-              fontSize: '11px',
+              fontSize: 'var(--text-caption)',
               fontWeight: 500,
               color: '#8993A4',
               letterSpacing: '0.01em',
@@ -316,6 +323,23 @@ export const IssueCard: React.FC<IssueCardProps> = ({
           >
             {issue.key}
           </span>
+          {isSubtask && (
+            <span
+              title={issue.parentKey ? `Subtask of ${issue.parentKey}` : 'Subtask'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 2,
+                fontSize: 'var(--text-caption)',
+                fontWeight: 500,
+                color: '#8993A4',
+                fontFamily: tokens.fontFamily.sans,
+              }}
+            >
+              <CornerDownRight size={11} aria-hidden="true" />
+              {issue.parentKey ?? 'Subtask'}
+            </span>
+          )}
         </div>
 
         {/* Story points badge */}
@@ -325,7 +349,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               backgroundColor: '#F4F5F7',
               borderRadius: '10px',
               padding: '1px 7px',
-              fontSize: '11px',
+              fontSize: 'var(--text-caption)',
               fontWeight: 600,
               color: '#6B778C',
               fontFamily: tokens.fontFamily.sans,
@@ -339,9 +363,11 @@ export const IssueCard: React.FC<IssueCardProps> = ({
         {(isHovered || menuOpen) && menuItems.length > 0 && (
           <div ref={menuRef} style={{ position: 'absolute', top: 4, right: 4 }}>
             <button
+              ref={buttonRef}
               onClick={(e) => {
                 e.stopPropagation();
-                setMenuOpen((v) => !v);
+                if (menuOpen) setMenuOpen(false);
+                else openMenu();
               }}
               title="Issue actions"
               style={{
@@ -369,68 +395,71 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             >
               <MoreHorizontal size={14} color="#42526E" />
             </button>
+          </div>
+        )}
 
-            {menuOpen && (
-              <div
-                onClick={(e) => e.stopPropagation()}
+        {menuOpen && menuCoords && createPortal(
+          <div
+            ref={portalMenuRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              top: menuCoords.top,
+              bottom: menuCoords.bottom,
+              right: menuCoords.right,
+              minWidth: 168,
+              background: '#FFFFFF',
+              border: '1px solid rgba(9,30,66,0.08)',
+              borderRadius: 8,
+              boxShadow: '0 8px 24px rgba(9,30,66,0.18)',
+              zIndex: 1200,
+              padding: '4px 0',
+            }}
+          >
+            {menuItems.map((item) => (
+              <button
+                key={item.label}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen(false);
+                  item.run();
+                }}
                 style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 4px)',
-                  right: 0,
-                  minWidth: 168,
-                  background: '#FFFFFF',
-                  border: '1px solid rgba(9,30,66,0.08)',
-                  borderRadius: 8,
-                  boxShadow: '0 8px 24px rgba(9,30,66,0.18)',
-                  zIndex: 1200,
-                  padding: '4px 0',
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '7px 12px',
+                  border: 'none',
+                  background: 'transparent',
+                  textAlign: 'left',
+                  fontSize: 'var(--text-body)',
+                  fontWeight: 500,
+                  color: item.danger ? '#DE350B' : '#42526E',
+                  cursor: 'pointer',
+                  fontFamily: tokens.fontFamily.sans,
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = item.danger ? '#FFEBE6' : '#F4F5F7';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
                 }}
               >
-                {menuItems.map((item) => (
-                  <button
-                    key={item.label}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMenuOpen(false);
-                      item.run();
-                    }}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '7px 12px',
-                      border: 'none',
-                      background: 'transparent',
-                      textAlign: 'left',
-                      fontSize: 13,
-                      fontWeight: 500,
-                      color: item.danger ? '#DE350B' : '#42526E',
-                      cursor: 'pointer',
-                      fontFamily: tokens.fontFamily.sans,
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = item.danger ? '#FFEBE6' : '#F4F5F7';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'transparent';
-                    }}
-                  >
-                    {item.icon}
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+                {item.icon}
+                {item.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
         )}
       </div>
 
       {/* Title - 2-line truncate with ellipsis */}
       <div
         style={{
-          fontSize: '13.5px',
-          fontWeight: 450,
+          fontSize: 'var(--text-body)',
+          fontWeight: 500,
           color: '#172B4D',
           lineHeight: '19px',
           letterSpacing: '-0.008em',
@@ -463,8 +492,8 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               key={label.id}
               style={{
                 backgroundColor: label.color || '#E4E6EA',
-                color: '#172B4D',
-                fontSize: '11px',
+                color: readableTextColor(label.color),
+                fontSize: 'var(--text-caption)',
                 fontWeight: 600,
                 padding: '2px 8px',
                 borderRadius: 10,
@@ -483,7 +512,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               style={{
                 backgroundColor: '#E4E6EA',
                 color: '#626F86',
-                fontSize: '11px',
+                fontSize: 'var(--text-caption)',
                 fontWeight: 600,
                 padding: '2px 8px',
                 borderRadius: 10,
@@ -510,7 +539,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             <CheckSquare size={12} color="#5E6C84" />
             <span
               style={{
-                fontSize: '11px',
+                fontSize: 'var(--text-caption)',
                 fontWeight: 500,
                 color: '#5E6C84',
                 fontFamily: tokens.fontFamily.sans,
@@ -562,7 +591,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '10px',
+                fontSize: 'var(--text-caption)',
                 fontWeight: 600,
                 fontFamily: tokens.fontFamily.sans,
               }}
@@ -585,6 +614,8 @@ export const IssueCard: React.FC<IssueCardProps> = ({
 
         {/* Right: Priority + Due date */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <PriorityIndicator priority={issue.priority} />
+
           {/* Due date */}
           {issue.dueDate && (
             <div
@@ -597,7 +628,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               <Calendar size={12} color={isOverdue ? '#E34935' : '#5E6C84'} />
               <span
                 style={{
-                  fontSize: '11px',
+                  fontSize: 'var(--text-caption)',
                   fontWeight: 500,
                   color: isOverdue ? '#E34935' : '#5E6C84',
                   fontFamily: tokens.fontFamily.sans,
@@ -611,8 +642,6 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             </div>
           )}
 
-          {/* Priority indicator */}
-          <PriorityIndicator priority={issue.priority} />
         </div>
       </div>
     </div>

@@ -1,70 +1,65 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import { X, ChevronDown, ChevronRight, Check, Upload, File, Image, XCircle, Sparkles, TrendingUp, Camera } from 'lucide-react';
-import { ticketsAPI, TicketCreateData } from '../lib/api/tickets';
-import {
-  workflowAPI,
-  WorkflowStatus,
-  membersAPI,
-  ProjectMember,
-  labelsAPI,
-  Label,
-} from '../lib/api/settings';
-import { epicsApi, EpicListItem } from '../lib/api/epics';
-import { recommendationsAPI, RecommendationResult, skillsAPI, Skill, EmployeeProfile } from '../lib/api/skills';
-import { sprintsAPI, Sprint } from '../lib/api/sprints';
-import { subtasksAPI } from '../lib/api/subtasks';
-import { ButtonCore } from './ui';
-import { issueLinksAPI } from '../lib/api/issue-links';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { X, ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import type { Ticket } from '../lib/api/tickets';
+import type { CloneTicketData } from './createIssue/types';
+import { ButtonCore, Select } from './ui';
 import { ISSUE_TYPE_ICON } from './issue/issueTypeMeta';
 import { todayLocal } from '../lib/date';
 import { tokens } from '../design-system/tokens';
-import { useAuth } from '../hooks/useAuth';
-import { useToast } from './ui';
-import RichTextEditor from './RichTextEditor';
-import { CloneTicketData, FileAttachment, Priority, PriorityValue } from './createIssue/types';
-import { ISSUE_TYPES, DISCIPLINE_OPTIONS, PRIORITIES, PARENT_RESULT_LIMIT, PARENT_TYPES, MAX_ATTACHMENT_BYTES } from './createIssue/constants';
-import { LabelsField } from './createIssue/LabelsField';
-import { PriorityAssigneeRow } from './createIssue/PriorityAssigneeRow';
+import { ISSUE_TYPES, DISCIPLINE_OPTIONS } from './createIssue/constants';
 import { useCreateIssue } from './createIssue/useCreateIssue';
+import { PriorityAssigneeRow } from './createIssue/PriorityAssigneeRow';
 import { ParentIssueSection } from './createIssue/ParentIssueSection';
 import { DescriptionField } from './createIssue/DescriptionField';
 import { SprintField } from './createIssue/SprintField';
 import { RelatedTicketField } from './createIssue/RelatedTicketField';
 import { FileAttachmentsField } from './createIssue/FileAttachmentsField';
+import { FileDropOverlay, useFileDrop } from './files/FileDrop';
 import { DateRangeRow } from './createIssue/DateRangeRow';
+import { ProjectTile } from './createIssue/ProjectTile';
+import s from './createIssue/CreateIssueModal.module.css';
+import { hasPendingImages, standaloneAttachments } from './editor/imagePaste';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface CreateIssueModalProps {
   isOpen: boolean;
   onClose: () => void;
   projectId: number;
   onIssueCreated?: () => void;
+  /** Called with the created ticket, for callers that act on it (e.g. link it in standup). */
+  onCreated?: (ticket: Ticket) => void;
   defaultStatusId?: number;
   defaultSprintId?: number;
   cloneData?: CloneTicketData;
 }
-
 
 export default function CreateIssueModal({
   isOpen,
   onClose,
   projectId,
   onIssueCreated,
+  onCreated,
   defaultStatusId,
   defaultSprintId,
   cloneData,
 }: CreateIssueModalProps) {
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const closeRequestRef = useRef<() => void>(() => {});
+  const requestClose = useCallback(() => closeRequestRef.current(), []);
+  const keepEditing = useRef<HTMLButtonElement>(null);
   const {
-    acceptAttachments,
+    hasDraftChanges,
+    addInlineImage,
+    pendingTicket,
+    activeProjectId,
     assigneeDropdownRef,
     assigneeId,
     assigneeSearchTerm,
     availableSkills,
     chosenParent,
-    creatingNewLabel,
     description,
-    detailsSummary,
     dueDate,
     epicDropdownRef,
     epicId,
@@ -72,10 +67,11 @@ export default function CreateIssueModal({
     error,
     fileInputRef,
     files,
+    listedFiles,
     filteredMembers,
     getFileIcon,
-    handleCreateLabel,
     handleFileSelect,
+    handleProjectChange,
     handleSubmit,
     isSubmitting,
     labels,
@@ -85,8 +81,6 @@ export default function CreateIssueModal({
     loadingParents,
     loadingRecommendations,
     members,
-    newLabelColor,
-    newLabelName,
     parentCursor,
     parentDropdownRef,
     parentId,
@@ -96,6 +90,7 @@ export default function CreateIssueModal({
     parentTotal,
     priority,
     priorityDropdownRef,
+    projects,
     recommendations,
     relatedDropdownRef,
     relatedTicketId,
@@ -108,18 +103,17 @@ export default function CreateIssueModal({
     setAssigneeId,
     setAssigneeSearchTerm,
     setChosenParent,
-    setCreatingNewLabel,
     setDescription,
     setDueDate,
     setEpicId,
     setFiles,
-    setNewLabelColor,
-    setNewLabelName,
+    addFiles,
     setParentId,
     setParentSearch,
     setPriority,
     setRelatedTicketId,
     setSelectedDisciplines,
+    setLabels,
     setSelectedLabelIds,
     setSelectedSkillFilters,
     setShowAssigneeDropdown,
@@ -153,606 +147,423 @@ export default function CreateIssueModal({
     storyPoints,
     title,
     type,
-  } = useCreateIssue({ isOpen, onClose, projectId, onIssueCreated, defaultStatusId, defaultSprintId, cloneData });
+  } = useCreateIssue({
+    isOpen,
+    onClose,
+    onRequestClose: requestClose,
+    projectId,
+    onIssueCreated,
+    onCreated,
+    defaultStatusId,
+    defaultSprintId,
+    cloneData,
+  });
+  // Files dropped anywhere on the form are queued as attachments (images dropped on the
+  // description go into its text instead).
+  const fileDrop = useFileDrop(addFiles, { enabled: !isSubmitting });
+
+
+  closeRequestRef.current = () => {
+    if (isSubmitting) return;
+    if (showDiscardConfirm) { setShowDiscardConfirm(false); return; }
+    if (hasDraftChanges) setShowDiscardConfirm(true);
+    else onClose();
+  };
+  useEffect(() => {
+    if (!isOpen) setShowDiscardConfirm(false);
+  }, [isOpen]);
+  useEffect(() => {
+    if (!showDiscardConfirm) return;
+    const previous = document.activeElement as HTMLElement | null;
+    keepEditing.current?.focus();
+    return () => { if (previous?.isConnected) previous.focus(); };
+  }, [showDiscardConfirm]);
+
+  const modal = useRef<HTMLDivElement>(null);
+  const attachments = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
+  const project = projects.find((value) => value.id === activeProjectId);
+  const pendingImages = hasPendingImages(description);
+  const attachmentCount = standaloneAttachments(description, listedFiles, file => file.preview).length;
+  const missing = pendingImages ? 'Adding screenshots…' : !title.trim()
+    ? 'Add a title to continue'
+    : !dueDate && type !== 'epic'
+      ? 'Add a due date to continue'
+      : 'Ready to create';
 
   return (
-    <>
-      {/* CSS Animations for paste indicator */}
-      <style jsx>{`
-        @keyframes spin {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.8; }
-        }
-      `}</style>
-
-      {/* Backdrop */}
+    <div
+      className={s.backdrop}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) requestClose();
+      }}
+    >
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          zIndex: 9998,
-          display: isOpen ? 'block' : 'none',
-        }}
-        onClick={onClose}
-      />
-
-      {/* Modal */}
-      <div
-        style={{
-          position: 'fixed',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          backgroundColor: '#ffffff',
-          border: '1px solid rgba(0,0,0,0.1)',
-          borderRadius: 12,
-          padding: 0,
-          width: '90%',
-          maxWidth: 620,
-          maxHeight: '90vh',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          zIndex: 9999,
-          fontFamily: tokens.fontFamily.sans,
-          boxShadow: '0 24px 48px -12px rgba(9,30,66,0.28)',
-        }}
-        onClick={(e) => e.stopPropagation()}
+        ref={modal}
+        inert={showDiscardConfirm}
+        className={s.dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-issue-heading"
+        style={{ fontFamily: tokens.fontFamily.sans, position: 'relative' }}
+        {...fileDrop.handlers}
       >
-        {/* Header */}
-        <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(9,30,66,0.1)', flexShrink: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2
-              style={{
-                margin: 0,
-                fontSize: '18px',
-                fontWeight: 600,
-                color: '#0a0a0a',
-                fontFamily: tokens.fontFamily.sans,
-              }}
-            >
-              Create New Issue
-            </h2>
+        {fileDrop.dragging && <FileDropOverlay title="Drop to attach to this ticket" />}
+        <header className={s.header}>
+          <div className={s.headingGroup}>
+            <span className={s.headerIcon}>
+              <Plus size={18} />
+            </span>
+            <div>
+              <h2 id="create-issue-heading">Create issue</h2>
+              <p>{project?.name || 'Project'} / New issue</p>
+            </div>
+          </div>
+          <div className={s.headerActions}>
             <button
-              onClick={onClose}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                borderRadius: 6,
-                padding: 6,
-                cursor: 'pointer',
-                color: '#6b7280',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'all 150ms ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = '#f3f4f6';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent';
-              }}
+              className={s.iconButton}
+              onClick={requestClose}
+              aria-label="Close create issue"
             >
               <X size={20} />
             </button>
           </div>
-        </div>
-
-        {/* Form Content */}
-        <div style={{ padding: '24px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        {/* Error Message */}
+        </header>
         {error && (
-          <div
-            style={{
-              marginBottom: tokens.spacing[4],
-              padding: tokens.spacing[3],
-              backgroundColor: tokens.colors.error[50],
-              border: `1px solid ${tokens.colors.error[200]}`,
-              borderRadius: tokens.borderRadius.md,
-              color: tokens.colors.error[700],
-              fontSize: tokens.typography.sizes.sm,
-              fontFamily: tokens.fontFamily.sans,
-            }}
-          >
+          <div className={s.error} role="alert">
             {error}
           </div>
         )}
-
-        {/* Issue Type - a segmented control, not a dropdown. Five options, one click,
-            and no cramming "Story - User story or feature requirement" into a button
-            that then truncates. */}
-        <div style={{ marginBottom: 24 }}>
-          <label
-            style={{
-              display: 'block',
-              marginBottom: 8,
-              fontSize: 14,
-              fontWeight: 600,
-              color: '#0a0a0a',
-              fontFamily: tokens.fontFamily.sans,
-            }}
-          >
-            Issue Type <span style={{ color: '#e00' }}>*</span>
-          </label>
-          <div
-            role="radiogroup"
-            aria-label="Issue type"
-            style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
-          >
-            {ISSUE_TYPES.map((t) => {
-              const active = type === t.value;
-              return (
-                <button
-                  key={t.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setType(t.value)}
-                  title={t.description}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    border: `1px solid ${active ? '#4C9AFF' : 'rgba(9,30,66,0.14)'}`,
-                    background: active ? '#EAF2FF' : '#FFFFFF',
-                    color: active ? '#0747A6' : '#42526E',
-                    fontSize: 13,
-                    fontWeight: active ? 600 : 500,
-                    cursor: 'pointer',
-                    fontFamily: tokens.fontFamily.sans,
-                    transition: 'all 0.12s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!active) e.currentTarget.style.background = '#F4F5F7';
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!active) e.currentTarget.style.background = '#FFFFFF';
-                  }}
-                >
-                  {(() => {
-                    const Icon = ISSUE_TYPE_ICON[t.value];
-                    return Icon ? <Icon size={14} /> : null;
-                  })()}
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-          <p
-            style={{
-              margin: '8px 0 0',
-              fontSize: 12,
-              color: '#8993A4',
-              fontFamily: tokens.fontFamily.sans,
-            }}
-          >
-            {ISSUE_TYPES.find((t) => t.value === type)?.description}
-          </p>
-        </div>
-
-
-        {/* Title */}
-        <div style={{ marginBottom: 24 }}>
-          <label
-            style={{
-              display: 'block',
-              marginBottom: 8,
-              fontSize: 14,
-              fontWeight: 600,
-              color: '#0a0a0a',
-              fontFamily: tokens.fontFamily.sans,
-            }}
-          >
-            Title <span style={{ color: '#e00' }}>*</span>
-          </label>
-          <input
-            type="text"
-            placeholder="Brief description of the issue"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              backgroundColor: 'white',
-              border: '1px solid rgba(0,0,0,0.1)',
-              borderRadius: 8,
-              fontSize: 16,
-              fontFamily: tokens.fontFamily.sans,
-              color: '#0a0a0a',
-              outline: 'none',
-              boxSizing: 'border-box',
-              transition: 'all 150ms ease',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = tokens.colors.primary[500];
-              e.currentTarget.style.boxShadow = `0 0 0 3px ${tokens.colors.primary[500]}20`;
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'rgba(0,0,0,0.1)';
-              e.currentTarget.style.boxShadow = 'none';
-            }}
-          />
-        </div>
-
-        {/* Due Date */}
-        <div style={{ marginBottom: 24 }}>
-          <label
-            style={{
-              display: 'block',
-              marginBottom: 8,
-              fontSize: 14,
-              fontWeight: 600,
-              color: '#0a0a0a',
-              fontFamily: tokens.fontFamily.sans,
-            }}
-          >
-            Due Date <span style={{ color: '#e00' }}>*</span>
-          </label>
-          <input
-            type="date"
-            value={dueDate}
-            min={startDate || todayLocal()}
-            onChange={(e) => setDueDate(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              backgroundColor: 'white',
-              border: '1px solid rgba(0,0,0,0.1)',
-              borderRadius: 8,
-              fontSize: 16,
-              fontFamily: tokens.fontFamily.sans,
-              color: '#0a0a0a',
-              outline: 'none',
-              boxSizing: 'border-box',
-              transition: 'all 150ms ease',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = tokens.colors.primary[500];
-              e.currentTarget.style.boxShadow = `0 0 0 3px ${tokens.colors.primary[500]}20`;
-            }}
-            onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'rgba(0,0,0,0.1)';
-              e.currentTarget.style.boxShadow = 'none';
-            }}
-          />
-        </div>
-
-        {/* Parent Issue (only for subtasks, never for epics) */}
-        {type === 'subtask' && (
-          <ParentIssueSection
-            parentId={parentId}
-            setParentId={setParentId}
-            parentIssues={parentIssues}
-            parentSearch={parentSearch}
-            setParentSearch={setParentSearch}
-            loadingParents={loadingParents}
-            parentCursor={parentCursor}
-            parentTotal={parentTotal}
-            loadingMoreParents={loadingMoreParents}
-            chosenParent={chosenParent}
-            setChosenParent={setChosenParent}
-            showParentDropdown={showParentDropdown}
-            setShowParentDropdown={setShowParentDropdown}
-            parentDropdownRef={parentDropdownRef}
-            parentSearchRef={parentSearchRef}
-            loadMoreParents={loadMoreParents}
-            setShowTypeDropdown={setShowTypeDropdown}
-            setShowPriorityDropdown={setShowPriorityDropdown}
-            setShowAssigneeDropdown={setShowAssigneeDropdown}
-            setShowEpicDropdown={setShowEpicDropdown}
-            setShowLabelsDropdown={setShowLabelsDropdown}
-            setShowSprintDropdown={setShowSprintDropdown}
-          />
-        )}
-
-        {/* Priority and Assignee Row */}
-        <PriorityAssigneeRow
-          type={type}
-          priority={priority}
-          setPriority={setPriority}
-          assigneeId={assigneeId}
-          setAssigneeId={setAssigneeId}
-          epicId={epicId}
-          setEpicId={setEpicId}
-          members={members}
-          epics={epics}
-          labels={labels}
-          selectedLabelIds={selectedLabelIds}
-          setSelectedLabelIds={setSelectedLabelIds}
-          creatingNewLabel={creatingNewLabel}
-          setCreatingNewLabel={setCreatingNewLabel}
-          newLabelName={newLabelName}
-          setNewLabelName={setNewLabelName}
-          newLabelColor={newLabelColor}
-          setNewLabelColor={setNewLabelColor}
-          showPriorityDropdown={showPriorityDropdown}
-          setShowPriorityDropdown={setShowPriorityDropdown}
-          showAssigneeDropdown={showAssigneeDropdown}
-          setShowAssigneeDropdown={setShowAssigneeDropdown}
-          showEpicDropdown={showEpicDropdown}
-          setShowEpicDropdown={setShowEpicDropdown}
-          showLabelsDropdown={showLabelsDropdown}
-          setShowLabelsDropdown={setShowLabelsDropdown}
-          showRecommendations={showRecommendations}
-          setShowRecommendations={setShowRecommendations}
-          assigneeSearchTerm={assigneeSearchTerm}
-          setAssigneeSearchTerm={setAssigneeSearchTerm}
-          recommendations={recommendations}
-          loadingRecommendations={loadingRecommendations}
-          availableSkills={availableSkills}
-          selectedSkillFilters={selectedSkillFilters}
-          setSelectedSkillFilters={setSelectedSkillFilters}
-          priorityDropdownRef={priorityDropdownRef}
-          assigneeDropdownRef={assigneeDropdownRef}
-          epicDropdownRef={epicDropdownRef}
-          labelsDropdownRef={labelsDropdownRef}
-          handleCreateLabel={handleCreateLabel}
-          setShowTypeDropdown={setShowTypeDropdown}
-          setShowParentDropdown={setShowParentDropdown}
-          setShowSprintDropdown={setShowSprintDropdown}
-          selectedPriority={selectedPriority}
-          selectedAssignee={selectedAssignee}
-          filteredMembers={filteredMembers}
-        />
-
-        {/* Description */}
-        <DescriptionField
-          description={description}
-          setDescription={setDescription}
-          files={files}
-          removeFile={removeFile}
-          projectId={projectId}
-          type={type}
-        />
-
-        {/* Sprint Selection - Hidden for Epics */}
-        {type !== 'epic' && (
-          <SprintField
-            sprintId={sprintId}
-            setSprintId={setSprintId}
-            sprints={sprints}
-            showSprintDropdown={showSprintDropdown}
-            setShowSprintDropdown={setShowSprintDropdown}
-            sprintDropdownRef={sprintDropdownRef}
-            setShowTypeDropdown={setShowTypeDropdown}
-            setShowPriorityDropdown={setShowPriorityDropdown}
-            setShowAssigneeDropdown={setShowAssigneeDropdown}
-            setShowEpicDropdown={setShowEpicDropdown}
-            setShowLabelsDropdown={setShowLabelsDropdown}
-            setShowParentDropdown={setShowParentDropdown}
-          />
-        )}
-
-        {/* Related Ticket (only for bugs) */}
-        {type === 'bug' && (
-          <RelatedTicketField
-            relatedTicketId={relatedTicketId}
-            setRelatedTicketId={setRelatedTicketId}
-            parentIssues={parentIssues}
-            showRelatedDropdown={showRelatedDropdown}
-            setShowRelatedDropdown={setShowRelatedDropdown}
-            relatedDropdownRef={relatedDropdownRef}
-            setShowTypeDropdown={setShowTypeDropdown}
-            setShowPriorityDropdown={setShowPriorityDropdown}
-            setShowAssigneeDropdown={setShowAssigneeDropdown}
-            setShowEpicDropdown={setShowEpicDropdown}
-            setShowLabelsDropdown={setShowLabelsDropdown}
-            setShowParentDropdown={setShowParentDropdown}
-            setShowSprintDropdown={setShowSprintDropdown}
-          />
-        )}
-
-        {/* Discipline subtasks (only for stories) */}
-        {type === 'story' && (
-          <div style={{ marginBottom: 24 }}>
-            <label
-              style={{
-                display: 'block',
-                marginBottom: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                color: '#0a0a0a',
-                fontFamily: tokens.fontFamily.sans,
-              }}
-            >
-              Create Linked Tickets
-            </label>
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 12,
-              }}
-            >
-              {DISCIPLINE_OPTIONS.map((discipline) => {
-                const isChecked = selectedDisciplines.includes(discipline.value);
-                return (
-                  <label
-                    key={discipline.value}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '10px 14px',
-                      backgroundColor: isChecked ? `${tokens.colors.primary[500]}10` : 'white',
-                      border: `1px solid ${isChecked ? tokens.colors.primary[500] : 'rgba(0,0,0,0.1)'}`,
-                      borderRadius: 8,
-                      cursor: 'pointer',
-                      fontSize: 14,
-                      fontWeight: 500,
-                      fontFamily: tokens.fontFamily.sans,
-                      color: '#0a0a0a',
-                      userSelect: 'none',
-                      transition: 'all 150ms ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isChecked) {
-                        e.currentTarget.style.backgroundColor = 'rgba(248,250,252,0.8)';
-                      }
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isChecked) {
-                        e.currentTarget.style.backgroundColor = 'white';
-                      }
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => {
-                        setSelectedDisciplines((prev) =>
-                          prev.includes(discipline.value)
-                            ? prev.filter((v) => v !== discipline.value)
-                            : [...prev, discipline.value]
-                        );
-                      }}
-                      style={{
-                        width: 16,
-                        height: 16,
-                        accentColor: tokens.colors.primary[500],
-                        cursor: 'pointer',
-                      }}
-                    />
-                    {discipline.label}
-                  </label>
-                );
-              })}
-            </div>
-            {selectedDisciplines.length > 0 && (
-              <div
-                style={{
-                  marginTop: 8,
-                  fontSize: 13,
-                  color: tokens.colors.neutral[500],
-                  fontFamily: tokens.fontFamily.sans,
-                }}
-              >
-                {selectedDisciplines.length} subtask{selectedDisciplines.length > 1 ? 's' : ''} will be created and linked to this story
+        <div className={s.body} inert={isSubmitting || !!pendingTicket}>
+          <main className={s.composer}>
+            <div className={s.destinationRow}>
+              <div className={s.destinationProject}>
+                <span className={s.smallLabel}>Project <span className={s.required} aria-hidden>*</span></span>
+                <Select<number>
+                  value={activeProjectId}
+                  onChange={value => value !== null && handleProjectChange(value)}
+                  options={[...projects].sort((a,b) => Number(b.id === activeProjectId) - Number(a.id === activeProjectId)).map(value => ({
+                    value:value.id,label:value.name,hint:value.key,
+                    leading:<ProjectTile project={value} />,
+                  }))}
+                  ariaLabel="Project, required"
+                  searchable
+                  searchPlaceholder="Search projects by name or key…"
+                  minMenuWidth={300}
+                  renderTrigger={option => <span className={s.fieldValue}>{option?.leading}<span>{option?.label || 'Select project'}</span></span>}
+                  fullWidth
+                  size="md"
+                  style={{ fontSize: 'var(--text-body)', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, padding: '9px 10px' }}
+                />
               </div>
+              <div className={s.destinationType}>
+                <span className={s.smallLabel}>Issue type <span className={s.required} aria-hidden>*</span></span>
+                <Select<string>
+                  value={type}
+                  onChange={value => value !== null && setType(value)}
+                  options={ISSUE_TYPES.map(option => { const Icon = ISSUE_TYPE_ICON[option.value]; return {
+                    value:option.value,label:option.label,hint:option.description,
+                    leading:Icon ? <span className={`${s.tile} ${s[`type_${option.value}`]}`}><Icon size={15} /></span> : null,
+                  }; })}
+                  ariaLabel="Issue type, required"
+                  searchable={false}
+                  minMenuWidth={300}
+                  renderTrigger={option => <span className={s.fieldValue}>{option?.leading}<span>{option?.label}</span></span>}
+                  fullWidth
+                  size="md"
+                  style={{ fontSize: 'var(--text-body)', border: '1px solid rgba(0,0,0,0.1)', borderRadius: 8, padding: '9px 10px' }}
+                />
+              </div>
+            </div>
+            <input
+              id="create-issue-title"
+              aria-label="Title"
+              className={s.titleInput}
+              autoFocus
+              placeholder={
+                type === 'bug'
+                  ? 'What’s not working?'
+                  : 'What needs to be done?'
+              }
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+            <DescriptionField
+              description={description}
+              setDescription={setDescription}
+              onImagePaste={addInlineImage}
+              disabled={isSubmitting || !!pendingTicket}
+              files={files}
+              removeFile={removeFile}
+              projectId={activeProjectId}
+              type={type}
+            />
+            <div ref={attachments}>
+            <FileAttachmentsField
+              description={description}
+              files={listedFiles}
+              fileInputRef={fileInputRef}
+              handleFileSelect={handleFileSelect}
+              removeFile={removeFile}
+              getFileIcon={getFileIcon}
+            />
+            </div>
+            {type === 'story' && (
+              <section className={s.disciplines}>
+                <div className={s.sectionHeading}>
+                  <span className={s.fieldLabel}>Create linked tickets</span>
+                  <span className={s.hint}>Optional</span>
+                </div>
+                <div className={s.disciplineOptions}>
+                  {DISCIPLINE_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={`${s.discipline} ${selectedDisciplines.includes(option.value) ? s.disciplineActive : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedDisciplines.includes(option.value)}
+                        onChange={() =>
+                          setSelectedDisciplines((previous) =>
+                            previous.includes(option.value)
+                              ? previous.filter(
+                                  (value) => value !== option.value,
+                                )
+                              : [...previous, option.value],
+                          )
+                        }
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+                {selectedDisciplines.length > 0 && (
+                  <p className={s.hint}>
+                    {selectedDisciplines.length} subtask
+                    {selectedDisciplines.length > 1 ? 's' : ''} will be created
+                    and linked to this story.
+                  </p>
+                )}
+              </section>
             )}
-          </div>
-        )}
-
-
-        {/* Progressive disclosure: the fields most tickets never set are one click away
-            rather than padding out the form. Required and type-specific fields stay above. */}
-        <div style={{ marginBottom: showMoreDetails ? 16 : 24 }}>
-          <button
-            type="button"
-            onClick={() => setShowMoreDetails((v) => !v)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              background: 'transparent',
-              border: 'none',
-              padding: '6px 0',
-              cursor: 'pointer',
-              fontSize: 13,
-              fontWeight: 600,
-              color: '#42526E',
-              fontFamily: tokens.fontFamily.sans,
-            }}
-          >
-            {showMoreDetails ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            More details
-            {!showMoreDetails && detailsSummary && (
-              <span style={{ fontWeight: 400, color: '#8993A4' }}>· {detailsSummary}</span>
+          </main>
+          <aside className={s.properties} aria-label="Issue properties">
+            <div className={s.propertyHeading}>
+              <span>Properties</span>
+              <span className={s.hint}>* Required</span>
+            </div>
+            {type === 'subtask' && (
+              <ParentIssueSection
+                parentId={parentId}
+                setParentId={setParentId}
+                parentIssues={parentIssues}
+                parentSearch={parentSearch}
+                setParentSearch={setParentSearch}
+                loadingParents={loadingParents}
+                parentCursor={parentCursor}
+                parentTotal={parentTotal}
+                loadingMoreParents={loadingMoreParents}
+                chosenParent={chosenParent}
+                setChosenParent={setChosenParent}
+                showParentDropdown={showParentDropdown}
+                setShowParentDropdown={setShowParentDropdown}
+                parentDropdownRef={parentDropdownRef}
+                parentSearchRef={parentSearchRef}
+                loadMoreParents={loadMoreParents}
+                setShowTypeDropdown={setShowTypeDropdown}
+                setShowPriorityDropdown={setShowPriorityDropdown}
+                setShowAssigneeDropdown={setShowAssigneeDropdown}
+                setShowEpicDropdown={setShowEpicDropdown}
+                setShowLabelsDropdown={setShowLabelsDropdown}
+                setShowSprintDropdown={setShowSprintDropdown}
+              />
             )}
-          </button>
+            <div className={s.dueField}>
+              <label className={s.fieldLabel} htmlFor="create-issue-due">
+                Due date{' '}
+                {type !== 'epic' ? (
+                  <span className={s.required}>*</span>
+                ) : (
+                  <span className={s.hint}>Optional</span>
+                )}
+              </label>
+              <DatePicker
+                id="create-issue-due"
+                className={s.dateInput}
+                hint="due"
+                value={dueDate}
+                min={startDate || todayLocal()}
+                onChange={(v) => setDueDate(v)}
+              />
+            </div>
+            <PriorityAssigneeRow
+              type={type}
+              priority={priority}
+              setPriority={setPriority}
+              assigneeId={assigneeId}
+              setAssigneeId={setAssigneeId}
+              epicId={epicId}
+              setEpicId={setEpicId}
+              members={members}
+              epics={epics}
+              labels={labels}
+              selectedLabelIds={selectedLabelIds}
+              setSelectedLabelIds={setSelectedLabelIds}
+              showPriorityDropdown={showPriorityDropdown}
+              setShowPriorityDropdown={setShowPriorityDropdown}
+              showAssigneeDropdown={showAssigneeDropdown}
+              setShowAssigneeDropdown={setShowAssigneeDropdown}
+              showEpicDropdown={showEpicDropdown}
+              setShowEpicDropdown={setShowEpicDropdown}
+              showLabelsDropdown={showLabelsDropdown}
+              setShowLabelsDropdown={setShowLabelsDropdown}
+              showRecommendations={showRecommendations}
+              setShowRecommendations={setShowRecommendations}
+              assigneeSearchTerm={assigneeSearchTerm}
+              setAssigneeSearchTerm={setAssigneeSearchTerm}
+              recommendations={recommendations}
+              loadingRecommendations={loadingRecommendations}
+              availableSkills={availableSkills}
+              selectedSkillFilters={selectedSkillFilters}
+              setSelectedSkillFilters={setSelectedSkillFilters}
+              priorityDropdownRef={priorityDropdownRef}
+              assigneeDropdownRef={assigneeDropdownRef}
+              epicDropdownRef={epicDropdownRef}
+              labelsDropdownRef={labelsDropdownRef}
+              projectId={activeProjectId}
+              setLabels={setLabels}
+              setShowTypeDropdown={setShowTypeDropdown}
+              setShowParentDropdown={setShowParentDropdown}
+              setShowSprintDropdown={setShowSprintDropdown}
+              selectedPriority={selectedPriority}
+              selectedAssignee={selectedAssignee}
+              filteredMembers={filteredMembers}
+            />
+            {type !== 'epic' && (
+              <SprintField
+                sprintId={sprintId}
+                setSprintId={setSprintId}
+                sprints={sprints}
+                showSprintDropdown={showSprintDropdown}
+                setShowSprintDropdown={setShowSprintDropdown}
+                sprintDropdownRef={sprintDropdownRef}
+                setShowTypeDropdown={setShowTypeDropdown}
+                setShowPriorityDropdown={setShowPriorityDropdown}
+                setShowAssigneeDropdown={setShowAssigneeDropdown}
+                setShowEpicDropdown={setShowEpicDropdown}
+                setShowLabelsDropdown={setShowLabelsDropdown}
+                setShowParentDropdown={setShowParentDropdown}
+              />
+            )}
+            {type === 'bug' && (
+              <RelatedTicketField
+                relatedTicketId={relatedTicketId}
+                setRelatedTicketId={setRelatedTicketId}
+                parentIssues={parentIssues}
+                showRelatedDropdown={showRelatedDropdown}
+                setShowRelatedDropdown={setShowRelatedDropdown}
+                relatedDropdownRef={relatedDropdownRef}
+                setShowTypeDropdown={setShowTypeDropdown}
+                setShowPriorityDropdown={setShowPriorityDropdown}
+                setShowAssigneeDropdown={setShowAssigneeDropdown}
+                setShowEpicDropdown={setShowEpicDropdown}
+                setShowLabelsDropdown={setShowLabelsDropdown}
+                setShowParentDropdown={setShowParentDropdown}
+                setShowSprintDropdown={setShowSprintDropdown}
+              />
+            )}
+            <div className={s.moreSection}>
+              <button
+                className={s.moreButton}
+                type="button"
+                aria-expanded={showMoreDetails}
+                onClick={() => setShowMoreDetails((value) => !value)}
+              >
+                {showMoreDetails ? (
+                  <ChevronDown size={14} />
+                ) : (
+                  <ChevronRight size={14} />
+                )}
+                More details
+              </button>
+              <p className={s.hint}>
+                Start date{type !== 'epic' ? ' and story points' : ''}
+              </p>
+            </div>
+            {showMoreDetails && (
+              <DateRangeRow
+                startDate={startDate}
+                setStartDate={setStartDate}
+                storyPoints={storyPoints}
+                setStoryPoints={setStoryPoints}
+                type={type}
+              />
+            )}
+          </aside>
         </div>
-
-        {showMoreDetails && (
-          <>
-
-        {/* Date Range Row - Story Points hidden for Epics */}
-        <DateRangeRow
-          startDate={startDate}
-          setStartDate={setStartDate}
-          storyPoints={storyPoints}
-          setStoryPoints={setStoryPoints}
-          type={type}
-        />
-
-        {/* File Attachments */}
-        <FileAttachmentsField
-          files={files}
-          setFiles={setFiles}
-          fileInputRef={fileInputRef}
-          acceptAttachments={acceptAttachments}
-          handleFileSelect={handleFileSelect}
-          removeFile={removeFile}
-          getFileIcon={getFileIcon}
-        />
-
-          </>
-        )}
-
-        {/* Action Buttons */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          gap: 12,
-          position: 'sticky',
-          bottom: -24,
-          margin: '24px -24px -24px',
-          padding: '16px 24px',
-          background: '#FFFFFF',
-          borderTop: '1px solid rgba(9,30,66,0.1)',
-        }}>
-          {/* A disabled Create button with no reason is a dead end - say what's missing. */}
-          {(!title.trim() || (!dueDate && type !== 'epic')) && !isSubmitting && (
+        <footer className={s.footer}>
+          <div className={s.footerHint}>
             <span
-              style={{
-                marginRight: 'auto',
-                alignSelf: 'center',
-                fontSize: 12,
-                color: '#8993A4',
-                fontFamily: tokens.fontFamily.sans,
-              }}
+              className={`${s.readinessDot} ${missing === 'Ready to create' ? s.ready : ''}`}
+            />
+            {isSubmitting ? 'Creating your issue…' : missing}
+          </div>
+          {attachmentCount > 0 && <button type="button" className={s.attachmentShortcut} onClick={() => attachments.current?.scrollIntoView({block:'nearest',behavior:'smooth'})}>{attachmentCount} attachment{attachmentCount === 1 ? '' : 's'}</button>}
+          <div className={s.footerActions}>
+            <ButtonCore
+              variant="secondary"
+              onClick={requestClose}
+              disabled={isSubmitting}
             >
-              {!title.trim() ? 'Add a title to continue' : 'Add a due date to continue'}
-            </span>
-          )}
-          <ButtonCore
-            variant="secondary"
-            onClick={onClose}
-            disabled={isSubmitting}
-          >
-            Cancel
-          </ButtonCore>
-          <div style={{ position: 'relative' }}>
+              Cancel
+            </ButtonCore>
             <ButtonCore
               variant="primary"
               onClick={handleSubmit}
-              disabled={!title.trim() || (!dueDate && type !== 'epic')}
-              loading={isSubmitting}
+              disabled={pendingImages || !title.trim() || (!dueDate && type !== 'epic')}
+              loading={isSubmitting || pendingImages}
+              leftIcon={<Plus size={15} />}
               title={
                 isSubmitting
                   ? 'Creating issue...'
-                  : !title.trim()
-                  ? 'Title is required'
-                  : !dueDate && type !== 'epic'
-                  ? 'Due date is required'
-                  : ''
+                  : missing === 'Ready to create'
+                    ? ''
+                    : missing
               }
             >
-              {isSubmitting ? 'Creating...' : 'Create Issue'}
+              {isSubmitting ? 'Saving...' : pendingTicket ? 'Retry save' : 'Create Issue'}
             </ButtonCore>
           </div>
-        </div>
-        </div>
+        </footer>
       </div>
-    </>
+      {showDiscardConfirm && (
+        <div className={s.confirmBackdrop}>
+          <section onKeyDown={event => {
+            if (event.key !== 'Tab') return;
+            const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button');
+            const first = buttons[0];
+            const last = buttons[buttons.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+          }} role="alertdialog" aria-modal="true" aria-labelledby="discard-draft-title" aria-describedby="discard-draft-message" className={s.confirmDialog}>
+            <h3 id="discard-draft-title">Discard this draft?</h3>
+            <p id="discard-draft-message">{pendingTicket ? 'The ticket already exists, but some content has not finished saving. Closing will leave that ticket incomplete.' : 'Your unsaved text, images, and changes will be lost.'}</p>
+            <div className={s.footerActions}>
+              <button type="button" ref={keepEditing} className={s.keepEditing} onClick={() => setShowDiscardConfirm(false)}>Keep editing</button>
+              <button type="button" className={s.discardDraft} onClick={onClose}>{pendingTicket ? 'Close anyway' : 'Discard draft'}</button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
   );
 }

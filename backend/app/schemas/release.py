@@ -70,6 +70,11 @@ class ReleaseCreate(ReleaseBase):
     commits: Optional[List[GitCommit]] = []
 
 
+class ReleaseTicketsAdd(BaseModel):
+    """Tickets to add to a release that already exists."""
+    ticket_ids: List[int] = Field(min_length=1, max_length=200)
+
+
 class ReleaseUpdate(BaseModel):
     name: Optional[str] = None
     version: Optional[str] = Field(default=None, pattern=VERSION_PATTERN)

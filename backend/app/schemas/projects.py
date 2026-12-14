@@ -54,6 +54,9 @@ class ProjectOut(ProjectBase):
   # falling back to the install-wide role. Costs no extra query: the membership rows
   # it comes from are already fetched to decide which projects are visible.
   my_role: str = "member"
+  # The requesting user's ticket permissions here (core/ticket_access.permissions_for):
+  # create, edit, move, delete, manage_access, access_enabled.
+  ticket_permissions: Optional[dict] = None
 
   class Config:
     from_attributes = True

@@ -26,16 +26,6 @@ async def seed(db):
     await db.project_members.insert_one(
         {"project_id": PROJECT, "user_id": 11, "user_email": MEMBER, "role": "member", "active": True}
     )
-    await db.ticket_statuses.insert_many([
-        {"status_number": 1, "project_id": PROJECT, "name": "In Progress", "position": 2},
-        {"status_number": 2, "project_id": PROJECT, "name": "Done", "position": 5},
-    ])
-    await db.tickets.insert_many([
-        {"ticket_number": 501, "project_id": PROJECT, "key": "DEMO-1", "title": "CSV import parser", "status_id": 1},
-        {"ticket_number": 502, "project_id": PROJECT, "key": "DEMO-2", "title": "CSV rate mapping", "status_id": 2},
-        {"ticket_number": 503, "project_id": PROJECT, "key": "DEMO-3", "title": "Archived work", "status_id": 1, "archived": True},
-        {"ticket_number": 601, "project_id": OTHER_PROJECT, "key": "SCR-1", "title": "Elsewhere", "status_id": 1},
-    ])
 
 
 def as_member(api):
@@ -44,6 +34,18 @@ def as_member(api):
 
 def stage(board, key):
     return next(item for item in board["stages"] if item["key"] == key)
+
+
+async def move(api, db, key, state, project=PROJECT):
+    """Put a stage into a state directly. The API only lets people block or skip a stage;
+    the rest follow its modules, so tests that need a stage already running or finished do it here."""
+    from app.services.project_lifecycle import apply_state
+
+    await api.get(f"/projects/{project}/lifecycle")
+    doc = await db.project_lifecycles.find_one({"project_id": project})
+    stages = doc["stages"]
+    apply_state(next(item for item in stages if item["key"] == key), state)
+    await db.project_lifecycles.update_one({"project_id": project}, {"$set": {"stages": stages}})
 
 
 async def test_lifecycle_starts_from_the_company_flow(api, mongo_db):
@@ -96,16 +98,149 @@ async def test_new_company_stages_reach_projects_still_on_the_default_flow(api, 
     assert [item["name"] for item in board["stages"]] == ["Only This"]
 
 
-async def test_moving_stages_records_dates_days_and_who(api, mongo_db):
+async def test_a_stage_follows_its_modules(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    await api.put(f"{BOARD}/flow", json={"stages": [{"name": "Plan", "team": "Product"}, {"name": "Art", "team": "Design"}]})
+    plan = (await api.get(BOARD)).json()["stages"][0]["key"]
+    first, second = await _global(api, "Layout page"), await _global(api, "Login page")
+
+    def plan_stage(board):
+        return stage(board, plan)
+
+    # nothing started: the stage is not started, and says so
+    board = (await api.get(BOARD)).json()
+    assert plan_stage(board)["state"] == "not_started"
+    assert (plan_stage(board)["modules_total"], plan_stage(board)["modules_in_progress"], plan_stage(board)["modules_done"]) == (2, 0, 0)
+
+    # one module under way is enough to start the stage; all of them under way changes nothing
+    await api.patch(f"{_modules_url(plan)}/g{first}", json={"status": "in_progress"})
+    board = (await api.get(BOARD)).json()
+    assert plan_stage(board)["state"] == "in_progress" and plan_stage(board)["started_at"]
+    assert board["current_stage"] == plan
+    await api.patch(f"{_modules_url(plan)}/g{second}", json={"status": "in_progress"})
+    board = (await api.get(BOARD)).json()
+    assert plan_stage(board)["state"] == "in_progress" and plan_stage(board)["modules_in_progress"] == 2
+
+    # done only when every module is
+    await api.patch(f"{_modules_url(plan)}/g{first}", json={"status": "done"})
+    board = (await api.get(BOARD)).json()
+    assert plan_stage(board)["state"] == "in_progress" and plan_stage(board)["modules_done"] == 1
+    await api.patch(f"{_modules_url(plan)}/g{second}", json={"status": "done"})
+    board = (await api.get(BOARD)).json()
+    assert plan_stage(board)["state"] == "done" and plan_stage(board)["completed_at"]
+    assert board["summary"]["stages_done"] == 1
+
+    # reverting a module takes the stage back, and back again to not started
+    await api.patch(f"{_modules_url(plan)}/g{second}", json={"status": "in_progress"})
+    assert plan_stage((await api.get(BOARD)).json())["state"] == "in_progress"
+    await api.patch(f"{_modules_url(plan)}/g{first}", json={"status": "not_started"})
+    await api.patch(f"{_modules_url(plan)}/g{second}", json={"status": "not_started"})
+    assert plan_stage((await api.get(BOARD)).json())["state"] == "not_started"
+
+    # a module added to a finished stage reopens it
+    await api.patch(f"{_modules_url(plan)}/g{first}", json={"status": "done"})
+    await api.patch(f"{_modules_url(plan)}/g{second}", json={"status": "done"})
+    await api.post(_modules_url(plan), json={"name": "Extra"})
+    assert plan_stage((await api.get(BOARD)).json())["state"] == "in_progress"
+
+    # the moves are in the trail, credited to whoever made the module change
+    moves = [e for e in (await api.get(f"{BOARD}/activity")).json() if e["action"] == "stage_moved" and e["stage_key"] == plan]
+    assert moves[0]["actor"] == ADMIN and moves[0]["new_value"] == "in_progress"
+
+
+async def test_blocked_and_skipped_hold_until_released(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    url = f"/projects/{PROJECT}/lifecycle/stages/design"
+    await _global(api, "Layout page")
+
+    board = (await api.patch(url, json={"state": "blocked"})).json()
+    assert stage(board, "design")["state"] == "blocked"
+    # a blocked stage is not moved by its modules...
+    await api.patch(f"{_modules_url('design')}/g1", json={"status": "in_progress"})
+    assert stage((await api.get(BOARD)).json(), "design")["state"] == "blocked"
+    # ...and when released it goes back to what they say
+    board = (await api.patch(url, json={"release": True})).json()
+    assert stage(board, "design")["state"] == "in_progress"
+
+    board = (await api.patch(url, json={"state": "skipped"})).json()
+    assert stage(board, "design")["state"] == "skipped"
+    board = (await api.patch(url, json={"release": True})).json()
+    assert stage(board, "design")["state"] == "in_progress"
+
+    # releasing a stage nobody blocked or skipped changes nothing
+    board = (await api.patch(url, json={"release": True})).json()
+    assert stage(board, "design")["state"] == "in_progress"
+
+
+async def test_any_state_can_be_set_by_hand(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    url = f"/projects/{PROJECT}/lifecycle/stages/design"
+    await _global(api, "Layout page")
+
+    # straight out of blocked or skipped into each of the other states
+    for manual in ("blocked", "skipped"):
+        for wanted in ("not_started", "in_progress", "done"):
+            assert stage((await api.patch(url, json={"state": manual})).json(), "design")["state"] == manual
+            board = (await api.patch(url, json={"state": wanted})).json()
+            assert stage(board, "design")["state"] == wanted
+            # and it holds when read back, though the modules say otherwise
+            assert stage((await api.get(BOARD)).json(), "design")["state"] == wanted
+
+    # between the module-driven states too
+    board = (await api.patch(url, json={"state": "in_progress"})).json()
+    assert stage(board, "design")["state"] == "in_progress" and stage(board, "design")["started_at"]
+    board = (await api.patch(url, json={"state": "done"})).json()
+    assert stage(board, "design")["state"] == "done" and stage(board, "design")["completed_at"]
+
+    # the move is in the trail
+    moves = [e for e in (await api.get(f"{BOARD}/activity")).json() if e["action"] == "stage_moved" and e["stage_key"] == "design"]
+    assert any(e["old_value"] == "in_progress" and e["new_value"] == "done" and e["actor"] == ADMIN for e in moves)
+    assert stage(board, "design")["is_pinned"] is True
+
+    # releasing a hand-set status hands it back to the modules
+    board = (await api.patch(url, json={"release": True})).json()
+    assert stage(board, "design")["state"] == "not_started" and stage(board, "design")["is_pinned"] is False
+    board = (await api.patch(url, json={"state": "done"})).json()
+    assert stage(board, "design")["state"] == "done"
+
+    # once a module moves, the modules decide again
+    await api.patch(f"{_modules_url('design')}/g1", json={"status": "in_progress"})
+    assert stage((await api.get(BOARD)).json(), "design")["state"] == "in_progress"
+    await api.patch(f"{_modules_url('design')}/g1", json={"status": "done"})
+    assert stage((await api.get(BOARD)).json(), "design")["state"] == "done"
+
+
+async def test_a_hand_set_status_yields_to_any_module_move(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    url = f"/projects/{PROJECT}/lifecycle/stages/design"
+    first, second = await _global(api, "Layout page"), await _global(api, "Login page")
+    await api.patch(f"{_modules_url('design')}/g{first}", json={"status": "in_progress"})
+    await api.patch(f"{_modules_url('design')}/g{second}", json={"status": "blocked"})
+    assert stage((await api.get(BOARD)).json(), "design")["state"] == "in_progress"
+
+    assert stage((await api.patch(url, json={"state": "done"})).json(), "design")["state"] == "done"
+    # the two modules swap statuses: the counts are the same, but the modules moved
+    await api.patch(f"{_modules_url('design')}/g{first}", json={"status": "blocked"})
+    await api.patch(f"{_modules_url('design')}/g{second}", json={"status": "in_progress"})
+    board = (await api.get(BOARD)).json()
+    assert stage(board, "design")["state"] == "in_progress" and stage(board, "design")["is_pinned"] is False
+
+
+async def test_stage_days_are_banked_and_kept(api, mongo_db):
     await seed(mongo_db)
     as_member(api)
     url = f"/projects/{PROJECT}/lifecycle/stages"
 
-    board = (await api.patch(f"{url}/prd_received", json={"state": "done"})).json()
-    assert stage(board, "prd_received")["state"] == "done"
+    await move(api, mongo_db, "prd_received", "done")
+    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
     assert stage(board, "prd_received")["started_at"] and stage(board, "prd_received")["completed_at"]
 
-    board = (await api.patch(f"{url}/design", json={"state": "in_progress"})).json()
+    await move(api, mongo_db, "design", "in_progress")
+    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
     assert board["current_stage"] == "design"
     assert board["summary"]["stages_done"] == 1 and board["summary"]["started_on"] == date.today().isoformat()
 
@@ -118,17 +253,12 @@ async def test_moving_stages_records_dates_days_and_who(api, mongo_db):
     assert stage(board, "design")["days"] == 3
 
     # finishing banks the time; reopening keeps it
-    board = (await api.patch(f"{url}/design", json={"state": "done"})).json()
+    await move(api, mongo_db, "design", "done")
+    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
     assert stage(board, "design")["days"] == 3
-    board = (await api.patch(f"{url}/design", json={"state": "in_progress"})).json()
+    await move(api, mongo_db, "design", "in_progress")
+    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
     assert stage(board, "design")["days"] == 3 and stage(board, "design")["completed_at"] is None
-
-    activity = (await api.get(f"/projects/{PROJECT}/lifecycle/activity")).json()
-    moves = [event for event in activity if event["action"] == "stage_moved"]
-    assert [(event["stage_key"], event["old_value"], event["new_value"]) for event in moves][:2] == [
-        ("design", "done", "in_progress"), ("design", "in_progress", "done"),
-    ]
-    assert moves[0]["actor"] == MEMBER and moves[0]["actor_name"] == "Dev Kumar"
 
 
 async def test_stage_people_target_date_and_notes(api, mongo_db):
@@ -153,7 +283,8 @@ async def test_stage_people_target_date_and_notes(api, mongo_db):
     typo = await api.patch(url, json={"assignees": ["nobody@example.com"]})
     assert typo.status_code == 422 and "nobody@example.com" in typo.json()["detail"]
 
-    board = (await api.patch(url, json={"state": "done"})).json()
+    await move(api, mongo_db, "design", "done")
+    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
     assert stage(board, "design")["is_overdue"] is False     # finished, so no longer chased
 
     board = (await api.patch(url, json={"clear": ["assignees", "target_date"]})).json()
@@ -179,7 +310,7 @@ async def test_a_stage_written_before_multiple_people_keeps_its_owner(api, mongo
 async def test_flow_can_be_tailored_without_losing_history(api, mongo_db):
     await seed(mongo_db)
     as_member(api)
-    await api.patch(f"/projects/{PROJECT}/lifecycle/stages/design", json={"state": "done"})
+    await move(api, mongo_db, "design", "done")
 
     flow = [
         {"key": "prd_received", "name": "PRD / DPR Received"},
@@ -203,12 +334,11 @@ async def test_module_checklist(api, mongo_db):
     await seed(mongo_db)
     as_member(api)
     url = f"/projects/{PROJECT}/lifecycle/modules"
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
 
-    first = (await api.post(url, json={"name": " Demo creation ", "assignees": [MEMBER], "deadline": yesterday})).json()
+    first = (await api.post(url, json={"name": " Demo creation ", "assignees": [MEMBER]})).json()
     assert first["modules"][0]["name"] == "Demo creation"
     assert [person["name"] for person in first["modules"][0]["assignees"]] == ["Dev Kumar"]
-    assert first["modules"][0]["is_overdue"] is True
+    assert "deadline" not in first["modules"][0]          # dates live on the stage, not the global module
     second = (await api.post(url, json={"name": "CSV import"})).json()
     assert [module["position"] for module in second["modules"]] == [0, 1]
     assert second["summary"]["modules_total"] == 2
@@ -221,10 +351,10 @@ async def test_module_checklist(api, mongo_db):
     board = (await api.patch(f"{url}/{module_id}", json={"clear": ["assignees"]})).json()
     assert board["modules"][0]["assignees"] == []
 
-    board = (await api.patch(f"{url}/{module_id}", json={"done": True})).json()
-    assert board["modules"][0]["done"] is True and board["modules"][0]["done_at"]
-    assert board["modules"][0]["is_overdue"] is False          # done, so not chased
-    assert board["summary"]["modules_done"] == 1
+    # every stage carries it by default, so the stages decide and the tick box is refused
+    refused = await api.patch(f"{url}/{module_id}", json={"done": True})
+    assert refused.status_code == 422
+    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
 
     ids = [module["id"] for module in board["modules"]]
     board = (await api.put(f"{url}/order", json={"module_ids": list(reversed(ids))})).json()
@@ -236,7 +366,7 @@ async def test_module_checklist(api, mongo_db):
     assert (await api.post(url, json={"name": "   "})).status_code == 422
 
     actions = {event["action"] for event in (await api.get(f"/projects/{PROJECT}/lifecycle/activity")).json()}
-    assert {"module_added", "module_done", "module_removed"} <= actions
+    assert {"module_added", "module_removed"} <= actions
 
 
 async def test_only_project_members_can_see_or_change_it(api, mongo_db):
@@ -257,7 +387,7 @@ async def test_each_project_tracks_its_own_lifecycle(api, mongo_db):
     await seed(mongo_db)
     api.state["user"] = CurrentUser(user_id=1, email="admin@example.com", name="Admin", role="admin")
 
-    await api.patch(f"/projects/{PROJECT}/lifecycle/stages/design", json={"state": "in_progress"})
+    await move(api, mongo_db, "design", "in_progress")
     await api.post(f"/projects/{PROJECT}/lifecycle/modules", json={"name": "Demo creation"})
 
     other = (await api.get(f"/projects/{OTHER_PROJECT}/lifecycle")).json()
@@ -265,52 +395,26 @@ async def test_each_project_tracks_its_own_lifecycle(api, mongo_db):
     assert (await api.get(f"/projects/{OTHER_PROJECT}/lifecycle/activity")).json() == []
 
 
-async def test_advance_finishes_one_stage_and_starts_the_next(api, mongo_db):
+async def test_the_project_is_delivered_once_every_stage_is_done_or_skipped(api, mongo_db):
     await seed(mongo_db)
     as_member(api)
     url = f"/projects/{PROJECT}/lifecycle"
-    await api.patch(f"{url}/stages/prd_received", json={"state": "in_progress"})
+    stages = (await api.get(url)).json()["stages"]
+    for item in stages[:-1]:
+        await move(api, mongo_db, item["key"], "done")
+    board = (await api.get(url)).json()
+    assert board["summary"]["delivered_on"] is None
 
-    board = (await api.post(f"{url}/advance", json={"stage_key": "prd_received"})).json()
-    assert stage(board, "prd_received")["state"] == "done"
-    assert stage(board, "product_prd")["state"] == "in_progress"
-    assert board["current_stage"] == "product_prd"
-
-    # both halves of the move are in the trail, as if they had been made by hand
-    activity = (await api.get(f"{url}/activity")).json()
-    moves = [(event["stage_key"], event["new_value"]) for event in activity if event["action"] == "stage_moved"]
-    assert ("product_prd", "in_progress") in moves and ("prd_received", "done") in moves
-
-    # the next stage may be further along than the very next one
-    await api.patch(f"{url}/stages/design", json={"state": "skipped"})
-    board = (await api.post(f"{url}/advance", json={"stage_key": "product_prd"})).json()
-    assert stage(board, "design")["state"] == "skipped"
-    assert stage(board, "design_review")["state"] == "in_progress"
-
-
-async def test_advance_refuses_a_stale_or_unknown_stage(api, mongo_db):
-    await seed(mongo_db)
-    as_member(api)
-    url = f"/projects/{PROJECT}/lifecycle"
-
-    assert (await api.post(f"{url}/advance", json={"stage_key": "nope"})).status_code == 404
-
-    await api.patch(f"{url}/stages/prd_received", json={"state": "done"})
-    stale = await api.post(f"{url}/advance", json={"stage_key": "prd_received"})
-    assert stale.status_code == 409
-    assert "already been finished" in stale.json()["detail"]
-
-
-async def test_advancing_the_last_stage_delivers_the_project(api, mongo_db):
-    await seed(mongo_db)
-    as_member(api)
-    url = f"/projects/{PROJECT}/lifecycle"
-    for item in (await api.get(url)).json()["stages"][:-1]:
-        await api.patch(f"{url}/stages/{item['key']}", json={"state": "done"})
-
-    board = (await api.post(f"{url}/advance", json={"stage_key": "delivery"})).json()
+    await move(api, mongo_db, stages[-1]["key"], "done")
+    board = (await api.get(url)).json()
     assert all(item["state"] == "done" for item in board["stages"])
     assert board["summary"]["delivered_on"] == date.today().isoformat()
+
+
+async def test_the_advance_endpoint_is_gone(api, mongo_db):
+    await seed(mongo_db)
+    as_member(api)
+    assert (await api.post(f"/projects/{PROJECT}/lifecycle/advance", json={"stage_key": "design"})).status_code in (404, 405, 422)
 
 
 async def test_stage_remarks_are_appended_and_only_removed_by_their_author(api, mongo_db):
@@ -459,7 +563,8 @@ async def test_backfilling_a_stage_that_ran_before_it_was_tracked(api, mongo_db)
 
     # a stage that ran before anyone opened this page: its dates are the truth,
     # and the day count is rebuilt from them rather than from a clock nobody ran
-    board = (await api.patch(url, json={"state": "done", "started_at": began, "completed_at": ended})).json()
+    await move(api, mongo_db, "design", "done")
+    board = (await api.patch(url, json={"started_at": began, "completed_at": ended})).json()
     design = stage(board, "design")
     assert design["started_at"][:10] == began and design["completed_at"][:10] == ended
     assert design["days"] == 14
@@ -469,7 +574,7 @@ async def test_backfilling_a_stage_that_ran_before_it_was_tracked(api, mongo_db)
     assert stage(board, "design")["days"] == 19
 
     # a stage still running counts from the start date that was entered
-    board = (await api.patch(url, json={"state": "in_progress", "clear": ["completed_at"]})).json()
+    await move(api, mongo_db, "design", "in_progress")
     board = (await api.patch(url, json={"started_at": began})).json()
     assert stage(board, "design")["days"] == 20 and stage(board, "design")["completed_at"] is None
 
@@ -525,73 +630,12 @@ async def test_a_module_written_before_multiple_people_keeps_its_owner(api, mong
     assert [person["email"] for person in board["modules"][0]["assignees"]] == [MEMBER]
 
 
-async def test_a_module_is_finished_when_its_tickets_are(api, mongo_db):
-    await seed(mongo_db)
-    as_member(api)
-    url = f"/projects/{PROJECT}/lifecycle/modules"
-    created = (await api.post(url, json={"name": "CSV import"})).json()
-    module_id = created["modules"][0]["id"]
-
-    # with nothing linked the tick box still speaks for the module
-    assert created["modules"][0]["done_from_tickets"] is False
-    board = (await api.patch(f"{url}/{module_id}", json={"done": True})).json()
-    assert board["modules"][0]["done"] is True
-
-    board = (await api.put(f"{url}/{module_id}/tickets", json={"ticket_ids": [501, 502, 501]})).json()
-    module = board["modules"][0]
-    assert [ticket["key"] for ticket in module["tickets"]] == ["DEMO-1", "DEMO-2"]   # de-duplicated
-    assert module["tickets_done"] == 1 and module["tickets_total"] == 2 and module["done_from_tickets"] is True
-    # it was ticked by hand a moment ago, but one ticket is still open, so it is not done
-    assert module["done"] is False
-    assert board["summary"]["modules_done"] == 0
-
-    # and the tick box is no longer the answer
-    refused = await api.patch(f"{url}/{module_id}", json={"done": True})
-    assert refused.status_code == 422 and "tickets decide" in refused.json()["detail"]
-
-    # close the last ticket and the module closes with it, with no one touching it
-    await mongo_db.tickets.update_one({"ticket_number": 501}, {"$set": {"status_id": 2}})
-    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
-    assert board["modules"][0]["done"] is True and board["modules"][0]["tickets_done"] == 2
-    assert board["summary"]["modules_done"] == 1
-
-    # work that no longer exists cannot be counted, and cannot be linked
-    await mongo_db.tickets.update_one({"ticket_number": 502}, {"$set": {"archived": True}})
-    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
-    assert [ticket["key"] for ticket in board["modules"][0]["tickets"]] == ["DEMO-1"]
-
-    for bad in ([503], [601], [9999]):
-        assert (await api.put(f"{url}/{module_id}/tickets", json={"ticket_ids": bad})).status_code == 422
-
-    # unlinking hands the module back to whoever is ticking the boxes
-    board = (await api.put(f"{url}/{module_id}/tickets", json={"ticket_ids": []})).json()
-    assert board["modules"][0]["done_from_tickets"] is False
-    assert (await api.patch(f"{url}/{module_id}", json={"done": True})).status_code == 200
-
-
-async def test_the_ticket_picker_searches_this_project_only(api, mongo_db):
-    await seed(mongo_db)
-    as_member(api)
-    url = f"/projects/{PROJECT}/lifecycle/tickets"
-
-    everything = (await api.get(url)).json()
-    assert {ticket["key"] for ticket in everything} == {"DEMO-1", "DEMO-2"}   # archived and other projects excluded
-    assert next(t for t in everything if t["key"] == "DEMO-2")["done"] is True
-
-    assert [t["key"] for t in (await api.get(f"{url}?q=rate")).json()] == ["DEMO-2"]
-    assert [t["key"] for t in (await api.get(f"{url}?q=DEMO-1")).json()] == ["DEMO-1"]
-    # a search box is not a place to accept a regular expression
-    assert (await api.get(f"{url}?q=.*")).json() == []
-
-    api.state["user"] = CurrentUser(user_id=12, email=OUTSIDER, name="Outsider", role="user")
-    assert (await api.get(url)).status_code == 403
-
 
 async def test_days_move_with_the_indian_calendar_not_with_24_hour_blocks(api, mongo_db):
     await seed(mongo_db)
     as_member(api)
     url = f"/projects/{PROJECT}/lifecycle"
-    await api.patch(f"{url}/stages/design", json={"state": "in_progress"})
+    await move(api, mongo_db, "design", "in_progress")
 
     from app.services.standup_time import IST, ist_now
 
@@ -630,34 +674,6 @@ async def test_days_banked_before_the_calendar_rule_are_kept(api, mongo_db):
     assert stage(board, "design")["days"] == 5
 
 
-async def test_a_module_counts_the_subtasks_under_its_tickets(api, mongo_db):
-    await seed(mongo_db)
-    as_member(api)
-    await mongo_db.tickets.insert_many([
-        {"ticket_number": 511, "project_id": PROJECT, "key": "DEMO-11", "title": "Parse rates", "status_id": 2, "parent_id": 501},
-        {"ticket_number": 512, "project_id": PROJECT, "key": "DEMO-12", "title": "Map columns", "status_id": 1, "parent_id": 501},
-    ])
-    url = f"/projects/{PROJECT}/lifecycle/modules"
-    created = (await api.post(url, json={"name": "CSV import"})).json()
-    module_id = created["modules"][0]["id"]
-
-    # DEMO-1 is in progress with two subtasks, one of them done; DEMO-2 is done
-    board = (await api.put(f"{url}/{module_id}/tickets", json={"ticket_ids": [501, 502]})).json()
-    module = board["modules"][0]
-    parent = next(t for t in module["tickets"] if t["key"] == "DEMO-1")
-    assert [s["key"] for s in parent["subtickets"]] == ["DEMO-11", "DEMO-12"]
-    assert module["tickets_total"] == 4 and module["tickets_done"] == 2    # DEMO-2 and DEMO-11
-    assert module["done"] is False
-
-    # an open subtask alone keeps the module open, even with both tickets closed
-    await mongo_db.tickets.update_one({"ticket_number": 501}, {"$set": {"status_id": 2}})
-    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
-    assert board["modules"][0]["tickets_done"] == 3 and board["modules"][0]["done"] is False
-
-    await mongo_db.tickets.update_one({"ticket_number": 512}, {"$set": {"status_id": 2}})
-    board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
-    assert board["modules"][0]["tickets_done"] == 4 and board["modules"][0]["done"] is True
-
 
 async def test_active_lifecycles_lists_projects_that_are_moving(api, mongo_db):
     await seed(mongo_db)
@@ -668,11 +684,373 @@ async def test_active_lifecycles_lists_projects_that_are_moving(api, mongo_db):
     await api.get(f"/projects/{PROJECT}/lifecycle")
     assert (await api.get(url)).json()["project_ids"] == []
 
-    await api.patch(f"/projects/{PROJECT}/lifecycle/stages/design", json={"state": "in_progress"})
+    await move(api, mongo_db, "design", "in_progress")
     assert (await api.get(url)).json()["project_ids"] == [PROJECT]
 
     # once every stage is finished it stops being in flight
     board = (await api.get(f"/projects/{PROJECT}/lifecycle")).json()
     for item in board["stages"]:
-        await api.patch(f"/projects/{PROJECT}/lifecycle/stages/{item['key']}", json={"state": "done"})
+        await move(api, mongo_db, item["key"], "done")
     assert (await api.get(url)).json()["project_ids"] == []
+
+
+# ---------- modules inside a stage ----------
+
+BOARD = f"/projects/{PROJECT}/lifecycle"
+ADMIN = "boss@example.com"
+
+
+def _modules_url(stage="prd_received"):
+    return f"{BOARD}/stages/{stage}/modules"
+
+
+async def _global(api, name):
+    board = (await api.post(f"{BOARD}/modules", json={"name": name})).json()
+    return next(item for item in board["modules"] if item["name"] == name)["id"]
+
+
+async def _join_team(api, stage_key):
+    """Assign the member to a stage, which is what makes them part of its team."""
+    await api.patch(f"{BOARD}/stages/{stage_key}", json={"assignees": [MEMBER]})
+
+
+def as_admin(api):
+    api.state["user"] = CurrentUser(user_id=99, email=ADMIN, name="Boss", role="admin")
+
+
+def _find(listing, name):
+    return next(item for item in listing["modules"] if item["name"] == name)
+
+
+async def test_every_global_module_is_in_every_stage_by_default(api, mongo_db):
+    await seed(mongo_db)
+    as_member(api)
+    await _join_team(api, "prd_received")
+    await _global(api, "Layout page")
+    await _global(api, "Login page")
+
+    for stage_key in ("prd_received", "design", "delivery"):
+        listing = (await api.get(_modules_url(stage_key))).json()
+        assert [item["name"] for item in listing["modules"]] == ["Login page", "Layout page"]   # newest first
+        assert all(item["status"] == "not_started" and item["deadline"] is None for item in listing["modules"])
+        assert listing["removed"] == []
+
+    # a stage added later gets them too
+    flow = [{"name": "Kickoff", "team": "Product"}, {"name": "Build", "team": "Development"}]
+    await api.put(f"{BOARD}/flow", json={"stages": flow})
+    key = (await api.get(BOARD)).json()["stages"][1]["key"]
+    assert len((await api.get(_modules_url(key))).json()["modules"]) == 2
+
+
+async def test_modules_have_stage_wise_due_dates_and_there_is_no_global_one(api, mongo_db):
+    await seed(mongo_db)
+    as_member(api)
+    await _join_team(api, "prd_received")
+    await _join_team(api, "design")
+    glob = await _global(api, "Layout page")
+    ref = f"g{glob}"
+
+    listing = (await api.patch(f"{_modules_url('prd_received')}/{ref}", json={"deadline": "2031-02-03"})).json()
+    assert _find(listing, "Layout page")["deadline"] == "2031-02-03"
+    # another stage's date for the same module is its own
+    assert (await api.get(_modules_url("design"))).json()["modules"][0]["deadline"] is None
+    listing = (await api.patch(f"{_modules_url('design')}/{ref}", json={"deadline": "2032-04-05"})).json()
+    assert listing["modules"][0]["deadline"] == "2032-04-05"
+    assert (await api.get(_modules_url("prd_received"))).json()["modules"][0]["deadline"] == "2031-02-03"
+
+    listing = (await api.patch(f"{_modules_url('prd_received')}/{ref}", json={"clear": ["deadline"]})).json()
+    assert listing["modules"][0]["deadline"] is None
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    listing = (await api.patch(f"{_modules_url('prd_received')}/{ref}", json={"deadline": yesterday})).json()
+    assert listing["modules"][0]["is_overdue"] is True
+
+
+async def test_a_global_module_is_done_when_every_stage_carrying_it_is(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    stages = [item["key"] for item in (await api.get(BOARD)).json()["stages"]]
+
+    def module(board):
+        return next(item for item in board["modules"] if item["id"] == glob)
+
+    board = (await api.get(BOARD)).json()
+    assert module(board)["done"] is False and module(board)["stage_count"] == len(stages)
+    assert [(t["team"], t["status"]) for t in module(board)["teams"]] == [
+        ("Product", "not_started"), ("Design", "not_started"), ("Development", "not_started"), ("QA", "not_started"),
+    ]
+
+    for key in stages[:-1]:
+        await api.patch(f"{_modules_url(key)}/g{glob}", json={"status": "done"})
+    board = (await api.get(BOARD)).json()
+    assert module(board)["done"] is False and board["summary"]["modules_done"] == 0
+
+    await api.patch(f"{_modules_url(stages[-1])}/g{glob}", json={"status": "done"})
+    board = (await api.get(BOARD)).json()
+    assert module(board)["done"] is True and board["summary"]["modules_done"] == 1
+    assert all(item["status"] == "done" for item in module(board)["teams"])
+
+    # the tick box does not decide while stages carry it
+    assert (await api.patch(f"{BOARD}/modules/{glob}", json={"done": False})).status_code == 422
+
+
+async def test_a_team_shows_one_rolled_up_status_across_its_stages(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    await api.patch(f"{_modules_url('product_prd')}/g{glob}", json={"status": "done"})   # one of Product's four stages
+
+    board = (await api.get(BOARD)).json()
+    teams = {t["team"]: t["status"] for t in next(m for m in board["modules"] if m["id"] == glob)["teams"]}
+    assert teams["Product"] == "in_progress" and teams["Design"] == "not_started"
+
+
+async def test_a_skipped_stage_does_not_hold_a_module_open(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    await api.put(f"{BOARD}/flow", json={"stages": [{"name": "Plan", "team": "Product"}, {"name": "Art", "team": "Design"}]})
+    keys = [item["key"] for item in (await api.get(BOARD)).json()["stages"]]
+    glob = await _global(api, "Layout page")
+    await api.patch(f"{_modules_url(keys[0])}/g{glob}", json={"status": "done"})
+    await api.patch(f"{BOARD}/stages/{keys[1]}", json={"state": "skipped"})
+
+    board = (await api.get(BOARD)).json()
+    assert next(item for item in board["modules"] if item["id"] == glob)["done"] is True
+
+
+async def test_a_stage_can_take_a_global_module_out_and_put_it_back(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    await api.put(f"{BOARD}/flow", json={"stages": [{"name": "Plan", "team": "Product"}, {"name": "Art", "team": "Design"}]})
+    keys = [item["key"] for item in (await api.get(BOARD)).json()["stages"]]
+    glob = await _global(api, "Layout page")
+    await api.patch(f"{_modules_url(keys[0])}/g{glob}", json={"status": "done"})
+
+    # Art takes it out: the module is now carried by Plan alone, which is done
+    listing = (await api.delete(f"{_modules_url(keys[1])}/g{glob}")).json()
+    assert listing["modules"] == [] and listing["removed"] == [{"global_module_id": glob, "name": "Layout page"}]
+    board = (await api.get(BOARD)).json()
+    assert next(item for item in board["modules"] if item["id"] == glob)["done"] is True
+
+    assert (await api.post(_modules_url(keys[0]), json={"global_module_id": glob})).status_code == 409   # already in Plan
+    listing = (await api.post(_modules_url(keys[1]), json={"global_module_id": glob})).json()
+    assert listing["removed"] == [] and listing["modules"][0]["name"] == "Layout page"
+    board = (await api.get(BOARD)).json()
+    assert next(item for item in board["modules"] if item["id"] == glob)["done"] is False
+
+    # taken out of every stage, nothing carries it, so the tick box speaks again
+    await api.delete(f"{_modules_url(keys[0])}/g{glob}")
+    await api.delete(f"{_modules_url(keys[1])}/g{glob}")
+    board = (await api.patch(f"{BOARD}/modules/{glob}", json={"done": True})).json()
+    assert next(item for item in board["modules"] if item["id"] == glob)["done"] is True
+
+
+async def test_local_modules_belong_to_one_stage_and_can_be_renamed(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    listing = (await api.post(_modules_url(), json={"name": "Client info"})).json()
+    assert [item["name"] for item in listing["modules"]] == ["Client info", "Layout page"]   # newest first
+    local = listing["modules"][0]
+    assert local["is_local"] is True and local["ref"].startswith("l")
+    assert (await api.get(_modules_url("design"))).json()["modules"][0]["name"] == "Layout page"
+
+    listing = (await api.patch(f"{_modules_url()}/{local['ref']}", json={"name": "  Collect client details "})).json()
+    assert listing["modules"][0]["name"] == "Collect client details"
+    await api.patch(f"{_modules_url()}/{local['ref']}", json={"name": "   "})            # a slip, not a rename
+    listing = (await api.patch(f"{_modules_url()}/g{glob}", json={"name": "Hacked"})).json()  # global names are global
+    assert [item["name"] for item in listing["modules"]] == ["Collect client details", "Layout page"]
+
+    assert (await api.post(_modules_url(), json={"name": "  "})).status_code == 422
+    listing = (await api.delete(f"{_modules_url()}/{local['ref']}")).json()
+    assert [item["name"] for item in listing["modules"]] == ["Layout page"] and listing["removed"] == []
+    assert (await api.patch(f"{_modules_url()}/x9", json={"status": "done"})).status_code == 404
+
+
+async def test_only_people_on_the_stages_team_can_change_its_modules(api, mongo_db):
+    await seed(mongo_db)
+    glob_owner = as_admin(api)
+    glob = await _global(api, "Layout page")
+
+    as_member(api)                       # a project member, but on no team
+    listing = (await api.get(_modules_url("design"))).json()
+    assert listing["can_edit"] is False and listing["team"] == "Design"
+    denied = await api.patch(f"{_modules_url('design')}/g{glob}", json={"status": "done"})
+    assert denied.status_code == 403 and "Design" in denied.json()["detail"]
+    assert (await api.post(_modules_url("design"), json={"name": "Moodboard"})).status_code == 403
+    assert (await api.delete(_modules_url("design") + f"/g{glob}")).status_code == 403
+
+    # assigned to a Product stage makes them Product, not Design
+    await _join_team(api, "product_prd")
+    assert (await api.get(_modules_url("design"))).json()["can_edit"] is False
+    assert (await api.get(_modules_url("design_review"))).json()["can_edit"] is True      # also Product
+    ok = await api.patch(f"{_modules_url('design_review')}/g{glob}", json={"status": "in_progress"})
+    assert ok.status_code == 200
+    # joining any Design stage makes the whole Design team's modules editable
+    await _join_team(api, "design")
+    assert (await api.patch(f"{_modules_url('design')}/g{glob}", json={"status": "done"})).status_code == 200
+
+    # an admin can change anyone's
+    as_admin(api)
+    assert (await api.patch(f"{_modules_url('dev_review')}/g{glob}", json={"status": "done"})).status_code == 200
+
+
+async def test_a_stage_without_a_team_is_for_admins_only(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    await api.put(f"{BOARD}/flow", json={"stages": [{"name": "Kickoff"}, {"name": "Build", "team": "Development"}]})
+    key = (await api.get(BOARD)).json()["stages"][0]["key"]
+    glob = await _global(api, "Layout page")
+    assert (await api.patch(f"{_modules_url(key)}/g{glob}", json={"status": "done"})).status_code == 200
+    # labelled by its own name in the team progress
+    board = (await api.get(BOARD)).json()
+    assert [t["team"] for t in board["modules"][0]["teams"]] == ["Development", "Kickoff"]
+
+    as_member(api)
+    await _join_team(api, key)
+    assert (await api.get(_modules_url(key))).json()["can_edit"] is False
+
+
+async def test_only_the_four_teams_are_allowed_and_account_means_product(api, mongo_db):
+    await seed(mongo_db)
+    as_member(api)
+    board = (await api.get(BOARD)).json()
+    assert {item["team"] for item in board["stages"]} == {"Product", "Design", "Development", "QA"}
+
+    bad = await api.put(f"{BOARD}/flow", json={"stages": [{"name": "Plan", "team": "Marketing"}]})
+    assert bad.status_code == 422
+    ok = await api.put(f"{BOARD}/flow", json={"stages": [{"name": "Plan", "team": " design "}, {"name": "Old", "team": "Account"}, {"name": "None"}]})
+    assert [item["team"] for item in ok.json()["stages"]] == ["Design", "Product", None]
+
+    # a stage written before the list was fixed still reads as Product
+    await mongo_db.project_lifecycles.update_one({"project_id": PROJECT}, {"$set": {"stages.0.team": "Account"}})
+    assert (await api.get(BOARD)).json()["stages"][0]["team"] == "Product"
+
+
+async def test_removing_a_global_module_or_a_stage_clears_what_pointed_at_it(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    keep, gone = await _global(api, "Keep"), await _global(api, "Gone")
+    await api.patch(f"{_modules_url('prd_received')}/g{gone}", json={"status": "done"})
+    await api.patch(f"{_modules_url('design')}/g{keep}", json={"status": "done"})
+    await api.delete(f"{_modules_url('design')}/g{gone}")
+
+    await api.delete(f"{BOARD}/modules/{gone}")
+    assert await mongo_db.project_stage_modules.count_documents({"global_module_id": gone}) == 0
+
+    # dropping the Design stage takes the progress recorded in it
+    flow = [{"key": s["key"], "name": s["name"], "team": s["team"]} for s in (await api.get(BOARD)).json()["stages"] if s["key"] != "design"]
+    await api.put(f"{BOARD}/flow", json={"stages": flow})
+    assert await mongo_db.project_stage_modules.count_documents({"stage_key": "design"}) == 0
+
+
+async def test_stage_module_changes_are_recorded_in_the_activity(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    await api.patch(f"{_modules_url()}/g{glob}", json={"status": "in_progress", "deadline": "2031-02-03"})
+    await api.patch(f"{_modules_url()}/g{glob}", json={"status": "in_progress"})        # no change, no event
+    await api.delete(f"{_modules_url()}/g{glob}")
+    await api.post(_modules_url(), json={"global_module_id": glob})
+
+    events = (await api.get(f"{BOARD}/activity")).json()
+    actions = [event["action"] for event in events]
+    assert actions.count("stage_module_updated") == 2
+    assert "stage_module_removed" in actions and "stage_module_added" in actions
+    status_event = next(e for e in events if e["action"] == "stage_module_updated" and e["field"] == "status")
+    assert (status_event["old_value"], status_event["new_value"], status_event["note"]) == ("not_started", "in_progress", "Layout page")
+
+
+# ---------- tickets linked to a module in a stage ----------
+
+async def _seed_tickets(db):
+    await db.ticket_statuses.insert_many([
+        {"status_number": 1, "project_id": PROJECT, "name": "In Progress", "position": 2},
+        {"status_number": 2, "project_id": PROJECT, "name": "Done", "position": 5},
+    ])
+    await db.tickets.insert_many([
+        {"ticket_number": 501, "project_id": PROJECT, "key": "DEMO-1", "title": "CSV import parser", "status_id": 1},
+        {"ticket_number": 502, "project_id": PROJECT, "key": "DEMO-2", "title": "CSV rate mapping", "status_id": 2},
+        {"ticket_number": 503, "project_id": PROJECT, "key": "DEMO-3", "title": "Archived work", "status_id": 1, "archived": True},
+        {"ticket_number": 601, "project_id": OTHER_PROJECT, "key": "SCR-1", "title": "Elsewhere", "status_id": 1},
+    ])
+
+
+async def test_tickets_are_linked_to_a_module_in_one_stage(api, mongo_db):
+    await seed(mongo_db)
+    await _seed_tickets(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    url = f"{_modules_url('design')}/g{glob}/tickets"
+
+    listing = (await api.post(url, json={"ticket_id": 501})).json()
+    await api.post(url, json={"ticket_id": 502})
+    await api.post(url, json={"ticket_id": 501})                       # twice does nothing
+    module = (await api.get(_modules_url("design"))).json()["modules"][0]
+    assert [(t["key"], t["status"], t["done"]) for t in module["tickets"]] == [("DEMO-1", "In Progress", False), ("DEMO-2", "Done", True)]
+    # the same module in another stage has its own list, and linking never changes the module's status
+    assert (await api.get(_modules_url("prd_received"))).json()["modules"][0]["tickets"] == []
+    assert module["status"] == "not_started"
+
+    # only this project's live tickets can be linked
+    assert (await api.post(url, json={"ticket_id": 601})).status_code == 404
+    assert (await api.post(url, json={"ticket_id": 503})).status_code == 404
+    assert (await api.post(url, json={"ticket_id": 99999})).status_code == 404
+
+    listing = (await api.delete(f"{url}/501")).json()
+    assert [t["key"] for t in listing["modules"][0]["tickets"]] == ["DEMO-2"]
+    assert (await api.delete(f"{url}/501")).status_code == 200          # already gone: nothing to do
+
+    # a ticket archived after it was linked stops showing, without error
+    await mongo_db.tickets.update_one({"ticket_number": 502}, {"$set": {"archived": True}})
+    assert (await api.get(_modules_url("design"))).json()["modules"][0]["tickets"] == []
+
+    events = [e["action"] for e in (await api.get(f"{BOARD}/activity")).json()]
+    assert "stage_module_ticket_added" in events and "stage_module_ticket_removed" in events
+
+
+async def test_a_stage_only_module_can_have_tickets_and_they_go_with_it(api, mongo_db):
+    await seed(mongo_db)
+    await _seed_tickets(mongo_db)
+    as_admin(api)
+    local = (await api.post(_modules_url(), json={"name": "Client info"})).json()["modules"][0]
+    await api.post(f"{_modules_url()}/{local['ref']}/tickets", json={"ticket_id": 501})
+    assert (await api.get(_modules_url())).json()["modules"][0]["tickets"][0]["key"] == "DEMO-1"
+    await api.delete(f"{_modules_url()}/{local['ref']}")
+    assert await mongo_db.project_stage_modules.count_documents({"stage_module_number": local["id"]}) == 0
+    assert await mongo_db.tickets.count_documents({"ticket_number": 501}) == 1      # the ticket survives
+
+
+async def test_taking_a_global_module_out_of_a_stage_drops_its_links(api, mongo_db):
+    await seed(mongo_db)
+    await _seed_tickets(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    await api.post(f"{_modules_url('design')}/g{glob}/tickets", json={"ticket_id": 501})
+    await api.delete(f"{_modules_url('design')}/g{glob}")
+    await api.post(_modules_url("design"), json={"global_module_id": glob})        # put back
+    assert (await api.get(_modules_url("design"))).json()["modules"][0]["tickets"] == []
+    # and a stage that never carried it cannot take a link
+    await api.delete(f"{_modules_url('design')}/g{glob}")
+    assert (await api.post(f"{_modules_url('design')}/g{glob}/tickets", json={"ticket_id": 501})).status_code == 404
+
+
+async def test_only_the_stages_team_can_link_tickets_but_anyone_can_search(api, mongo_db):
+    await seed(mongo_db)
+    await _seed_tickets(mongo_db)
+    as_admin(api)
+    glob = await _global(api, "Layout page")
+    url = f"{_modules_url('design')}/g{glob}/tickets"
+
+    as_member(api)
+    denied = await api.post(url, json={"ticket_id": 501})
+    assert denied.status_code == 403 and "Design" in denied.json()["detail"]
+    assert (await api.delete(f"{url}/501")).status_code == 403
+
+    found = (await api.get(f"{BOARD}/tickets", params={"q": "csv"})).json()
+    assert [t["key"] for t in found] == ["DEMO-2", "DEMO-1"]               # newest first, this project, not archived
+    assert [t["key"] for t in (await api.get(f"{BOARD}/tickets", params={"q": "demo-1"})).json()] == ["DEMO-1"]
+    assert (await api.get(f"{BOARD}/tickets", params={"q": ".*"})).json() == []     # not a regular expression
+
+    await _join_team(api, "design")
+    assert (await api.post(url, json={"ticket_id": 501})).status_code == 201

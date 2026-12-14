@@ -9,18 +9,15 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   rightIcon?: React.ReactNode;
 }
 
-export const Input: React.FC<InputProps> = ({
-  label,
-  error,
-  helperText,
-  leftIcon,
-  rightIcon,
-  disabled,
-  style,
-  className,
-  ...props
-}) => {
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input(
+  { label, error, helperText, leftIcon, rightIcon, disabled, style, className, ...props },
+  ref,
+) {
   const [isFocused, setIsFocused] = React.useState(false);
+  // The label and the error/helper line are tied to the input for screen readers.
+  const generatedId = React.useId();
+  const inputId = props.id ?? generatedId;
+  const messageId = `${inputId}-message`;
 
   const inputStyles: React.CSSProperties = {
     background: disabled ? tokens.colors.neutral[100] : tokens.colors.neutral[50],
@@ -83,13 +80,17 @@ export const Input: React.FC<InputProps> = ({
 
   return (
     <div style={{ ...style }} className={className}>
-      {label && <label style={labelStyles}>{label}</label>}
+      {label && <label htmlFor={inputId} style={labelStyles}>{label}</label>}
       <div style={containerStyles}>
         {leftIcon && (
           <div style={{ ...iconStyles, left: tokens.spacing[3] }}>{leftIcon}</div>
         )}
         <input
           {...props}
+          ref={ref}
+          id={inputId}
+          aria-invalid={error ? true : props['aria-invalid']}
+          aria-describedby={error || helperText ? messageId : props['aria-describedby']}
           disabled={disabled}
           style={inputStyles}
           onFocus={(e) => {
@@ -106,8 +107,8 @@ export const Input: React.FC<InputProps> = ({
         )}
       </div>
       {(error || helperText) && (
-        <div style={helperTextStyles}>{error || helperText}</div>
+        <div id={messageId} aria-live="polite" style={helperTextStyles}>{error || helperText}</div>
       )}
     </div>
   );
-};
+});

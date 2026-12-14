@@ -3,8 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../../../hooks/useAuth';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+import { apiPost, apiErrorMessage } from '../../../../lib/api/client';
 
 export default function NewProjectPage() {
   const router = useRouter();
@@ -30,24 +29,12 @@ export default function NewProjectPage() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/projects`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify(formData),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || 'Failed to create project');
-      }
+      await apiPost('/projects', formData, { silent: true });
 
       // Success - redirect to projects page
       router.push('/projects');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create project');
+      setError(apiErrorMessage(err, 'Failed to create project'));
       setLoading(false);
     }
   };

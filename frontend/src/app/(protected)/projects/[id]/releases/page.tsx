@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ButtonCore } from '@/components/ui';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { getReleases, Release } from '@/lib/api/releases';
 import { CreateReleaseModal } from '@/components/CreateReleaseModal';
 import { ReleaseDetailModal } from '@/components/ReleaseDetailModal';
@@ -56,8 +56,9 @@ export default function ReleasesPage() {
   const [releases, setReleases] = useState<Release[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-  const [selectedReleaseId, setSelectedReleaseId] = useState<number | null>(null);
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -74,15 +75,33 @@ export default function ReleasesPage() {
     }
   };
 
-  const handleReleaseClick = (releaseId: number) => {
-    setSelectedReleaseId(releaseId);
-    setIsDetailModalOpen(true);
-  };
+  // The open release modal is driven by the ?releaseId= query param, like the ticket modal's
+  // ?ticketId=, so a release is deep-linkable: opening pushes the id into the URL, closing
+  // removes it, and the browser Back button closes the modal. The URL is the only source of truth.
+  const selectedReleaseId = useMemo(() => {
+    const raw = searchParams.get('releaseId');
+    if (!raw) return null;
+    const n = parseInt(raw, 10);
+    return Number.isNaN(n) ? null : n;
+  }, [searchParams]);
 
-  const handleCloseDetailModal = () => {
-    setIsDetailModalOpen(false);
-    setSelectedReleaseId(null);
-  };
+  const handleReleaseClick = useCallback(
+    (releaseId: number) => {
+      const next = new URLSearchParams(searchParams.toString());
+      next.set('releaseId', String(releaseId));
+      // push (not replace) so Back closes the modal.
+      router.push(`${pathname}?${next.toString()}`, { scroll: false });
+    },
+    [router, pathname, searchParams],
+  );
+
+  const handleCloseDetailModal = useCallback(() => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete('releaseId');
+    const query = next.toString();
+    // replace so closing doesn't leave a forward entry that would reopen it.
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [router, pathname, searchParams]);
 
   useEffect(() => {
     loadReleases();
@@ -829,7 +848,7 @@ export default function ReleasesPage() {
       {/* Modals */}
       {selectedReleaseId && (
         <ReleaseDetailModal
-          isOpen={isDetailModalOpen}
+          isOpen
           onClose={handleCloseDetailModal}
           projectId={projectId}
           releaseId={selectedReleaseId}

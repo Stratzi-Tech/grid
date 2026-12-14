@@ -2,9 +2,11 @@
  * Settings API client for backend integration
  */
 
+import { emitTicketsChanged } from '../ticketEvents';
 import { SharedResource } from './sharedCache';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+import { apiFetch } from './client';
 
 // ========== Types ==========
 
@@ -22,7 +24,19 @@ export interface ProjectSettings {
   };
   created_at: string;
   updated_at?: string;
+  /** Global-admin toggle: project admins may edit tickets and manage member access. */
+  member_access_enabled?: boolean;
 }
+
+/** What a member may do to tickets besides creating them. */
+export interface TicketAccess {
+  edit: boolean;
+  move: boolean;
+  delete: boolean;
+}
+
+/** A member's access before anyone changes it (mirrors MEMBER_DEFAULTS on the server). */
+export const DEFAULT_TICKET_ACCESS: TicketAccess = { edit: false, move: true, delete: false };
 
 export interface WorkflowStatus {
   id: number;
@@ -53,6 +67,8 @@ export interface ProjectMember {
   initials?: string | null;
   is_global_admin?: boolean;
   implicit?: boolean;
+  /** Members and viewers only; null for admins, whose access is fixed by role. */
+  ticket_access?: TicketAccess | null;
 }
 
 export interface NotificationPreferences {
@@ -85,7 +101,7 @@ async function fetchAPI<T>(
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
 
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...options,
     credentials: 'include', // Include cookies for authentication
     headers: {
@@ -94,10 +110,6 @@ async function fetchAPI<T>(
     },
   });
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-    throw new Error(error.detail || `HTTP ${response.status}`);
-  }
 
   // Handle 204 No Content
   if (response.status === 204) {
@@ -118,7 +130,7 @@ export const settingsAPI = {
   // Update project settings
   updateProjectSettings: async (
     projectId: number,
-    data: Partial<Pick<ProjectSettings, 'name' | 'description' | 'visibility' | 'status'>> & {
+    data: Partial<Pick<ProjectSettings, 'name' | 'description' | 'visibility' | 'status' | 'member_access_enabled'>> & {
       project_deadline?: string;
     }
   ): Promise<ProjectSettings> => {
@@ -208,6 +220,16 @@ export const workflowAPI = {
 
 // ========== Labels API ==========
 
+/**
+ * Labels are edited from pickers on any page. Drop the cache again (a read that
+ * started mid-write could have re-stored the old list) and tell open boards to
+ * reload - renames and deletes also change the labels on their cards.
+ */
+function labelsChanged(projectId: number) {
+  labelsCache.invalidate(projectId);
+  emitTicketsChanged(projectId);
+}
+
 export const labelsAPI = {
   // Get all labels
   getLabels: async (projectId: number): Promise<Label[]> => {
@@ -220,10 +242,13 @@ export const labelsAPI = {
     data: { name: string; color?: string; description?: string }
   ): Promise<Label> => {
     labelsCache.invalidate(projectId);
-    return fetchAPI<Label>(`/projects/${projectId}/labels`, {
+    const created = await fetchAPI<Label>(`/projects/${projectId}/labels`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
+    // A new label isn't on any card yet, so open boards have nothing to reload.
+    labelsCache.invalidate(projectId);
+    return created;
   },
 
   // Update label
@@ -233,18 +258,21 @@ export const labelsAPI = {
     data: { name?: string; color?: string; description?: string }
   ): Promise<Label> => {
     labelsCache.invalidate(projectId);
-    return fetchAPI<Label>(`/projects/${projectId}/labels/${labelId}`, {
+    const updated = await fetchAPI<Label>(`/projects/${projectId}/labels/${labelId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
+    labelsChanged(projectId);
+    return updated;
   },
 
   // Delete label
   deleteLabel: async (projectId: number, labelId: number): Promise<void> => {
     labelsCache.invalidate(projectId);
-    return fetchAPI<void>(`/projects/${projectId}/labels/${labelId}`, {
+    await fetchAPI<void>(`/projects/${projectId}/labels/${labelId}`, {
       method: 'DELETE',
     });
+    labelsChanged(projectId);
   },
 };
 
@@ -331,6 +359,19 @@ export const membersAPI = {
         body: JSON.stringify(data),
       }
     );
+  },
+
+  // Change a member's ticket access (edit / move / delete)
+  updateMemberAccess: async (
+    projectId: number,
+    userId: number,
+    data: Partial<TicketAccess>
+  ): Promise<ProjectMember> => {
+    membersCache.invalidate(projectId);
+    return fetchAPI<ProjectMember>(`/projects/${projectId}/members/${userId}/access`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
   },
 
   // Remove member

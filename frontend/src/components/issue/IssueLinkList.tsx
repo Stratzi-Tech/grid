@@ -39,7 +39,6 @@ export default function IssueLinkList({
       await onRemoveLink(linkId);
     } catch (error) {
       console.error('Failed to remove link:', error);
-      alert('Failed to remove link. Please try again.');
     }
   };
 

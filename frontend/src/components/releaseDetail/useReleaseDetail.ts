@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { getRelease, getReleaseTickets, updateRelease, deleteRelease, createDeployment, Release, ReleaseTicket, DeploymentCreateData } from '@/lib/api/releases';
+import { getRelease, getReleaseTickets, addReleaseTickets, removeReleaseTicket, updateRelease, deleteRelease, createDeployment, Release, ReleaseTicket, DeploymentCreateData } from '@/lib/api/releases';
+import { apiErrorMessage } from '@/lib/api/client';
 import { Tab } from './constants';
 
 interface UseReleaseDetailParams {
@@ -24,6 +25,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
   const [isTicketDetailModalOpen, setIsTicketDetailModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isAddTicketsOpen, setIsAddTicketsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [isDeploymentModalOpen, setIsDeploymentModalOpen] = useState(false);
   const [deploymentFormData, setDeploymentFormData] = useState<DeploymentCreateData>({
@@ -46,7 +48,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isEditMode && !isDeploymentModalOpen) {
+      if (e.key === 'Escape' && !isEditMode && !isDeploymentModalOpen && !isAddTicketsOpen) {
         onClose();
       }
     };
@@ -57,7 +59,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
         document.removeEventListener('keydown', handleEscape);
       };
     }
-  }, [isOpen, isEditMode, isDeploymentModalOpen, onClose]);
+  }, [isOpen, isEditMode, isDeploymentModalOpen, isAddTicketsOpen, onClose]);
 
   useEffect(() => {
     if (isOpen && releaseId) {
@@ -66,26 +68,35 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
     }
   }, [isOpen, releaseId]);
 
-  const loadRelease = async () => {
-    setIsLoading(true);
+  /**
+   * `silent` refreshes without flipping the whole modal to its loading state. A refresh after
+   * a small change (removing a ticket, changing the status) used to blank the modal, so it
+   * collapsed to a spinner and sprang back: a flicker for what is a one-line change.
+   */
+  const loadRelease = async (options?: { silent?: boolean }) => {
+    const silent = options?.silent;
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const data = await getRelease(projectId, releaseId);
       setRelease(data);
-      setEditFormData({
-        name: data.name,
-        version: data.version,
-        description: data.description || '',
-        release_notes: data.release_notes || '',
-        release_date: data.release_date ? new Date(data.release_date).toISOString().split('T')[0] : '',
-        git_merge_mr: data.git_merge_mr || '',
-        git_tag: data.git_tag || '',
-        git_branch: data.git_branch || '',
-      });
-    } catch (err: any) {
-      setError(err.message || 'Failed to load release');
+      // A background refresh must not overwrite what is being typed in edit mode.
+      if (!(silent && isEditMode)) {
+        setEditFormData({
+          name: data.name,
+          version: data.version,
+          description: data.description || '',
+          release_notes: data.release_notes || '',
+          release_date: data.release_date ? new Date(data.release_date).toISOString().split('T')[0] : '',
+          git_merge_mr: data.git_merge_mr || '',
+          git_tag: data.git_tag || '',
+          git_branch: data.git_branch || '',
+        });
+      }
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to load release'));
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   };
 
@@ -136,10 +147,37 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
   };
 
   const handleTicketUpdated = () => {
-    loadRelease();
+    loadRelease({ silent: true });
     if (showTickets) {
       loadTickets();
     }
+    onReleaseUpdated?.();
+  };
+
+  // Throws on failure so the dialog can show the reason beside the picker; setting `error`
+  // here would replace the whole modal with the message.
+  const handleAddTickets = async (ticketIds: number[]) => {
+    await addReleaseTickets(projectId, releaseId, ticketIds);
+    // Show what was just added rather than leaving the list collapsed.
+    if (!showTickets) setShowTickets(true);
+    await Promise.all([loadRelease({ silent: true }), loadTickets()]);
+    onReleaseUpdated?.();
+  };
+
+  // The picker hides tickets already in the release, so it needs that list even when collapsed.
+  const openAddTickets = () => {
+    void loadTickets();
+    setIsAddTicketsOpen(true);
+  };
+  const releaseTicketIds = new Set(tickets.map((ticket) => ticket.id));
+
+  // The row goes at once and the count follows; nothing is re-fetched into view, so the list
+  // never empties and springs back. The release is refreshed quietly for its totals.
+  const handleRemoveTicket = async (ticketId: number) => {
+    await removeReleaseTicket(projectId, releaseId, ticketId);
+    setTickets((current) => current.filter((ticket) => ticket.id !== ticketId));
+    setRelease((current) => (current ? { ...current, ticket_count: Math.max(0, current.ticket_count - 1) } : current));
+    void loadRelease({ silent: true });
     onReleaseUpdated?.();
   };
 
@@ -151,11 +189,11 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
 
     try {
       await updateRelease(projectId, releaseId, { status: newStatus as any });
-      await loadRelease();
+      await loadRelease({ silent: true });
       onReleaseUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update release status:', err);
-      setError(err.message || 'Failed to update release status');
+      setError(apiErrorMessage(err, 'Failed to update release status'));
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -205,9 +243,9 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
       await loadRelease();
       setIsEditMode(false);
       onReleaseUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update release:', err);
-      setError(err.message || 'Failed to update release');
+      setError(apiErrorMessage(err, 'Failed to update release'));
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -229,9 +267,9 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
       await deleteRelease(projectId, releaseId);
       onReleaseUpdated?.();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to delete release:', err);
-      setError(err.message || 'Failed to delete release');
+      setError(apiErrorMessage(err, 'Failed to delete release'));
     } finally {
       setIsDeleting(false);
     }
@@ -244,7 +282,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
 
     try {
       await createDeployment(projectId, releaseId, deploymentFormData);
-      await loadRelease();
+      await loadRelease({ silent: true });
       setIsDeploymentModalOpen(false);
       setDeploymentFormData({
         environment: 'dev',
@@ -253,9 +291,9 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
         notes: '',
       });
       onReleaseUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to create deployment:', err);
-      setError(err.message || 'Failed to create deployment');
+      setError(apiErrorMessage(err, 'Failed to create deployment'));
     } finally {
       setIsDeploying(false);
     }
@@ -275,6 +313,12 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
     selectedTicketId,
     isTicketDetailModalOpen,
     isEditMode,
+    isAddTicketsOpen,
+    setIsAddTicketsOpen,
+    openAddTickets,
+    releaseTicketIds,
+    handleAddTickets,
+    handleRemoveTicket,
     activeTab,
     setActiveTab,
     isDeploymentModalOpen,

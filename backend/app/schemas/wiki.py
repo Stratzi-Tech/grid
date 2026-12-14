@@ -1,7 +1,15 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel
+
+
+# Who can see and change a page. Pages saved before this existed have no value and are
+# treated as "everyone_edit", which is how every page behaved until then.
+#   everyone_edit: every project member can view and edit.
+#   everyone_view: every project member can view; only the author can edit.
+#   private:       only the author can view or edit.
+WikiVisibility = Literal["everyone_edit", "everyone_view", "private"]
 
 
 class WikiPageBase(BaseModel):
@@ -20,6 +28,12 @@ class WikiPageCreate(BaseModel):
   content: str = ""
   project_id: Optional[int] = None
   parent_id: Optional[int] = None
+  # New pages start view-only for others; the author can open them up from the page.
+  visibility: WikiVisibility = "everyone_view"
+
+
+class WikiVisibilityUpdate(BaseModel):
+  visibility: WikiVisibility
 
 
 class WikiPageUpdate(BaseModel):
@@ -41,6 +55,9 @@ class WikiPageOut(WikiPageBase):
   updated_by_name: Optional[str] = None
   created_at: str
   updated_at: Optional[str] = None
+  visibility: WikiVisibility = "everyone_edit"
+  # Whether the current user may edit the page (and so its attachments and history).
+  can_edit: bool = True
 
   class Config:
     from_attributes = True

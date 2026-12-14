@@ -9,4 +9,4 @@ from ._shared import *  # noqa: F401,F403
 from ._shared import router  # noqa: F401
 
 # Import endpoint modules for their side effect: registering routes on ``router``.
-from . import core, stages, modules  # noqa: F401,E402
+from . import core, stages, modules, stage_modules  # noqa: F401,E402

@@ -231,3 +231,41 @@ async def test_a_single_type_still_wins_over_the_list(api, mongo_db):
     )
 
     assert [t["id"] for t in resp.json()] == [2]
+
+
+async def test_several_statuses_match_any_of_them(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1, status_id=BACKLOG)
+    await add_ticket(mongo_db, 2, status_id=IN_PROGRESS)
+    await add_ticket(mongo_db, 3, status_id=DONE)
+
+    assert await ids(api, status_ids=[BACKLOG, DONE]) == [1, 3]
+    # One status through the new param behaves like the old single one.
+    assert await ids(api, status_ids=[IN_PROGRESS]) == [2]
+
+
+async def test_several_assignees_match_any_of_them(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1, assignee_email=ALICE["email"])
+    await add_ticket(mongo_db, 2, assignee_email=BEN["email"])
+    await add_ticket(mongo_db, 3, assignee_email=None)
+
+    assert await ids(api, assignee_ids=[ALICE["user_number"], BEN["user_number"]]) == [1, 2]
+    assert await ids(api, assignee_ids=[BEN["user_number"]]) == [2]
+
+
+async def test_several_assignees_plus_unassigned(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1, assignee_email=ALICE["email"])
+    await add_ticket(mongo_db, 2, assignee_email=BEN["email"])
+    await add_ticket(mongo_db, 3, assignee_email=None)
+
+    got = await ids(api, assignee_ids=[ALICE["user_number"]], no_assignee=True)
+    assert got == [1, 3]
+
+
+async def test_unknown_assignee_id_matches_nothing(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1)
+
+    assert await ids(api, assignee_ids=[999]) == []

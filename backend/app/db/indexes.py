@@ -81,6 +81,16 @@ LIFECYCLE_INDEXES: IndexGroup = {
     ([("project_id", 1), ("position", 1)], {}),
     ([("project_id", 1), ("module_number", 1)], {"unique": True, "name": "project_modules_number_unique"}),
   ],
+  # Modules inside one stage, addressed by their own number.
+  "project_stage_modules": [
+    ([("project_id", 1), ("stage_key", 1)], {}),
+    ([("project_id", 1), ("stage_module_number", 1)], {"unique": True, "name": "project_stage_modules_number_unique"}),
+    # A global module is imported into a stage once, even if two clicks race.
+    (
+      [("project_id", 1), ("stage_key", 1), ("global_module_id", 1)],
+      {"unique": True, "name": "project_stage_modules_import_unique", "partialFilterExpression": {"global_module_id": {"$type": "number"}}},
+    ),
+  ],
   # The activity trail, always read newest first for one project.
   "project_lifecycle_events": [
     ([("project_id", 1), ("at", -1)], {}),

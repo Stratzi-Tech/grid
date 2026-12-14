@@ -5,6 +5,7 @@ import { ticketsAPI, TicketBulkUpdateFields, TicketFilters } from '../../../../.
 import { sprintsAPI, Sprint, SprintState } from '../../../../../lib/api/sprints';
 import { membersAPI, ProjectMember, workflowAPI, WorkflowStatus, labelsAPI, Label } from '../../../../../lib/api/settings';
 import { epicsApi, EpicListItem } from '../../../../../lib/api/epics';
+import { apiErrorMessage } from '../../../../../lib/api/client';
 import { BacklogTicket, SprintWithCapacity } from './types';
 import { BACKLOG_PAGE_SIZE } from './constants';
 
@@ -47,29 +48,14 @@ export function useBacklog() {
   const [expandedSprints, setExpandedSprints] = useState<Set<number>>(new Set());
 
   // Filter state
-  const [assigneeFilter, setAssigneeFilter] = useState<number | 'all'>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<(number | 'unassigned')[]>([]);
   const [typeFilter, setTypeFilter] = useState<string | 'all'>('all');
   const [priorityFilter, setPriorityFilter] = useState<string | 'all'>('all');
-  const [statusFilter, setStatusFilter] = useState<number | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<number[]>([]);
   const [epicFilter, setEpicFilter] = useState<number | 'all'>('all');
 
   // Search is sent to the server as `q`; debounce so each keystroke doesn't refetch.
   const [debouncedSearch, setDebouncedSearch] = useState('');
-
-  // Dropdown open state
-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-
-  // Close dropdowns on outside click
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('[data-backlog-dropdown]')) {
-        setOpenDropdown(null);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
 
   // Check for ticketId in query params
   useEffect(() => {
@@ -90,10 +76,12 @@ export function useBacklog() {
   // is applied server-side, so the page never has to hold the whole project.
   const serverFilters = useCallback((): TicketFilters => {
     const f: TicketFilters = { no_sprint: true };
-    if (assigneeFilter !== 'all') f.assignee_id = assigneeFilter;
+    const assigneeIds = assigneeFilter.filter((v): v is number => typeof v === 'number');
+    if (assigneeIds.length) f.assignee_ids = assigneeIds;
+    if (assigneeFilter.includes('unassigned')) f.no_assignee = true;
     if (typeFilter !== 'all') f.type = typeFilter;
     if (priorityFilter !== 'all') f.priority = priorityFilter;
-    if (statusFilter !== 'all') f.status_id = statusFilter;
+    if (statusFilter.length) f.status_ids = statusFilter;
     if (epicFilter !== 'all') f.epic_id = epicFilter;
     if (debouncedSearch.trim()) f.q = debouncedSearch.trim();
     return f;
@@ -124,7 +112,7 @@ export function useBacklog() {
       setPageIndex(index);
     } catch (err) {
       console.error('Failed to load backlog:', err);
-      setError('Failed to load backlog. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to load backlog. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -321,7 +309,6 @@ export function useBacklog() {
       }
     } catch (err) {
       console.error('Bulk update failed:', err);
-      alert('Bulk update failed. Please try again.');
     }
   };
 
@@ -357,7 +344,6 @@ export function useBacklog() {
       await refreshAll();
     } catch (err) {
       console.error('Failed to move ticket to sprint:', err);
-      alert('Failed to move ticket. Please try again.');
     } finally {
       setDraggedTicket(null);
       setDragOverSprint(null);
@@ -372,7 +358,6 @@ export function useBacklog() {
       await refreshAll();
     } catch (err) {
       console.error('Failed to update story points:', err);
-      alert('Failed to update story points. Please try again.');
     } finally {
       setEditingStoryPoints(null);
     }
@@ -421,11 +406,16 @@ export function useBacklog() {
   const filteredEpics = React.useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return epicsList.filter((epic) => {
-      if (assigneeFilter !== 'all' && epic.assignee_id !== assigneeFilter) return false;
+      if (
+        assigneeFilter.length > 0 &&
+        !assigneeFilter.some((a) => (a === 'unassigned' ? epic.assignee_id == null : epic.assignee_id === a))
+      ) {
+        return false;
+      }
       if (epicFilter !== 'all' && epic.id !== epicFilter) return false;
       if (typeFilter !== 'all' && typeFilter !== 'epic') return false;
       if (priorityFilter !== 'all') return false;
-      if (statusFilter !== 'all') return false;
+      if (statusFilter.length > 0) return false;
       if (q && !epic.key.toLowerCase().includes(q) && !epic.title.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -488,8 +478,6 @@ export function useBacklog() {
     setStatusFilter,
     epicFilter,
     setEpicFilter,
-    openDropdown,
-    setOpenDropdown,
     ticketById,
     activeSprints,
     futureSprints,

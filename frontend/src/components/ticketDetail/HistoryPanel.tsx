@@ -31,38 +31,31 @@ export function HistoryPanel({ history }: { history: TicketHistory[] }) {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: 12,
+                  fontSize: 'var(--text-small)',
                   fontWeight: 600,
                   flexShrink: 0,
                 }}
               >
                 {entry.changed_by?.name?.split(' ').map((n) => n[0]).join('').substring(0, 2).toUpperCase()}
               </div>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ marginBottom: 4 }}>
-                  <span style={{ fontWeight: 600, color: tokens.colors.neutral[900], fontSize: 14 }}>
+                  <span style={{ fontWeight: 600, color: tokens.colors.neutral[900], fontSize: 'var(--text-body-lg)' }}>
                     {entry.changed_by?.name}
                   </span>
-                  <span style={{ color: tokens.colors.neutral[500], fontSize: 13, marginLeft: 8 }}>
+                  <span style={{ color: tokens.colors.neutral[500], fontSize: 'var(--text-body)', marginLeft: 8 }}>
                     {new Date(entry.created_at).toLocaleString()}
                   </span>
                 </div>
-                <div style={{ fontSize: 14, color: tokens.colors.neutral[700], lineHeight: 1.5 }}>
-                  {entry.field && (
-                    <>
-                      changed <strong>{entry.field}</strong>
-                      {entry.old_value && (
-                        <>
-                          {' '}from <span style={{ textDecoration: 'line-through', color: tokens.colors.neutral[500] }}>{entry.old_value}</span>
-                        </>
-                      )}
-                      {entry.new_value && (
-                        <>
-                          {' '}to <strong>{entry.new_value}</strong>
-                        </>
-                      )}
+                <div style={{ fontSize: 'var(--text-body-lg)', color: tokens.colors.neutral[700], lineHeight: 1.5 }}>
+                  {entry.field === 'description' ? (
+                    <span>Updated <strong>description</strong></span>
+                  ) : entry.field ? (
+                    <>changed <strong>{entry.field}</strong>
+                      {entry.old_value && <> from <span style={{ textDecoration: 'line-through', color: tokens.colors.neutral[500] }}>{entry.old_value}</span></>}
+                      {entry.new_value && <> to <strong>{entry.new_value}</strong></>}
                     </>
-                  )}
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -74,7 +67,7 @@ export function HistoryPanel({ history }: { history: TicketHistory[] }) {
             padding: '40px',
             textAlign: 'center',
             color: tokens.colors.neutral[500],
-            fontSize: 14,
+            fontSize: 'var(--text-body-lg)',
           }}
         >
           No history available

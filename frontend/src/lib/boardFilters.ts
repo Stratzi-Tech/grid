@@ -14,7 +14,8 @@ export type FilterValue<T> = T | 'all';
 
 export interface BoardFilters {
   search: string;
-  assignee: FilterValue<number>;
+  /** Any of these people (and/or 'unassigned'). Empty means the filter is off. */
+  assignee: (number | 'unassigned')[];
   type: FilterValue<string>;
   epic: FilterValue<number>;
   priority: FilterValue<string>;
@@ -22,11 +23,13 @@ export interface BoardFilters {
   sprint: FilterValue<number>;
   groupBy: 'none' | 'assignee' | 'epic' | 'priority';
   showArchived: boolean;
+  /** Show subtasks as cards of their own, in the column their own status puts them in. */
+  showSubtasks: boolean;
 }
 
 export const DEFAULT_BOARD_FILTERS: BoardFilters = {
   search: '',
-  assignee: 'all',
+  assignee: [],
   type: 'all',
   epic: 'all',
   priority: 'all',
@@ -34,6 +37,7 @@ export const DEFAULT_BOARD_FILTERS: BoardFilters = {
   sprint: 'all',
   groupBy: 'none',
   showArchived: false,
+  showSubtasks: false,
 };
 
 /** Query-string keys this module owns. Anything else in the URL is left untouched. */
@@ -47,6 +51,7 @@ export const BOARD_FILTER_PARAM_KEYS = [
   'sprint',
   'group',
   'archived',
+  'subtasks',
 ] as const;
 
 const GROUP_BY_VALUES: BoardFilters['groupBy'][] = ['none', 'assignee', 'epic', 'priority'];
@@ -55,6 +60,25 @@ function readNumber(raw: string | null): FilterValue<number> {
   if (!raw) return 'all';
   const n = parseInt(raw, 10);
   return isNaN(n) ? 'all' : n;
+}
+
+/**
+ * `assignee=5` (the original single-value form, so old links and remembered filters keep
+ * working) or `assignee=5,7,unassigned`.
+ */
+function readAssignees(raw: string | null): (number | 'unassigned')[] {
+  if (!raw) return [];
+  const out: (number | 'unassigned')[] = [];
+  for (const part of raw.split(',')) {
+    const value = part.trim();
+    if (value === 'unassigned') {
+      if (!out.includes('unassigned')) out.push('unassigned');
+      continue;
+    }
+    const n = parseInt(value, 10);
+    if (!isNaN(n) && !out.includes(n)) out.push(n);
+  }
+  return out;
 }
 
 function readString(raw: string | null): FilterValue<string> {
@@ -66,7 +90,7 @@ export function parseBoardFilters(params: URLSearchParams): BoardFilters {
 
   return {
     search: params.get('q') ?? '',
-    assignee: readNumber(params.get('assignee')),
+    assignee: readAssignees(params.get('assignee')),
     type: readString(params.get('type')),
     epic: readNumber(params.get('epic')),
     priority: readString(params.get('priority')),
@@ -74,6 +98,7 @@ export function parseBoardFilters(params: URLSearchParams): BoardFilters {
     sprint: readNumber(params.get('sprint')),
     groupBy: group && GROUP_BY_VALUES.includes(group) ? group : 'none',
     showArchived: params.get('archived') === '1',
+    showSubtasks: params.get('subtasks') === '1',
   };
 }
 
@@ -90,7 +115,7 @@ export function applyBoardFilters(filters: BoardFilters, base?: URLSearchParams)
   };
 
   set('q', filters.search.trim() ? filters.search : null);
-  set('assignee', filters.assignee === 'all' ? null : String(filters.assignee));
+  set('assignee', filters.assignee.length === 0 ? null : filters.assignee.join(','));
   set('type', filters.type === 'all' ? null : filters.type);
   set('epic', filters.epic === 'all' ? null : String(filters.epic));
   set('priority', filters.priority === 'all' ? null : filters.priority);
@@ -98,19 +123,22 @@ export function applyBoardFilters(filters: BoardFilters, base?: URLSearchParams)
   set('sprint', filters.sprint === 'all' ? null : String(filters.sprint));
   set('group', filters.groupBy === 'none' ? null : filters.groupBy);
   set('archived', filters.showArchived ? '1' : null);
+  set('subtasks', filters.showSubtasks ? '1' : null);
 
   return params;
 }
 
 /**
- * Filters that actually hide issues. groupBy and showArchived are excluded: grouping is a
- * layout choice, and "show archived" reveals issues rather than hiding them - counting
+ * Filters that actually hide issues. groupBy, showArchived and showSubtasks are excluded:
+ * grouping is a layout choice, and the two "show" toggles reveal issues rather than hiding them - counting
  * them would make the "Clear filters" badge lie about why the board looks empty.
  */
-export function activeFilters(filters: BoardFilters): { key: keyof BoardFilters; value: string | number }[] {
-  const active: { key: keyof BoardFilters; value: string | number }[] = [];
+export type ActiveFilterValue = string | number | (string | number)[];
+
+export function activeFilters(filters: BoardFilters): { key: keyof BoardFilters; value: ActiveFilterValue }[] {
+  const active: { key: keyof BoardFilters; value: ActiveFilterValue }[] = [];
   if (filters.search.trim()) active.push({ key: 'search', value: filters.search.trim() });
-  if (filters.assignee !== 'all') active.push({ key: 'assignee', value: filters.assignee });
+  if (filters.assignee.length > 0) active.push({ key: 'assignee', value: filters.assignee });
   if (filters.type !== 'all') active.push({ key: 'type', value: filters.type });
   if (filters.epic !== 'all') active.push({ key: 'epic', value: filters.epic });
   if (filters.priority !== 'all') active.push({ key: 'priority', value: filters.priority });
@@ -128,6 +156,28 @@ export function hasFilterParams(params: URLSearchParams): boolean {
   return BOARD_FILTER_PARAM_KEYS.some((k) => params.has(k));
 }
 
+const BOARD_FILTERS_KEY_PREFIX = 'board_filters_';
+
 export function boardFiltersStorageKey(projectId: number): string {
-  return `board_filters_${projectId}`;
+  return `${BOARD_FILTERS_KEY_PREFIX}${projectId}`;
+}
+
+/**
+ * Forget every project's remembered board filters. Called when the user moves to another
+ * project: the filters are only meant to survive moving around *within* a project (board to
+ * backlog and back). Kept across a project switch they came back much later - open project X
+ * filtered to someone, spend half an hour in Y, return to X - as a board that looked
+ * unexpectedly narrow.
+ */
+export function clearRememberedBoardFilters(): void {
+  try {
+    const stale: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(BOARD_FILTERS_KEY_PREFIX)) stale.push(key);
+    }
+    stale.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // storage blocked: nothing was remembered either
+  }
 }

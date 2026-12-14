@@ -72,7 +72,7 @@ export const readValueStyle: React.CSSProperties = {
   alignItems: 'center',
   gap: 8,
   padding: '6px 8px',
-  fontSize: 13,
+  fontSize: 'var(--text-body)',
   color: tokens.colors.neutral[900],
 };
 export const readEmptyStyle: React.CSSProperties = {

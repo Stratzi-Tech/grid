@@ -1,26 +1,30 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, Copy, Eye, ChevronDown, Check, Archive, ArchiveRestore, Trash2, MoreHorizontal, Link as LinkIcon } from 'lucide-react';
+import { X, Copy, Eye, ChevronDown, ChevronLeft, Check, Archive, ArchiveRestore, Trash2, MoreHorizontal, Link as LinkIcon } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { ButtonCore, useToast } from '../ui';
+import { apiFetch } from '../../lib/api/client';
 import IssueHierarchyBreadcrumb from '../issue/IssueHierarchyBreadcrumb';
 import { PRIORITIES, priorityColor, priorityLabel, type Priority } from '../../lib/priority';
-import { canMoveTo, transitionBlockReason } from '../../lib/statusFlow';
 import { Ticket } from '../../lib/api/tickets';
 import { WorkflowStatus } from '../../lib/api/settings';
 import { EpicListItem } from '../../lib/api/epics';
+import { IssueTypePicker, SWITCHABLE_TYPES, type SwitchableType } from './IssueTypePicker';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 type MenuPos = { top: number; left: number } | null;
 
 interface StickyHeaderProps {
+  /** Phone layout: back arrow on the left, only the essential actions on the right. */
+  compact?: boolean;
   ticket: Ticket;
   projectId: number;
   ticketId: number;
   onClose: () => void;
   isAdmin: boolean;
   isMember: boolean;
+  /** May change ticket fields. Defaults to isAdmin || isMember. */
+  canEdit?: boolean;
   user: { id: number } | null;
   saving: boolean;
   statuses: WorkflowStatus[];
@@ -55,6 +59,7 @@ interface StickyHeaderProps {
   moreMenuRef: React.RefObject<HTMLDivElement | null>;
   handleStatusChange: (newStatusId: number) => void;
   handlePriorityChange: (newPriority: Priority) => void;
+  handleTypeChange: (newType: SwitchableType) => void;
   handleSave: () => void;
   handleToggleArchive: () => void;
   openDeleteConfirm: () => void;
@@ -65,7 +70,8 @@ interface StickyHeaderProps {
 /** The modal's sticky header: issue key/type/breadcrumb, inline status and
  *  priority pickers, and the actions row (copy, watch, more-menu, save, close). */
 export function StickyHeader({
-  ticket, projectId, ticketId, onClose, isAdmin, isMember, user, saving,
+  compact = false,
+  ticket, projectId, ticketId, onClose, isAdmin, isMember, canEdit: canEditProp, user, saving,
   statuses, epics, editStatusId, editPriority, parentTicket, currentStatusColor,
   canDelete, hasChanges,
   showStatusDropdown, setShowStatusDropdown, showPriorityDropdown, setShowPriorityDropdown,
@@ -74,10 +80,29 @@ export function StickyHeader({
   statusMenuPos, setStatusMenuPos, priorityMenuPos, setPriorityMenuPos,
   statusButtonRef, statusDropdownRef, statusMenuRef,
   priorityButtonRef, priorityDropdownRef, priorityMenuRef, moreMenuRef,
-  handleStatusChange, handlePriorityChange, handleSave, handleToggleArchive,
+  handleStatusChange, handlePriorityChange, handleTypeChange, handleSave, handleToggleArchive,
   openDeleteConfirm, handleNavigateToIssue, loadTicketData,
 }: StickyHeaderProps) {
+  const canEdit = canEditProp ?? (isAdmin || isMember);
   const toast = useToast();
+  const isWatching = Boolean(ticket.watchers?.some((w: any) => w.user_id === user?.id));
+  const toggleWatch = async () => {
+    try {
+      await apiFetch(`/projects/${projectId}/issues/${ticketId}/watch`, { method: isWatching ? 'DELETE' : 'POST' });
+      loadTicketData({ silent: true });
+    } catch {
+      // The global toast has already said why; the button keeps its old state.
+    }
+  };
+  const copyLink = async () => {
+    const url = `${window.location.origin}/projects/${projectId}/board?ticketId=${ticketId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Ticket link copied to clipboard');
+    } catch {
+      window.prompt('Copy this link:', url);
+    }
+  };
   return (
             <div
               style={{
@@ -92,41 +117,41 @@ export function StickyHeader({
               {/* Top Header Row */}
               <div
                 style={{
-                  padding: '16px 32px',
+                  padding: compact ? '8px 8px 8px 4px' : '16px 32px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  minHeight: 60,
+                  minHeight: compact ? 52 : 60,
                 }}
               >
                 {/* Left: Issue Key + Type + Breadcrumb */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, overflow: 'hidden' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: compact ? 8 : 12, flex: 1, minWidth: 0, overflow: 'hidden' }}>
+                  {compact && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close ticket"
+                      style={{ width: 40, height: 40, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: tokens.colors.neutral[700], cursor: 'pointer', borderRadius: 8 }}
+                    >
+                      <ChevronLeft size={22} />
+                    </button>
+                  )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {/* Issue Type Badge */}
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        backgroundColor: ticket.status_color ? `${ticket.status_color}20` : tokens.colors.info[100],
-                        color: ticket.status_color ?? tokens.colors.info[600],
-                        fontSize: 11,
-                        fontWeight: 700,
-                        letterSpacing: '0.04em',
-                        textTransform: 'uppercase',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {ticket.type ?? 'task'}
-                    </span>
+                    <IssueTypePicker
+                      type={ticket.type ?? 'task'}
+                      editable={canEdit && (SWITCHABLE_TYPES as readonly string[]).includes(ticket.type ?? 'task')}
+                      saving={saving}
+                      onChange={handleTypeChange}
+                    />
 
                     {/* Issue Key */}
                     <span
                       style={{
-                        fontSize: 14,
+                        fontSize: 'var(--text-body-lg)',
                         fontWeight: 600,
                         color: tokens.colors.neutral[700],
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       {ticket.key}
@@ -134,7 +159,7 @@ export function StickyHeader({
                   </div>
 
                   {/* Breadcrumb */}
-                  {(() => {
+                  {!compact && (() => {
                     const breadcrumbItems: Array<{
                       id: number;
                       key: string;
@@ -171,141 +196,8 @@ export function StickyHeader({
                     ) : null;
                   })()}
 
-                  {/* Status Dropdown - Inline */}
-                  <div style={{ position: 'relative' }} ref={statusDropdownRef}>
-                    {isAdmin || isMember ? (
-                      <button
-                        ref={statusButtonRef}
-                        onClick={() => {
-                          if (!showStatusDropdown) {
-                            const rect = statusButtonRef.current?.getBoundingClientRect();
-                            if (rect) setStatusMenuPos({ top: rect.bottom + 4, left: rect.left });
-                          }
-                          setShowStatusDropdown(!showStatusDropdown);
-                          setShowPriorityDropdown(false);
-                          setShowAssigneeDropdown(false);
-                          setShowLabelsDropdown(false);
-                          setShowEpicDropdown(false);
-                          setShowSprintDropdown(false);
-                        }}
-                        style={{
-                          padding: '5px 10px 5px 9px',
-                          borderRadius: 6,
-                          border: `1px solid ${currentStatusColor}33`,
-                          backgroundColor: `${currentStatusColor}14`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 7,
-                          cursor: 'pointer',
-                          fontSize: 13,
-                          fontWeight: 550,
-                          color: tokens.colors.neutral[900],
-                          transition: 'background-color 0.12s',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = `${currentStatusColor}24`;
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = `${currentStatusColor}14`;
-                        }}
-                      >
-                        <span
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            background: currentStatusColor,
-                            flexShrink: 0,
-                          }}
-                        />
-                        <span>{statuses.find((s) => s.id === editStatusId)?.name || ticket.status_name}</span>
-                        <ChevronDown size={13} style={{ opacity: 0.5 }} />
-                      </button>
-                    ) : (
-                      <span
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          backgroundColor: tokens.colors.neutral[100],
-                          fontSize: 13,
-                          fontWeight: 500,
-                          color: tokens.colors.neutral[700],
-                        }}
-                      >
-                        {ticket.status_name}
-                      </span>
-                    )}
-                    {showStatusDropdown && statusMenuPos && createPortal(
-                      <div
-                        ref={statusMenuRef}
-                        style={{
-                          position: 'fixed',
-                          top: statusMenuPos.top,
-                          left: statusMenuPos.left,
-                          minWidth: 180,
-                          backgroundColor: 'white',
-                          border: `1px solid ${tokens.colors.neutral[300]}`,
-                          borderRadius: 8,
-                          boxShadow: tokens.shadows.lg,
-                          zIndex: 100000,
-                          maxHeight: 240,
-                          overflowY: 'auto',
-                        }}
-                      >
-                        {statuses.map((status) => {
-                          const isCurrentOpt = editStatusId === status.id;
-                          const allowedOpt =
-                            isCurrentOpt ||
-                            canMoveTo(statuses, editStatusId, status.id, ticket.pre_block_status_id);
-                          const reasonOpt = allowedOpt
-                            ? undefined
-                            : transitionBlockReason(statuses, editStatusId, status.id, ticket.pre_block_status_id) || undefined;
-                          return (
-                            <button
-                              key={status.id}
-                              onClick={() => {
-                                if (allowedOpt) handleStatusChange(status.id);
-                              }}
-                              disabled={!allowedOpt && !isCurrentOpt}
-                              title={reasonOpt}
-                              style={{
-                                width: '100%',
-                                padding: '10px 12px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 8,
-                                backgroundColor: isCurrentOpt ? tokens.colors.primary[50] : 'white',
-                                border: 'none',
-                                cursor: allowedOpt && !isCurrentOpt ? 'pointer' : 'not-allowed',
-                                fontSize: 13,
-                                textAlign: 'left',
-                                color: allowedOpt ? tokens.colors.neutral[900] : tokens.colors.neutral[400],
-                                opacity: allowedOpt || isCurrentOpt ? 1 : 0.7,
-                              }}
-                              onMouseEnter={(e) => {
-                                if (!isCurrentOpt && allowedOpt) {
-                                  e.currentTarget.style.backgroundColor = tokens.colors.neutral[50];
-                                }
-                              }}
-                              onMouseLeave={(e) => {
-                                if (!isCurrentOpt) {
-                                  e.currentTarget.style.backgroundColor = 'white';
-                                }
-                              }}
-                            >
-                              {isCurrentOpt && <Check size={14} color={tokens.colors.primary[600]} />}
-                              <span>{status.name}</span>
-                            </button>
-                          );
-                        })}
-                      </div>,
-                      document.body
-                    )}
-                  </div>
-
-                  {/* Priority Dropdown - Inline */}
                   <div style={{ position: 'relative' }} ref={priorityDropdownRef}>
-                    {isAdmin || isMember ? (
+                    {canEdit ? (
                       <button
                         ref={priorityButtonRef}
                         onClick={() => {
@@ -329,7 +221,7 @@ export function StickyHeader({
                           alignItems: 'center',
                           gap: 6,
                           cursor: 'pointer',
-                          fontSize: 13,
+                          fontSize: 'var(--text-body)',
                           fontWeight: 500,
                           color: tokens.colors.neutral[700],
                           transition: 'all 0.15s',
@@ -360,7 +252,7 @@ export function StickyHeader({
                           padding: '6px 12px',
                           borderRadius: 6,
                           backgroundColor: tokens.colors.neutral[100],
-                          fontSize: 13,
+                          fontSize: 'var(--text-body)',
                           fontWeight: 500,
                           color: tokens.colors.neutral[700],
                           display: 'flex',
@@ -409,7 +301,7 @@ export function StickyHeader({
                               backgroundColor: editPriority === priority ? tokens.colors.primary[50] : 'white',
                               border: 'none',
                               cursor: 'pointer',
-                              fontSize: 13,
+                              fontSize: 'var(--text-body)',
                               textAlign: 'left',
                               color: tokens.colors.neutral[900],
                             }}
@@ -446,16 +338,8 @@ export function StickyHeader({
                 {/* Right: Actions */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   {/* Copy link: one click beats hand-selecting the URL from the address bar. */}
-                  <button
-                    onClick={async () => {
-                      const url = `${window.location.origin}/projects/${projectId}/board?ticketId=${ticketId}`;
-                      try {
-                        await navigator.clipboard.writeText(url);
-                        toast.success('Ticket link copied to clipboard');
-                      } catch {
-                        window.prompt('Copy this link:', url);
-                      }
-                    }}
+                  {!compact && <button
+                    onClick={copyLink}
                     title="Copy link to this ticket"
                     aria-label="Copy link to this ticket"
                     style={{
@@ -478,31 +362,24 @@ export function StickyHeader({
                     }}
                   >
                     <LinkIcon size={16} />
-                  </button>
+                  </button>}
 
-                  {/* Watch Button */}
-                  {(isAdmin || isMember) && (
+                  {/* Watch Button: blue "Unwatch" while watching, plain "Watch" otherwise */}
+                  {/* Phones: Watch moves into the ⋯ menu to leave room for the key and priority. */}
+                  {!compact && (isAdmin || isMember) && (() => {
+                    const restBackground = isWatching ? tokens.colors.primary[50] : 'white';
+                    return (
                     <button
-                      onClick={async () => {
-                        try {
-                          const isWatching = ticket.watchers?.some((w: any) => w.user_id === user?.id);
-                          const endpoint = `${API_URL}/projects/${projectId}/issues/${ticketId}/watch`;
-                          await fetch(endpoint, {
-                            method: isWatching ? 'DELETE' : 'POST',
-                            credentials: 'include',
-                          });
-                          loadTicketData({ silent: true });
-                        } catch (error) {
-                          console.error('Error updating watchers:', error);
-                        }
-                      }}
+                      onClick={toggleWatch}
+                      aria-label={isWatching ? 'Unwatch' : 'Watch'}
+                      aria-pressed={isWatching}
                       style={{
-                        padding: '6px 12px',
+                        padding: compact ? 8 : '6px 12px',
                         borderRadius: 6,
-                        border: `1px solid ${tokens.colors.neutral[300]}`,
-                        backgroundColor: 'white',
-                        color: tokens.colors.neutral[700],
-                        fontSize: 13,
+                        border: `1px solid ${isWatching ? tokens.colors.primary[300] : tokens.colors.neutral[300]}`,
+                        backgroundColor: restBackground,
+                        color: isWatching ? tokens.colors.primary[600] : tokens.colors.neutral[700],
+                        fontSize: 'var(--text-body)',
                         fontWeight: 500,
                         cursor: 'pointer',
                         display: 'flex',
@@ -511,16 +388,17 @@ export function StickyHeader({
                         transition: 'all 0.15s',
                       }}
                       onMouseEnter={(e) => {
-                        e.currentTarget.style.backgroundColor = tokens.colors.neutral[50];
+                        e.currentTarget.style.backgroundColor = isWatching ? tokens.colors.primary[100] : tokens.colors.neutral[50];
                       }}
                       onMouseLeave={(e) => {
-                        e.currentTarget.style.backgroundColor = 'white';
+                        e.currentTarget.style.backgroundColor = restBackground;
                       }}
                     >
-                      <Eye size={14} />
-                      {ticket.watchers?.some((w: any) => w.user_id === user?.id) ? 'Watching' : 'Watch'}
+                      <Eye size={compact ? 16 : 14} />
+                      {!compact && (isWatching ? 'Unwatch' : 'Watch')}
                     </button>
-                  )}
+                    );
+                  })()}
 
                   {/* Clone / Archive / Delete live behind one menu. As five peer
                       buttons — with Delete red and permanently visible — the header
@@ -566,6 +444,20 @@ export function StickyHeader({
                         >
                           {[
                             {
+                              label: isWatching ? 'Unwatch' : 'Watch',
+                              icon: <Eye size={14} />,
+                              run: () => { void toggleWatch(); },
+                              show: compact,
+                              danger: false,
+                            },
+                            {
+                              label: 'Copy link',
+                              icon: <LinkIcon size={14} />,
+                              run: () => { void copyLink(); },
+                              show: compact,
+                              danger: false,
+                            },
+                            {
                               label: 'Clone issue',
                               icon: <Copy size={14} />,
                               run: () => setShowCloneModal(true),
@@ -576,7 +468,7 @@ export function StickyHeader({
                               label: ticket.archived ? 'Unarchive' : 'Archive',
                               icon: ticket.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />,
                               run: handleToggleArchive,
-                              show: true,
+                              show: canEdit,
                               danger: false,
                             },
                             {
@@ -604,7 +496,7 @@ export function StickyHeader({
                                   padding: '8px 12px',
                                   border: 'none',
                                   background: 'none',
-                                  fontSize: 13,
+                                  fontSize: 'var(--text-body)',
                                   fontFamily: 'inherit',
                                   textAlign: 'left',
                                   cursor: 'pointer',
@@ -629,7 +521,7 @@ export function StickyHeader({
                   {/* Save Button — only present when there is a change to commit.
                       Hidden while the Details rail is in edit mode, which shows its
                       own Save/Cancel and would otherwise give two Save buttons. */}
-                  {(isAdmin || isMember) && (hasChanges() || saving) && (
+                  {canEdit && (hasChanges() || saving) && (
                     <ButtonCore
                       variant="primary"
                       size="sm"
@@ -641,8 +533,8 @@ export function StickyHeader({
                     </ButtonCore>
                   )}
 
-                  {/* Close Button */}
-                  <button
+                  {/* Close Button (the phone layout has a back arrow instead) */}
+                  {!compact && <button
                     onClick={onClose}
                     style={{
                       background: 'none',
@@ -666,7 +558,7 @@ export function StickyHeader({
                     }}
                   >
                     <X size={20} />
-                  </button>
+                  </button>}
                 </div>
               </div>
             </div>

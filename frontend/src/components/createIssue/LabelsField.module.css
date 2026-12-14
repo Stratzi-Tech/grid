@@ -1,0 +1,7 @@
+.field { min-width: 0; } .label { display: block; font-size: var(--text-small); font-weight: 600; color: #5e6c84; margin-bottom: 8px; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 36px; padding: 5px 6px; background: white; border: 1px solid #dfe4ec; border-radius: 7px; cursor: pointer; transition: border-color .15s; }
+.chips:hover { border-color: #b3bac5; } .chips:focus-within { border-color: #0052cc; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px 3px 8px; font-size: var(--text-caption); border-radius: 5px; max-width: 100%; }
+.chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chip button { display: flex; padding: 2px; border: 0; color: inherit; background: transparent; opacity: .7; cursor: pointer; border-radius: 3px; } .chip button:hover { background: #00000010; opacity: 1; }
+.add { display: inline-flex; align-items: center; gap: 5px; padding: 4px; border: 0; background: transparent; color: #7a869a; font-size: var(--text-small); cursor: pointer; border-radius: 4px; } .chips:hover .add { color: #0052cc; }
+.menu { background: #fff; border: 1px solid #dfe4ec; border-radius: 10px; box-shadow: 0 12px 30px #091e4226; overflow: hidden; } .add:focus-visible, .chip button:focus-visible { outline: 2px solid #4c9aff; outline-offset: 2px; }

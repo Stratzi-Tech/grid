@@ -39,6 +39,10 @@ export interface BulkActionBarProps {
   onArchive?: () => Promise<void> | void;
   /** Delete the selected issues. The caller owns the confirmation. */
   onDelete?: () => void;
+  /** Field actions (assign, priority, labels, sprint, epic). Default true. */
+  canEdit?: boolean;
+  /** The Status action. Default true. */
+  canMove?: boolean;
 }
 
 const PRIORITY_OPTIONS: { id: NonNullable<TicketBulkUpdateFields['priority']>; name: string }[] =
@@ -67,6 +71,8 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
   emphasizeSprint = false,
   onArchive,
   onDelete,
+  canEdit = true,
+  canMove = true,
 }) => {
   const [open, setOpen] = useState<ActionKind | null>(null);
   const [labelInput, setLabelInput] = useState('');
@@ -105,7 +111,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
     borderRadius: 3,
     background: COLORS.bg,
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 'var(--text-body)',
     fontWeight: 500,
     cursor: 'pointer',
     display: 'inline-flex',
@@ -132,7 +138,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
 
   const itemBase: React.CSSProperties = {
     padding: '6px 12px',
-    fontSize: 13,
+    fontSize: 'var(--text-body)',
     cursor: 'pointer',
     color: COLORS.textPrimary,
     whiteSpace: 'nowrap',
@@ -339,7 +345,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
               padding: '6px 8px',
               border: `1px solid ${COLORS.border}`,
               borderRadius: 3,
-              fontSize: 13,
+              fontSize: 'var(--text-body)',
               outline: 'none',
               fontFamily: tokens.fontFamily.sans,
             }}
@@ -446,9 +452,12 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
   );
 
   // Order with sprint emphasis on backlog
-  const actionButtons = emphasizeSprint
+  const allButtons = emphasizeSprint
     ? [SprintButton, AssignButton, StatusButton, PriorityButton, AddLabelButton, RemoveLabelButton, EpicButton]
     : [AssignButton, StatusButton, PriorityButton, AddLabelButton, RemoveLabelButton, SprintButton, EpicButton];
+  // Status needs "move"; every other field action needs "edit".
+  const actionButtons = allButtons.filter((button) =>
+    button === StatusButton ? canMove : canEdit);
 
   return (
     <div
@@ -472,7 +481,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
     >
       <div
         style={{
-          fontSize: 13,
+          fontSize: 'var(--text-body)',
           fontWeight: 600,
           color: COLORS.textPrimary,
           paddingRight: 12,
@@ -537,7 +546,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
         )}
       </div>
       {applying && (
-        <div style={{ marginLeft: 'auto', fontSize: 12, color: COLORS.textSecondary }}>Applying…</div>
+        <div style={{ marginLeft: 'auto', fontSize: 'var(--text-small)', color: COLORS.textSecondary }}>Applying…</div>
       )}
     </div>
   );

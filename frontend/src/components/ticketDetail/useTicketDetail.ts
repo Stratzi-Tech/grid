@@ -8,14 +8,19 @@ import { tokens } from '../../design-system/tokens';
 import { priorityColor, priorityLabel, PRIORITIES, type Priority } from '../../lib/priority';
 import { todayLocal } from '../../lib/date';
 import { sanitizeHtml } from '../../lib/sanitize';
+import { API_BASE_URL, apiDelete, apiErrorMessage, apiGet, apiPost } from '../../lib/api/client';
+import { splitAttachments } from '../../lib/attachments';
+import { hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
+import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
 import TicketComments from '../TicketComments';
 import { Select, ButtonCore } from '../ui';
 import { Avatar } from '../../design-system/components';
 import { useAuth } from '../../hooks/useAuth';
+import { useTicketPermissions } from '../../hooks/useProjectContext';
 import { workflowAPI, WorkflowStatus, membersAPI, ProjectMember, labelsAPI, Label } from '../../lib/api/settings';
 import { epicsApi, EpicListItem } from '../../lib/api/epics';
 import { sprintsAPI, Sprint } from '../../lib/api/sprints';
-import RichTextEditor from '../RichTextEditor';
+import type { DescriptionSaveState } from './DescriptionSection';
 import { ConfirmDialog, useToast } from '../ui';
 import CreateIssueModal from '../CreateIssueModal';
 import DoneEvidenceModal, { EVIDENCE_REQUIRED_STATUS_NAMES } from '../DoneEvidenceModal';
@@ -27,10 +32,6 @@ import WorklogModal from '../time/WorklogModal';
 import { issueLinksAPI, IssueLinkGrouped } from '../../lib/api/issue-links';
 import { Worklog } from '../time/WorklogList';
 import { canMoveTo, transitionBlockReason } from '../../lib/statusFlow';
-
-// Backend origin, with a localhost fallback so direct fetch() calls don't resolve
-// to `undefined/...` when NEXT_PUBLIC_API_URL isn't set (e.g. local dev).
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 interface TicketDetailModalProps {
   isOpen: boolean;
@@ -72,11 +73,31 @@ export function useTicketDetail({
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
+  const inlineUploadCount = useRef(0);
+  let trackInlineImage: (attachmentId: string) => void = () => undefined;
+  const addInlineImage = async (file: File): Promise<InlineImageResult> => {
+    if (!canEdit) throw new Error('You cannot edit this ticket.');
+    if (file.size > 10 * 1024 * 1024) throw new Error('That image is larger than 10 MB.');
+    inlineUploadCount.current += 1; setUploadingScreenshot(true);
+    try {
+      const data = new FormData(); data.append('files',file,file.name || `screenshot-${Date.now()}.png`);
+      const result = await ticketsAPI.uploadFiles(projectId,ticketId,data);
+      const saved = result.files[0];
+      if (!saved) throw new Error('The screenshot could not be saved.');
+      setFiles(previous => previous.some(value => value.id === saved.id) ? previous : [...previous,saved]);
+      trackInlineImage(String(saved.id));
+      return { src:`${API_BASE_URL}/projects/${projectId}/tickets/${ticketId}/files/${saved.id}/download?inline=1`, alt:saved.filename, attachmentId:String(saved.id) };
+    } finally { inlineUploadCount.current -= 1; setUploadingScreenshot(inlineUploadCount.current > 0); }
+  };
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // For editing fields
   const { user, isAdmin, isMember, loading: authLoading } = useAuth();
+  // Ticket permissions on this project (the API enforces the same rules).
+  const ticketPerms = useTicketPermissions(projectId);
+  const canEdit = (isAdmin || isMember) && ticketPerms.edit;
+  const canMove = (isAdmin || isMember) && ticketPerms.move;
   const toast = useToast();
   const [statuses, setStatuses] = useState<WorkflowStatus[]>([]);
   const [members, setMembers] = useState<ProjectMember[]>([]);
@@ -107,7 +128,6 @@ export function useTicketDetail({
   const [showEpicDropdown, setShowEpicDropdown] = useState(false);
   const [showSprintDropdown, setShowSprintDropdown] = useState(false);
   const [showCloneModal, setShowCloneModal] = useState(false);
-  const [editingDescription, setEditingDescription] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
@@ -140,7 +160,13 @@ export function useTicketDetail({
   // Bumped whenever a nested subtask modal reports a change, so SubtaskList (which
   // owns its own fetched state) re-fetches and reflects edits made inside that modal.
   const [subtaskRefreshKey, setSubtaskRefreshKey] = useState(0);
+  // Bumped when a comment is added outside TicketComments (the evidence prompt on a status
+  // move), so the comments panel — which owns its own fetched list — re-fetches and shows it.
+  const [commentsRefreshKey, setCommentsRefreshKey] = useState(0);
   const [parentTicket, setParentTicket] = useState<Ticket | null>(null);
+  // The parent fetch isn't awaited, so a late answer must not land on a different ticket.
+  const ticketIdRef = useRef(ticketId);
+  ticketIdRef.current = ticketId;
 
   // Refs for dropdown click-outside handling
   const statusDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +188,10 @@ export function useTicketDetail({
   // Close modal on Escape key and handle paste events + keyboard shortcuts
   useEffect(() => {
     const handleKeyboard = (e: KeyboardEvent) => {
+      // A nested subtask modal is on top and owns the keyboard (Escape closes only it).
+      if (selectedSubtaskId !== null) return;
+      // Inline field/dialog editors own their Escape and Enter interactions.
+      if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('[data-ticket-field-editor], [data-link-editor]')) return;
       // Escape to close
       if (e.key === 'Escape') {
         onClose();
@@ -173,7 +203,7 @@ export function useTicketDetail({
       const isInInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
 
       // Cmd/Ctrl + Enter to save and close
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && (isAdmin || isMember)) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canEdit) {
         e.preventDefault();
         handleSave();
         return;
@@ -183,24 +213,22 @@ export function useTicketDetail({
       if (isInInput) return;
 
       // E to edit description
-      if (e.key === 'e' && (isAdmin || isMember)) {
+      if (e.key === 'e' && canEdit) {
         e.preventDefault();
-        const descriptionField = document.querySelector('textarea[placeholder*="description"]') as HTMLTextAreaElement;
-        if (descriptionField) {
-          descriptionField.focus();
-        }
+        const descriptionField = document.querySelector('[data-ticket-description] .ProseMirror') as HTMLElement | null;
+        descriptionField?.focus();
         return;
       }
 
       // A to assign to me
-      if (e.key === 'a' && (isAdmin || isMember) && user) {
+      if (e.key === 'a' && canEdit && user) {
         e.preventDefault();
         setEditAssigneeId(user.id);
         return;
       }
 
       // I to toggle status dropdown (for sprint-like interaction)
-      if (e.key === 'i' && (isAdmin || isMember)) {
+      if (e.key === 'i' && canMove) {
         e.preventDefault();
         setShowStatusDropdown((prev) => !prev);
         return;
@@ -208,6 +236,7 @@ export function useTicketDetail({
     };
 
     const handlePaste = async (e: ClipboardEvent) => {
+      if (e.defaultPrevented || selectedSubtaskId !== null) return;
       // Only allow paste if user has permissions
       if (!isAdmin && !isMember) return;
 
@@ -265,7 +294,6 @@ export function useTicketDetail({
           setFiles(freshFiles);
         } catch (err) {
           console.error('Failed to upload pasted images:', err);
-          toast.error('Failed to upload pasted screenshots. Please try again.');
         } finally {
           setUploadingScreenshot(false);
         }
@@ -281,7 +309,22 @@ export function useTicketDetail({
       };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, onClose, isAdmin, isMember, projectId, ticketId, user]);
+  }, [isOpen, onClose, isAdmin, isMember, canEdit, canMove, projectId, ticketId, user, selectedSubtaskId]);
+
+  // Keep ?ticketId= (when the page uses it) pointing at the ticket on top: the nested
+  // subtask while it is open, this ticket again once it closes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get('ticketId');
+    const next = String(selectedSubtaskId ?? ticketId);
+    if (current === null || current === next) return;
+    url.searchParams.set('ticketId', next);
+    // The native method, not window.history.replaceState: Next patches that one to sync
+    // useSearchParams, which re-rendered the whole board (~0.5s) and retargeted its root
+    // modal. Keep history.state so Next's back/forward data survives.
+    History.prototype.replaceState.call(window.history, window.history.state, '', url.toString());
+  }, [isOpen, selectedSubtaskId, ticketId]);
 
   useEffect(() => {
     if (isOpen && ticketId) {
@@ -321,10 +364,8 @@ export function useTicketDetail({
         epicsApi.listEpics(projectId).catch(() => []),
         sprintsAPI.getSprints(projectId).catch(() => []),
         ticketsAPI.getHistory(projectId, ticketId).catch(() => []),
-        fetch(`${API_URL}/projects/${projectId}/issues/${ticketId}/watchers`, {
-          credentials: 'include',
-        })
-          .then((r) => (r.ok ? r.json() : []))
+        // Optional panel data: a failure here must not block the modal, so it is silent.
+        apiGet<NonNullable<Ticket['watchers']>>(`/projects/${projectId}/issues/${ticketId}/watchers`, { silent: true })
           .catch(() => []),
         issueLinksAPI.list(projectId, ticketId).catch(() => ({
           blocks: [],
@@ -333,10 +374,7 @@ export function useTicketDetail({
           duplicates: [],
           duplicated_by: [],
         })),
-        fetch(`${API_URL}/projects/${projectId}/issues/${ticketId}/worklogs`, {
-          credentials: 'include',
-        })
-          .then((r) => (r.ok ? r.json() : []))
+        apiGet<Worklog[]>(`/projects/${projectId}/issues/${ticketId}/worklogs`, { silent: true })
           .catch(() => []),
       ]);
 
@@ -351,15 +389,16 @@ export function useTicketDetail({
       setIssueLinks(linksData);
       setWorklogs(worklogsData);
 
-      // Fetch parent ticket if this is a subtask
+      // Fetch parent ticket if this is a subtask. Not awaited: only the breadcrumb needs it,
+      // so it must not hold the whole modal on its spinner for another round trip.
       if (ticketData.parent_id) {
-        try {
-          const parentData = await ticketsAPI.getTicket(projectId, ticketData.parent_id);
-          setParentTicket(parentData);
-        } catch (err) {
-          console.error('Failed to load parent ticket:', err);
-          setParentTicket(null);
-        }
+        const forTicket = ticketId;
+        ticketsAPI.getTicket(projectId, ticketData.parent_id)
+          .then((parent) => { if (ticketIdRef.current === forTicket) setParentTicket(parent); })
+          .catch((err) => {
+            console.error('Failed to load parent ticket:', err);
+            if (ticketIdRef.current === forTicket) setParentTicket(null);
+          });
       } else {
         setParentTicket(null);
       }
@@ -367,7 +406,6 @@ export function useTicketDetail({
       // Populate edit states
       setEditTitle(ticketData.title);
       setEditDescription(ticketData.description || '');
-      setEditingDescription(false);
       setEditPriority(ticketData.priority);
       setEditAssigneeId(ticketData.assignee?.id || null);
       setEditStatusId(ticketData.status_id);
@@ -385,7 +423,7 @@ export function useTicketDetail({
       setEditMergeRequestUrl(ticketData.merge_request_url || '');
       setMrError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load ticket details');
+      setError(apiErrorMessage(err, 'Failed to load ticket details'));
     } finally {
       setLoading(false);
     }
@@ -418,10 +456,82 @@ export function useTicketDetail({
     return false;
   };
 
+  // ---- Description autosave ----------------------------------------------------------
+  // The description saves as you type (a second after you pause), like the wiki. The header's
+  // Save button is still there for every other field and also sends whatever is waiting.
+  const [descriptionSaveState, setDescriptionSaveState] = useState<DescriptionSaveState>('saved');
+  const descriptionSavingRef = useRef(false);
+  const latestRef = useRef({ ticket, editDescription });
+  latestRef.current = { ticket, editDescription };
+
+  const saveDescription = useCallback(async () => {
+    const { ticket: current, editDescription: text } = latestRef.current;
+    if (!current || descriptionSavingRef.current || hasPendingImages(text)) return;
+    if (text === (current.description || '')) {
+      setDescriptionSaveState('saved');
+      return;
+    }
+    descriptionSavingRef.current = true;
+    setDescriptionSaveState('saving');
+    try {
+      await ticketsAPI.updateTicket(projectId, current.id, { description: text });
+      // Record it on the local copy so it no longer counts as an unsaved change. If more was
+      // typed while this was in flight, the effect below sees the difference and saves again.
+      setTicket((prev) => (prev && prev.id === current.id ? { ...prev, description: text } : prev));
+      setDescriptionSaveState('saved');
+    } catch (err) {
+      console.error('Failed to save description:', err);
+      setDescriptionSaveState('error');
+    } finally {
+      descriptionSavingRef.current = false;
+    }
+  }, [projectId]);
+
+  const ticketLoaded = !!ticket;
+  const savedDescription = ticket?.description || '';
+  const savedTicketId = ticket?.id;
+  useEffect(() => {
+    if (!ticketLoaded || !canEdit) return;
+    if (editDescription === savedDescription) {
+      setDescriptionSaveState((state) => (state === 'error' ? state : 'saved'));
+      return;
+    }
+    setDescriptionSaveState((state) => (state === 'saving' ? state : 'dirty'));
+    const timer = window.setTimeout(() => void saveDescription(), 1000);
+    return () => window.clearTimeout(timer);
+  }, [editDescription, savedDescription, savedTicketId, ticketLoaded, canEdit, saveDescription]);
+
+  // Opening another ticket, or leaving: send what is waiting for the one being left.
+  useEffect(
+    () => () => {
+      void saveDescription();
+    },
+    [ticketId, saveDescription],
+  );
+
+  const retryDescriptionSave = useCallback(() => void saveDescription(), [saveDescription]);
+
   // Priority changes save immediately (inline edit) rather than waiting for the
   // main Save button — this is the field users most often expect to "just stick".
+  /** Switch between Story / Task / Bug. Optimistic; reverts if the save fails (the API layer toasts why). */
+  const handleTypeChange = async (newType: 'story' | 'task' | 'bug') => {
+    if (!ticket || !canEdit || newType === ticket.type) return;
+    const previousType = ticket.type;
+    setTicket((prev) => (prev ? { ...prev, type: newType } : prev));
+    try {
+      setSaving(true);
+      await ticketsAPI.updateTicket(projectId, ticketId, { type: newType });
+      if (onTicketUpdated) onTicketUpdated();
+    } catch (err) {
+      console.error('Failed to update issue type:', err);
+      setTicket((prev) => (prev ? { ...prev, type: previousType } : prev));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handlePriorityChange = async (newPriority: Priority) => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canEdit) return;
 
     const previousPriority = editPriority;
     setEditPriority(newPriority);
@@ -438,7 +548,6 @@ export function useTicketDetail({
     } catch (err) {
       console.error('Failed to update priority:', err);
       setEditPriority(previousPriority);
-      toast.error('Failed to update priority');
     } finally {
       setSaving(false);
     }
@@ -458,6 +567,7 @@ export function useTicketDetail({
       // Add the comment first so it counts as evidence when the status update runs.
       if (extra?.comment?.trim()) {
         await ticketsAPI.addComment(projectId, ticketId, extra.comment.trim());
+        setCommentsRefreshKey((k) => k + 1);
       }
       const updates: TicketUpdateData = { status_id: newStatusId };
       if (extra?.mergeRequestUrl?.trim()) {
@@ -482,7 +592,7 @@ export function useTicketDetail({
   // there isn't one we ask for an MR link or a comment via DoneEvidenceModal. The backend
   // also enforces this as a safety net.
   const handleStatusChange = async (newStatusId: number) => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canMove) return;
 
     setShowStatusDropdown(false);
 
@@ -513,8 +623,8 @@ export function useTicketDetail({
           ? { mergeRequestUrl: typedMr }
           : undefined;
       await performStatusChange(newStatusId, extra);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update status');
+    } catch {
+      // Already reported by the global API error toast; performStatusChange rolled the status back.
     }
   };
 
@@ -538,7 +648,8 @@ export function useTicketDetail({
     statuses.find((status) => status.id === editStatusId)?.color || tokens.colors.neutral[400];
 
   // Only the reporter or an admin may delete; the backend enforces the same rule.
-  const canDelete = !!ticket && (isAdmin || ticket.reporter?.email === user?.email);
+  const canDelete = !!ticket && (isAdmin || isMember) && ticketPerms.delete;
+  const canCreate = (isAdmin || isMember) && ticketPerms.create;
 
   const hasDeleteImpact =
     !!deleteImpact &&
@@ -548,7 +659,7 @@ export function useTicketDetail({
       deleteImpact.worklogs > 0);
 
   const handleToggleArchive = async () => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canEdit) return;
 
     setArchiving(true);
     try {
@@ -560,8 +671,8 @@ export function useTicketDetail({
       onTicketUpdated?.();
       onClose();
       toast.success(ticket.archived ? 'Issue restored' : 'Issue archived');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to archive ticket');
+    } catch {
+      // Already reported by the global API error toast.
     } finally {
       setArchiving(false);
     }
@@ -589,15 +700,16 @@ export function useTicketDetail({
       onTicketUpdated?.();
       onClose();
       toast.success('Issue deleted');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete ticket');
+    } catch {
+      // Already reported by the global API error toast.
     } finally {
       setDeleting(false);
     }
   };
 
   const handleSave = async () => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (hasPendingImages(editDescription) || uploadingScreenshot) { toast.error('Wait for the screenshot uploads to finish.'); return; }
+    if (!ticket || !canEdit) return;
 
     try {
       setSaving(true);
@@ -649,7 +761,6 @@ export function useTicketDetail({
       }
     } catch (err) {
       console.error('Failed to update ticket:', err);
-      toast.error('Failed to save ticket changes');
     } finally {
       setSaving(false);
     }
@@ -657,24 +768,34 @@ export function useTicketDetail({
 
   // Details rail: save a single field change directly to the API without diffing state.
   const saveFieldDirectly = async (updates: TicketUpdateData) => {
-    if (!ticket || (!isAdmin && !isMember)) return;
+    if (!ticket || !canEdit) return;
     try {
       setSaving(true);
       await ticketsAPI.updateTicket(projectId, ticketId, updates);
       if (onTicketUpdated) onTicketUpdated();
       loadTicketData({ silent: true });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save');
+    } catch {
+      // Already reported by the global API error toast.
     } finally {
       setSaving(false);
     }
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = e.target.files;
-    if (!selectedFiles || selectedFiles.length === 0 || (!isAdmin && !isMember)) return;
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';  // picking the same file again still uploads it
+    await uploadAttachments(selected);
+  };
 
-    const attachments: FileAttachment[] = Array.from(selectedFiles).map((file) => ({
+  /** Attach files to the ticket: from the file picker or dropped anywhere on the ticket. */
+  const uploadAttachments = async (picked: File[]) => {
+    if (!picked.length || (!isAdmin && !isMember)) return;
+    // Checked here first so a wrong file says why at once; the server checks the same rules.
+    const { accepted: selectedFiles, problem } = splitAttachments(picked);
+    if (problem) toast.error(problem);
+    if (!selectedFiles.length) return;
+
+    const attachments: FileAttachment[] = selectedFiles.map((file) => ({
       file,
       id: Math.random().toString(36).substring(7),
       preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
@@ -689,8 +810,6 @@ export function useTicketDetail({
       setNewFiles([]);
     } catch (err) {
       console.error('Failed to upload files:', err);
-      // Surface the server's reason (e.g. unsupported type / too large) rather than a generic message.
-      toast.error(err instanceof Error ? err.message : 'Failed to upload files');
       // Drop the optimistic entries that never made it to the server.
       setNewFiles([]);
     } finally {
@@ -704,9 +823,12 @@ export function useTicketDetail({
       await loadTicketData({ silent: true });
     } catch (err) {
       console.error('Failed to delete file:', err);
-      toast.error('Failed to delete file');
     }
   };
+
+  // A pasted image that is deleted from the description is deleted as an attachment too.
+  const inlineImages = useInlineImageCleanup(editDescription, id => { void handleDeleteFile(Number(id)); });
+  trackInlineImage = inlineImages.track;
 
   const handleRemoveLink = async (linkId: number) => {
     try {
@@ -724,12 +846,11 @@ export function useTicketDetail({
     if (!query.trim()) { setLinkSearchResults([]); return; }
     setLinkSearchLoading(true);
     try {
-      const resp = await fetch(
-        `${API_URL}/projects/${projectId}/tickets?include_subtasks=true`,
-        { credentials: 'include' }
+      // Typeahead lookup: a failure just shows no results, so it is silent.
+      const all = await apiGet<Array<{ id: number; key: string; title: string; type: string }>>(
+        `/projects/${projectId}/tickets?include_subtasks=true`,
+        { silent: true },
       );
-      if (!resp.ok) throw new Error('Failed to search');
-      const all: Array<{ id: number; key: string; title: string; type: string }> = await resp.json();
       const q = query.toLowerCase();
       setLinkSearchResults(
         all
@@ -756,30 +877,15 @@ export function useTicketDetail({
       setSelectedLinkTarget(null);
       await loadTicketData({ silent: true });
       toast.success(`Linked ${selectedLinkTarget.key}`);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to add link');
+    } catch {
+      // Already reported by the global API error toast.
     }
   };
 
   const handleLogWork = async (worklogData: any) => {
     try {
-      const response = await fetch(
-        `${API_URL}/projects/${projectId}/issues/${ticketId}/worklogs`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(worklogData),
-        }
-      );
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail || 'Failed to log work');
-      }
-
+      // silent: WorklogModal shows the error inline.
+      await apiPost(`/projects/${projectId}/issues/${ticketId}/worklogs`, worklogData, { silent: true });
       await loadTicketData({ silent: true });
     } catch (err) {
       console.error('Failed to log work:', err);
@@ -791,22 +897,10 @@ export function useTicketDetail({
     if (!confirm('Are you sure you want to delete this worklog?')) return;
 
     try {
-      const response = await fetch(
-        `${API_URL}/projects/${projectId}/issues/${ticketId}/worklogs/${worklogId}`,
-        {
-          method: 'DELETE',
-          credentials: 'include',
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to delete worklog');
-      }
-
+      await apiDelete(`/projects/${projectId}/issues/${ticketId}/worklogs/${worklogId}`);
       await loadTicketData({ silent: true });
     } catch (err) {
       console.error('Failed to delete worklog:', err);
-      toast.error('Failed to delete worklog');
     }
   };
 
@@ -895,10 +989,14 @@ export function useTicketDetail({
 
 
   return {
+    addInlineImage,
     history,
     activeTab,
     authLoading,
     canDelete,
+    canEdit,
+    canMove,
+    canCreate,
     currentStatusColor,
     deleteImpact,
     deleting,
@@ -912,19 +1010,22 @@ export function useTicketDetail({
     editSprintId,
     editStatusId,
     editTitle,
-    editingDescription,
+    descriptionSaveState,
+    retryDescriptionSave,
     epics,
     error,
     fileInputRef,
-    files,
+    files: files.filter(file => !inlineImages.isInline(String(file.id))),
     handleAddLink,
     handleDelete,
     handleDeleteFile,
     handleFileSelect,
+    uploadAttachments,
     handleLinkSearch,
     handleLogWork,
     handleNavigateToIssue,
     handlePriorityChange,
+    handleTypeChange,
     handleRemoveLink,
     handleSave,
     handleStatusChange,
@@ -935,6 +1036,7 @@ export function useTicketDetail({
     isMember,
     issueLinks,
     labels,
+    setLabels,
     linkSearchLoading,
     linkSearchQuery,
     linkSearchResults,
@@ -965,7 +1067,6 @@ export function useTicketDetail({
     setEditMergeRequestUrl,
     setEditSprintId,
     setEditTitle,
-    setEditingDescription,
     setLinkSearchQuery,
     setLinkSearchResults,
     setMrError,
@@ -1001,6 +1102,7 @@ export function useTicketDetail({
     statusMenuRef,
     statuses,
     subtaskRefreshKey,
+    commentsRefreshKey,
     ticket,
     toast,
     uploading,

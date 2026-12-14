@@ -2,20 +2,19 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Upload, File, XCircle, Download, MessageSquare, Paperclip, ChevronDown, Check, Calendar, User, Tag, AlertCircle, Copy, Clock, Eye, Plus, Archive, ArchiveRestore, Trash2, MoreHorizontal, ExternalLink, Camera, Link as LinkIcon } from 'lucide-react';
+import { X, ChevronLeft, Upload, File, XCircle, Download, MessageSquare, Paperclip, ChevronDown, Check, Calendar, User, Tag, AlertCircle, Copy, Clock, Eye, Plus, Archive, ArchiveRestore, Trash2, MoreHorizontal, ExternalLink, Camera, Link as LinkIcon, Lock } from 'lucide-react';
 import { ticketsAPI, Ticket, TicketFile, TicketComment, TicketUpdateData, TicketHistory, TicketDeleteImpact } from '../lib/api/tickets';
 import { tokens } from '../design-system/tokens';
 import { priorityColor, priorityLabel, PRIORITIES, type Priority } from '../lib/priority';
 import { todayLocal } from '../lib/date';
 import { sanitizeHtml } from '../lib/sanitize';
 import TicketComments from './TicketComments';
-import { Select, ButtonCore } from './ui';
+import { Select, ButtonCore, Tooltip } from './ui';
 import { Avatar } from '../design-system/components';
 import { useAuth } from '../hooks/useAuth';
 import { workflowAPI, WorkflowStatus, membersAPI, ProjectMember, labelsAPI, Label } from '../lib/api/settings';
 import { epicsApi, EpicListItem } from '../lib/api/epics';
 import { sprintsAPI, Sprint } from '../lib/api/sprints';
-import RichTextEditor from './RichTextEditor';
 import { ConfirmDialog, useToast } from './ui';
 import CreateIssueModal from './CreateIssueModal';
 import DoneEvidenceModal, { EVIDENCE_REQUIRED_STATUS_NAMES } from './DoneEvidenceModal';
@@ -51,8 +50,11 @@ import { DescriptionSection } from './ticketDetail/DescriptionSection';
 import { AttachmentsSection } from './ticketDetail/AttachmentsSection';
 import { DetailsRail } from './ticketDetail/DetailsRail';
 import { StickyHeader } from './ticketDetail/StickyHeader';
+import { FileDropOverlay, useFileDrop } from './files/FileDrop';
 import { IssueLinksSection } from './ticketDetail/IssueLinksSection';
 import { useTicketDetail } from './ticketDetail/useTicketDetail';
+import { useIsMobile } from '../hooks/useIsMobile';
+import { SegmentedTabs } from './mobile/SegmentedTabs';
 
 export default function TicketDetailModal({
   isOpen,
@@ -65,6 +67,7 @@ export default function TicketDetailModal({
   const {
     history,
     activeTab,
+    addInlineImage,
     authLoading,
     canDelete,
     currentStatusColor,
@@ -80,7 +83,8 @@ export default function TicketDetailModal({
     editSprintId,
     editStatusId,
     editTitle,
-    editingDescription,
+    descriptionSaveState,
+    retryDescriptionSave,
     epics,
     error,
     fileInputRef,
@@ -89,10 +93,12 @@ export default function TicketDetailModal({
     handleDelete,
     handleDeleteFile,
     handleFileSelect,
+    uploadAttachments,
     handleLinkSearch,
     handleLogWork,
     handleNavigateToIssue,
     handlePriorityChange,
+    handleTypeChange,
     handleRemoveLink,
     handleSave,
     handleStatusChange,
@@ -101,8 +107,12 @@ export default function TicketDetailModal({
     hasDeleteImpact,
     isAdmin,
     isMember,
+    canEdit,
+    canMove,
+    canCreate,
     issueLinks,
     labels,
+    setLabels,
     linkSearchLoading,
     linkSearchQuery,
     linkSearchResults,
@@ -133,7 +143,6 @@ export default function TicketDetailModal({
     setEditMergeRequestUrl,
     setEditSprintId,
     setEditTitle,
-    setEditingDescription,
     setLinkSearchQuery,
     setLinkSearchResults,
     setMrError,
@@ -169,14 +178,58 @@ export default function TicketDetailModal({
     statusMenuRef,
     statuses,
     subtaskRefreshKey,
+    commentsRefreshKey,
     ticket,
     toast,
     uploading,
     uploadingScreenshot,
     user,
   } = useTicketDetail({ isOpen, onClose, projectId, ticketId, onTicketUpdated, nestingLevel });
+  // Files dragged from the desktop onto any part of the ticket get attached to it; images
+  // dropped on the description go into the text instead.
+  const canAttach = isAdmin || isMember;
+  const fileDrop = useFileDrop(files => { void uploadAttachments(files); }, { enabled: canAttach });
+  // Phones get a full-screen page that slides in from the right instead of a centred modal.
+  const isMobile = useIsMobile();
+  const [mobileTab, setMobileTab] = useState<'overview' | 'related' | 'activity'>('overview');
 
   if (!isOpen) return null;
+
+
+  // One properties panel, placed under the status on phones and as a side rail on desktop.
+  const detailsRail = ticket ? (
+                <DetailsRail
+                  stacked={isMobile}
+                  ticket={ticket}
+                  projectId={projectId}
+                  ticketId={ticketId}
+                  isAdmin={isAdmin}
+                  isMember={isMember}
+                  canEdit={canEdit}
+                  user={user}
+                  members={members}
+                  labels={labels}
+                  setLabels={setLabels}
+                  epics={epics}
+                  sprints={sprints}
+                  editAssigneeId={editAssigneeId}
+                  setEditAssigneeId={setEditAssigneeId}
+                  editLabelIds={editLabelIds}
+                  setEditLabelIds={setEditLabelIds}
+                  editEpicId={editEpicId}
+                  setEditEpicId={setEditEpicId}
+                  editSprintId={editSprintId}
+                  setEditSprintId={setEditSprintId}
+                  editDueDate={editDueDate}
+                  setEditDueDate={setEditDueDate}
+                  editMergeRequestUrl={editMergeRequestUrl}
+                  setEditMergeRequestUrl={setEditMergeRequestUrl}
+                  mrError={mrError}
+                  setMrError={setMrError}
+                  loadTicketData={loadTicketData}
+                  saveFieldDirectly={saveFieldDirectly}
+                />
+  ) : null;
 
   return (
     <>
@@ -187,9 +240,15 @@ export default function TicketDetailModal({
           .td-ghost { border: 1px solid transparent; background: transparent; }
           .td-ghost:hover:not(:disabled) { border-color: #DFE1E6; background: #FFFFFF; }
           .td-ghost:focus-visible { outline: 2px solid #4C9AFF; outline-offset: 1px; }
+          /* Text fields in the rail: same focus as the rest of the app — primary blue border, no ring. */
+          .td-input { border: 1px solid #DFE1E6; background: #FFFFFF; outline: none; }
+          .td-input:focus { border-color: #0052CC; outline: none; }
           .td-prose:hover { background: #F4F5F7; }
           .td-prose p:first-child { margin-top: 0; }
           .td-prose p:last-child { margin-bottom: 0; }
+
+          @keyframes tdSlideIn { from { transform: translateX(100%); } to { transform: none; } }
+          @media (prefers-reduced-motion: reduce) { .td-sheet { animation: none !important; } }
 
           @keyframes spin {
             from {
@@ -202,8 +261,8 @@ export default function TicketDetailModal({
         `}
       </style>
 
-      {/* Backdrop */}
-      <div
+      {/* Backdrop (the phone page covers the whole screen, so it has none) */}
+      {!isMobile && <div
         style={{
           position: 'fixed',
           inset: 0,
@@ -212,11 +271,22 @@ export default function TicketDetailModal({
           backdropFilter: 'blur(2px)',
         }}
         onClick={onClose}
-      />
+      />}
 
       {/* Modal */}
       <div
-        style={{
+        className={isMobile ? 'td-sheet' : undefined}
+        style={isMobile ? {
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'white',
+          zIndex: 9999 + (nestingLevel * 10),
+          fontFamily: tokens.fontFamily.sans,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          animation: 'tdSlideIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both',
+        } : {
           position: 'fixed',
           top: '50%',
           left: '50%',
@@ -236,7 +306,17 @@ export default function TicketDetailModal({
           flexDirection: 'column',
         }}
         onClick={(e) => e.stopPropagation()}
+        {...(ticket ? fileDrop.handlers : {})}
       >
+        {fileDrop.dragging && ticket && <FileDropOverlay title={`Drop to attach to ${ticket.key}`} disabledTitle="You can’t add files to this ticket" enabled={canAttach} />}
+        {/* Phones: until the ticket is shown, keep a way out of the full-screen page. */}
+        {isMobile && !ticket && (
+          <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, padding: '8px 4px', borderBottom: `1px solid ${tokens.colors.neutral[200]}` }}>
+            <button type="button" onClick={onClose} aria-label="Close ticket" style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: tokens.colors.neutral[700], cursor: 'pointer', borderRadius: 8 }}>
+              <ChevronLeft size={22} />
+            </button>
+          </div>
+        )}
         {loading || authLoading ? (
           <div style={{ padding: 48, textAlign: 'center', color: tokens.colors.neutral[500] }}>
             Loading ticket details...
@@ -247,7 +327,7 @@ export default function TicketDetailModal({
                 viewer can't access. Show the server's actual reason (e.g. "Ticket not
                 found") rather than guessing; only fall back to a generic line when the
                 error is a bare technical string with no useful detail. */}
-            <div style={{ fontSize: 16, fontWeight: 600, color: tokens.colors.neutral[800], marginBottom: 8 }}>
+            <div style={{ fontSize: 'var(--text-subtitle)', fontWeight: 600, color: tokens.colors.neutral[800], marginBottom: 8 }}>
               Couldn&apos;t open this ticket
             </div>
             <div style={{ color: tokens.colors.neutral[600], marginBottom: 16 }}>
@@ -263,12 +343,14 @@ export default function TicketDetailModal({
           <>
             {/* Sticky Header */}
               <StickyHeader
+                compact={isMobile}
                 ticket={ticket}
                 projectId={projectId}
                 ticketId={ticketId}
                 onClose={onClose}
                 isAdmin={isAdmin}
                 isMember={isMember}
+                canEdit={canEdit}
                 user={user}
                 saving={saving}
                 statuses={statuses}
@@ -303,6 +385,7 @@ export default function TicketDetailModal({
                 moreMenuRef={moreMenuRef}
                 handleStatusChange={handleStatusChange}
                 handlePriorityChange={handlePriorityChange}
+                handleTypeChange={handleTypeChange}
                 handleSave={handleSave}
                 handleToggleArchive={handleToggleArchive}
                 openDeleteConfirm={openDeleteConfirm}
@@ -313,42 +396,58 @@ export default function TicketDetailModal({
             {/* Main content - Two column layout */}
             <div
               style={{
-                display: 'flex',
+                // Phones: one plain block that scrolls (a scrolling flex row is unreliable on touch
+                // browsers), and the scroll never leaks to the board behind. Desktop scrolls the
+                // document and the rail separately.
+                display: isMobile ? 'block' : 'flex',
                 flex: 1,
-                overflow: 'hidden',
+                minHeight: 0,
+                overflow: isMobile ? undefined : 'hidden',
+                overflowY: isMobile ? 'auto' : undefined,
+                overscrollBehavior: isMobile ? 'contain' : undefined,
+                WebkitOverflowScrolling: isMobile ? 'touch' : undefined,
               }}
             >
-              {/* Left column - Main content (65%) */}
+              {/* Main document gets the remaining width beside the compact properties rail. */}
               <div
                 style={{
-                  flex: '0 0 65%',
-                  overflowY: 'auto',
-                  padding: '32px',
-                  borderRight: `1px solid ${tokens.colors.neutral[200]}`,
+                  flex: '1 1 0',
+                  minWidth: 0,
+                  overflowY: isMobile ? 'visible' : 'auto',
+                  padding: isMobile ? '8px 16px calc(24px + env(safe-area-inset-bottom))' : '32px',
+                  borderRight: isMobile ? 'none' : `1px solid ${tokens.colors.neutral[200]}`,
                 }}
               >
+                {/* Shown when this user may look but not change details (ticket permissions). */}
+                {!canEdit && (isAdmin || isMember) && (
+                  <Tooltip content={<div><div style={{ fontWeight: 600 }}>View only</div><div style={{ opacity: 0.8 }}>{canMove ? 'You can move this ticket and comment. ' : 'You can comment. '}Ask a project admin for edit access.</div></div>}>
+                    <span tabIndex={0} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, padding: '2px 8px', fontSize: 12, fontWeight: 500, color: tokens.colors.neutral[700], background: tokens.colors.neutral[100], border: `1px solid ${tokens.colors.neutral[300]}`, borderRadius: 999 }}>
+                      <Lock size={12} aria-hidden /> View only
+                    </span>
+                  </Tooltip>
+                )}
                 {/* Title - Large and prominent */}
                 <input
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  disabled={!isAdmin && !isMember}
+                  disabled={!canEdit}
                   style={{
                     width: '100%',
                     border: 'none',
                     outline: 'none',
-                    fontSize: 24,
-                    fontWeight: 650,
+                    fontSize: 'var(--text-title)',
+                    fontWeight: 600,
                     lineHeight: 1.25,
                     color: tokens.colors.neutral[900],
                     background: 'transparent',
                     marginBottom: 14,
                     padding: '12px 0',
                     letterSpacing: '-0.02em',
-                    cursor: isAdmin || isMember ? 'text' : 'default',
+                    cursor: canEdit ? 'text' : 'default',
                   }}
                   placeholder="Issue title"
                   onFocus={(e) => {
-                    if (isAdmin || isMember) {
+                    if (canEdit) {
                       e.target.style.backgroundColor = tokens.colors.neutral[50];
                       e.target.style.padding = '12px';
                       e.target.style.borderRadius = '6px';
@@ -370,24 +469,48 @@ export default function TicketDetailModal({
                   ticket={ticket}
                   isAdmin={isAdmin}
                   isMember={isMember}
+                  canChange={canMove}
                   saving={saving}
                   handleStatusChange={handleStatusChange}
                 />
 
-                {/* Description — reads as prose until you click into it. A permanently
-                    open editor with a visible toolbar made every issue look like a form. */}
+                {isMobile && (
+                  <div style={{ margin: '4px 0 16px' }}>
+                    <SegmentedTabs
+                      label="Ticket sections"
+                      idPrefix="td-tab"
+                      value={mobileTab}
+                      onChange={setMobileTab}
+                      tabs={[
+                        { id: 'overview', label: 'Overview' },
+                        { id: 'related', label: 'Related' },
+                        { id: 'activity', label: 'Activity' },
+                      ]}
+                    />
+                  </div>
+                )}
+                {/* Phones show one section at a time, so the page doesn't scroll forever. */}
+                <div {...(isMobile ? { id: 'td-tab-panel', role: 'tabpanel', 'aria-labelledby': `td-tab-${mobileTab}` } : {})}>
+                {(!isMobile || mobileTab === 'overview') && (<>
+                {/* Description — edited in place, with a formatting toolbar, and saved as you type. */}
                 <DescriptionSection
                   projectId={projectId}
+                  ticketId={ticketId}
+                  ticketKey={ticket?.key}
                   editDescription={editDescription}
                   setEditDescription={setEditDescription}
-                  editingDescription={editingDescription}
-                  setEditingDescription={setEditingDescription}
-                  isAdmin={isAdmin}
-                  isMember={isMember}
+                  onImagePaste={addInlineImage}
+                  canEdit={canEdit}
+                  saveState={descriptionSaveState}
+                  onRetrySave={retryDescriptionSave}
                 />
+
+                {/* Phones: the properties follow the description, ahead of attachments and activity. */}
+                {isMobile && detailsRail}
 
                 {/* Attachments */}
                 <AttachmentsSection
+                  description={editDescription}
                   files={files}
                   projectId={projectId}
                   ticketId={ticketId}
@@ -399,14 +522,19 @@ export default function TicketDetailModal({
                   handleFileSelect={handleFileSelect}
                   handleDeleteFile={handleDeleteFile}
                 />
+                </>)}
 
+                {(!isMobile || mobileTab === 'related') && (<>
                 {/* Subtasks */}
                 {ticket.type !== 'subtask' && (
                   <div style={{ marginBottom: 32 }}>
                     <SubtaskList
                       projectId={projectId}
                       parentIssueId={ticketId}
-                      canEdit={isAdmin || isMember}
+                      canEdit={canEdit}
+                      canCreate={canCreate}
+                      canMove={canMove}
+                      canDelete={canDelete}
                       onSubtaskClick={handleNavigateToIssue}
                       refreshKey={subtaskRefreshKey}
                     />
@@ -434,7 +562,9 @@ export default function TicketDetailModal({
                   handleRemoveLink={handleRemoveLink}
                   handleNavigateToIssue={handleNavigateToIssue}
                 />
+                </>)}
 
+                {(!isMobile || mobileTab === 'activity') && (<>
                 {/* Activity Tabs */}
                 <ActivityTabs
                   activeTab={activeTab}
@@ -442,38 +572,13 @@ export default function TicketDetailModal({
                   projectId={projectId}
                   ticketId={ticketId}
                   history={history}
+                  commentsRefreshKey={commentsRefreshKey}
                 />
+                </>)}
+                </div>
               </div>
 
-              {/* Right column - Metadata sidebar (35%) */}
-                <DetailsRail
-                  ticket={ticket}
-                  projectId={projectId}
-                  ticketId={ticketId}
-                  isAdmin={isAdmin}
-                  isMember={isMember}
-                  user={user}
-                  members={members}
-                  labels={labels}
-                  epics={epics}
-                  sprints={sprints}
-                  editAssigneeId={editAssigneeId}
-                  setEditAssigneeId={setEditAssigneeId}
-                  editLabelIds={editLabelIds}
-                  setEditLabelIds={setEditLabelIds}
-                  editEpicId={editEpicId}
-                  setEditEpicId={setEditEpicId}
-                  editSprintId={editSprintId}
-                  setEditSprintId={setEditSprintId}
-                  editDueDate={editDueDate}
-                  setEditDueDate={setEditDueDate}
-                  editMergeRequestUrl={editMergeRequestUrl}
-                  setEditMergeRequestUrl={setEditMergeRequestUrl}
-                  mrError={mrError}
-                  setMrError={setMrError}
-                  loadTicketData={loadTicketData}
-                  saveFieldDirectly={saveFieldDirectly}
-                />
+              {!isMobile && detailsRail}
             </div>
           </>
         ) : null}
@@ -505,10 +610,10 @@ export default function TicketDetailModal({
                 marginBottom: 12,
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 600, color: tokens.colors.error[700], marginBottom: 6 }}>
+              <div style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: tokens.colors.error[700], marginBottom: 6 }}>
                 This will also delete:
               </div>
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: tokens.colors.error[700], lineHeight: 1.6 }}>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--text-body)', color: tokens.colors.error[700], lineHeight: 1.6 }}>
                 {deleteImpact.subtasks > 0 && (
                   <li>
                     <strong>{deleteImpact.subtasks}</strong> subtask{deleteImpact.subtasks === 1 ? '' : 's'}
@@ -530,12 +635,12 @@ export default function TicketDetailModal({
               </ul>
             </div>
           ) : (
-            <p style={{ margin: '0 0 12px', fontSize: 13, color: tokens.colors.neutral[500] }}>
+            <p style={{ margin: '0 0 12px', fontSize: 'var(--text-body)', color: tokens.colors.neutral[500] }}>
               Nothing else is attached to this issue.
             </p>
           ))}
 
-          <p style={{ margin: 0, fontSize: 13, color: tokens.colors.neutral[500] }}>
+          <p style={{ margin: 0, fontSize: 'var(--text-body)', color: tokens.colors.neutral[500] }}>
             To keep it but hide it from the board, use <strong>Archive</strong> instead.
           </p>
         </ConfirmDialog>

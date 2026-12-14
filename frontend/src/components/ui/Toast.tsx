@@ -41,16 +41,23 @@ export function useToast(): ToastContextValue {
   return ctx;
 }
 
-const STYLES: Record<ToastKind, { bg: string; fg: string; icon: React.ReactNode }> = {
-  success: { bg: '#E3FCEF', fg: '#006644', icon: <CheckCircle2 size={16} /> },
-  error: { bg: '#FFEBE6', fg: '#BF2600', icon: <AlertCircle size={16} /> },
-  info: { bg: '#DEEBFF', fg: '#0747A6', icon: <Info size={16} /> },
+// Dark card, colored icon: reads the same over any page or modal, and the kind is never
+// told by color alone (each has its own icon).
+const ICONS: Record<ToastKind, { color: string; icon: React.ReactNode }> = {
+  success: { color: '#4ADE80', icon: <CheckCircle2 size={16} /> },
+  error: { color: '#F87171', icon: <AlertCircle size={16} /> },
+  info: { color: '#60A5FA', icon: <Info size={16} /> },
 };
+
+/** At most this many on screen; the oldest goes first. */
+const MAX_TOASTS = 3;
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
   const [mounted, setMounted] = React.useState(false);
   const nextId = React.useRef(1);
+  const recent = React.useRef(new Map<string, number>());
+  const lastErrorAt = React.useRef(0);
 
   React.useEffect(() => setMounted(true), []);
 
@@ -60,12 +67,28 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toast = React.useCallback<ToastContextValue['toast']>(
     (message, opts) => {
-      const id = nextId.current++;
       const kind = opts?.kind ?? 'info';
-      setToasts((prev) => [...prev, { id, kind, message, action: opts?.action }]);
-      // Errors and anything with an action stay longer - they need to be read/acted on.
-      const ttl = kind === 'error' || opts?.action ? 7000 : 3500;
-      window.setTimeout(() => dismiss(id), ttl);
+      // The same message twice in a moment is one event told twice (e.g. the global API error
+      // toast plus a caller's own toast of err.message). Show it once.
+      const key = `${kind}:${message}`;
+      const now = Date.now();
+      const last = recent.current.get(key);
+      if (last !== undefined && now - last < 3000 && !opts?.action) return;
+      recent.current.set(key, now);
+      // One error toast at a time. A failing page fires several (one per call, plus callers'
+      // own fallbacks): the first, most specific one wins a burst; a later error replaces it.
+      if (kind === 'error') {
+        if (now - lastErrorAt.current < 3000) return;
+        lastErrorAt.current = now;
+      }
+      const id = nextId.current++;
+      setToasts((prev) => {
+        const kept = kind === 'error' ? prev.filter((t) => t.kind !== 'error') : prev;
+        return [...kept, { id, kind, message, action: opts?.action }].slice(-MAX_TOASTS);
+      });
+      // Every toast goes away on its own. Errors and anything with an action stay longer, so
+      // there is time to read them; the X still closes one early.
+      window.setTimeout(() => dismiss(id), kind === 'error' || opts?.action ? 7000 : 4000);
     },
     [dismiss]
   );
@@ -85,59 +108,68 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {mounted &&
         createPortal(
           <div
+            aria-live="polite"
             style={{
               position: 'fixed',
-              bottom: 24,
-              left: '50%',
-              transform: 'translateX(-50%)',
+              bottom: 20,
+              right: 20,
+              left: 20,
               display: 'flex',
-              flexDirection: 'column',
+              flexDirection: 'column-reverse', // newest on top
+              alignItems: 'flex-end',
               gap: 8,
               zIndex: 100030, // above modals and the confirm dialog
               pointerEvents: 'none',
             }}
           >
+            <style>{`@keyframes grid-toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .grid-toast { animation: none !important; } }`}</style>
             {toasts.map((t) => {
-              const s = STYLES[t.kind];
+              const k = ICONS[t.kind];
               return (
                 <div
                   key={t.id}
+                  className="grid-toast"
+                  role={t.kind === 'error' ? 'alert' : 'status'}
                   style={{
                     pointerEvents: 'auto',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
-                    minWidth: 280,
-                    maxWidth: 460,
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    background: s.bg,
-                    color: s.fg,
-                    border: `1px solid ${s.fg}22`,
-                    boxShadow: '0 8px 24px rgba(9,30,66,0.2)',
+                    width: 'max-content',
+                    maxWidth: 'min(420px, 100%)',
+                    padding: '10px 8px 10px 14px',
+                    borderRadius: 10,
+                    background: '#1F2937',
+                    color: '#F9FAFB',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    boxShadow: '0 10px 30px rgba(15,23,42,0.28), 0 2px 6px rgba(15,23,42,0.18)',
                     fontFamily: tokens.fontFamily.sans,
-                    fontSize: 13,
+                    fontSize: 'var(--text-body)',
                     fontWeight: 500,
+                    lineHeight: 1.4,
+                    animation: 'grid-toast-in 180ms ease-out',
                   }}
                 >
-                  {s.icon}
-                  <span style={{ flex: 1, minWidth: 0 }}>{t.message}</span>
+                  <span style={{ color: k.color, display: 'flex', flexShrink: 0 }}>{k.icon}</span>
+                  <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{t.message}</span>
 
                   {t.action && (
                     <button
+                      type="button"
                       onClick={() => {
                         t.action?.run();
                         dismiss(t.id);
                       }}
                       style={{
                         border: 'none',
-                        background: 'transparent',
-                        color: s.fg,
-                        fontWeight: 700,
-                        fontSize: 13,
+                        borderRadius: 6,
+                        background: 'rgba(255,255,255,0.1)',
+                        color: '#FFFFFF',
+                        fontWeight: 600,
+                        fontSize: 'var(--text-small)',
                         cursor: 'pointer',
-                        textDecoration: 'underline',
-                        padding: '0 4px',
+                        padding: '5px 10px',
                         flexShrink: 0,
                       }}
                     >
@@ -146,17 +178,21 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   )}
 
                   <button
+                    type="button"
                     onClick={() => dismiss(t.id)}
                     aria-label="Dismiss"
                     style={{
                       border: 'none',
+                      borderRadius: 6,
                       background: 'transparent',
-                      color: s.fg,
+                      color: '#9CA3AF',
                       cursor: 'pointer',
                       display: 'flex',
-                      padding: 2,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 28,
+                      height: 28,
                       flexShrink: 0,
-                      lineHeight: 0,
                     }}
                   >
                     <X size={14} />

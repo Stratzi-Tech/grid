@@ -7,7 +7,8 @@ import { MembersHeader } from './MembersHeader';
 import { MembersFilters } from './MembersFilters';
 import { MembersTable } from './MembersTable';
 import { InviteMemberModal } from './InviteMemberModal';
-import { DeleteMemberModal } from './DeleteMemberModal';
+import { ConfirmDialog } from '@/components/ui';
+import { Trash2 } from 'lucide-react';
 import { MembersToasts } from './MembersToasts';
 
 export default function TeamMembersPage() {
@@ -20,10 +21,6 @@ export default function TeamMembersPage() {
     setRoleFilter,
     showInviteModal,
     stagedMembers,
-    userSearch,
-    setUserSearch,
-    showDropdown,
-    setShowDropdown,
     inviteError,
     loadingUsers,
     sortField,
@@ -36,7 +33,7 @@ export default function TeamMembersPage() {
     itemsPerPage,
     isProjectAdmin,
     stats,
-    filteredAvailableUsers,
+    availableUsers,
     filteredAndSortedMembers,
     paginatedMembers,
     totalPages,
@@ -49,10 +46,16 @@ export default function TeamMembersPage() {
     handleAddMembers,
     handleRemoveMember,
     handleRoleChange,
+    handleAccessChange,
+    canManageAccess,
+    accessEnabled,
     handleSort,
     handleSelectAll,
     handleSelectMember,
     handleBulkDelete,
+    confirmBulkDelete,
+    showBulkConfirm,
+    setShowBulkConfirm,
     handleExport,
   } = useMembers();
 
@@ -134,6 +137,9 @@ export default function TeamMembersPage() {
           onSelectMember={handleSelectMember}
           isProjectAdmin={isProjectAdmin}
           onRoleChange={handleRoleChange}
+          canManageAccess={canManageAccess}
+          accessEnabled={accessEnabled}
+          onAccessChange={handleAccessChange}
           onDeleteMember={setMemberToDelete}
           currentPage={currentPage}
           setCurrentPage={setCurrentPage}
@@ -146,12 +152,8 @@ export default function TeamMembersPage() {
         <InviteMemberModal
           onClose={closeInviteModal}
           inviteError={inviteError}
-          userSearch={userSearch}
-          setUserSearch={setUserSearch}
-          showDropdown={showDropdown}
-          setShowDropdown={setShowDropdown}
           loadingUsers={loadingUsers}
-          filteredAvailableUsers={filteredAvailableUsers}
+          availableUsers={availableUsers}
           stagedMembers={stagedMembers}
           onStageMember={stageMember}
           onUnstageMember={unstageMember}
@@ -160,13 +162,29 @@ export default function TeamMembersPage() {
         />
       )}
 
-      {memberToDelete && (
-        <DeleteMemberModal
-          member={memberToDelete}
-          onCancel={() => setMemberToDelete(null)}
-          onConfirm={handleRemoveMember}
-        />
-      )}
+      <ConfirmDialog
+        isOpen={Boolean(memberToDelete)}
+        title="Remove Team Member"
+        confirmLabel="Remove Member"
+        confirmIcon={<Trash2 size={16} />}
+        destructive
+        onConfirm={() => memberToDelete && handleRemoveMember(memberToDelete)}
+        onCancel={() => setMemberToDelete(null)}
+      >
+        Are you sure you want to remove <strong>{memberToDelete?.name}</strong> from the project? This action cannot be undone.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        isOpen={showBulkConfirm}
+        title="Remove Team Members"
+        confirmLabel="Remove"
+        confirmIcon={<Trash2 size={16} />}
+        destructive
+        onConfirm={confirmBulkDelete}
+        onCancel={() => setShowBulkConfirm(false)}
+      >
+        Are you sure you want to remove {selectedCount} member{selectedCount === 1 ? '' : 's'} from the project?
+      </ConfirmDialog>
 
       <MembersToasts toasts={toasts} />
 

@@ -44,7 +44,7 @@ export function CollapsibleSidebar() {
   // The catalogue lives in code (src/lib/navigation.ts); the backend only says which
   // ids are hidden. So the labels and hrefs here cannot be broken by a bad config.
   const navigationItems: NavigationItem[] = selectedProject
-    ? NAV_CATALOG.filter((item) => isNavItemVisible(item, navigationConfig)).map((item) => ({
+    ? NAV_CATALOG.filter((item) => isNavItemVisible(item, navigationConfig, selectedProject.my_role)).map((item) => ({
         id: item.id,
         label: item.label,
         icon: item.icon,
@@ -132,7 +132,7 @@ export function CollapsibleSidebar() {
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: isCollapsed ? '12px' : '14px',
-              fontWeight: 700,
+              fontWeight: 600,
               color: '#FFFFFF',
               flexShrink: 0,
             }}
@@ -144,7 +144,7 @@ export function CollapsibleSidebar() {
           {!isCollapsed && (
             <div
               style={{
-                fontSize: '14px',
+                fontSize: 'var(--text-body-lg)',
                 fontWeight: 600,
                 color: '#172B4D',
                 overflow: 'hidden',
@@ -177,8 +177,8 @@ export function CollapsibleSidebar() {
                   <div
                     style={{
                       padding: '16px 12px 8px',
-                      fontSize: '11px',
-                      fontWeight: 700,
+                      fontSize: 'var(--text-caption)',
+                      fontWeight: 600,
                       color: '#5E6C84',
                       letterSpacing: '0.05em',
                       textTransform: 'uppercase',
@@ -207,7 +207,7 @@ export function CollapsibleSidebar() {
                         margin: '2px 8px',
                         borderRadius: '6px',
                         textDecoration: 'none',
-                        fontSize: '14px',
+                        fontSize: 'var(--text-body-lg)',
                         fontWeight: active ? 600 : 500,
                         color: active ? '#0C66E4' : '#44546F',
                         background: active ? '#E9F2FF' : 'transparent',
@@ -241,7 +241,7 @@ export function CollapsibleSidebar() {
                             padding: '4px 8px',
                             background: '#172B4D',
                             color: '#FFFFFF',
-                            fontSize: '12px',
+                            fontSize: 'var(--text-small)',
                             borderRadius: '3px',
                             whiteSpace: 'nowrap',
                             opacity: 0,
@@ -264,7 +264,7 @@ export function CollapsibleSidebar() {
             style={{
               padding: '32px 16px',
               textAlign: 'center',
-              fontSize: '14px',
+              fontSize: 'var(--text-body-lg)',
               color: '#5E6C84',
             }}
           >

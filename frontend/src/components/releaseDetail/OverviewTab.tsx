@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, ExternalLink } from 'lucide-react';
+import { Search, ExternalLink, Plus, X } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
 import { Release, ReleaseTicket } from '@/lib/api/releases';
 import { Pill } from './Pill';
@@ -13,6 +13,7 @@ import {
   handleInputFocus,
   handleInputBlur,
 } from './styles';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface OverviewTabProps {
   release: Release;
@@ -33,6 +34,8 @@ interface OverviewTabProps {
   setTicketSearchQuery: (value: string) => void;
   filteredTickets: ReleaseTicket[];
   handleTicketClick: (ticketId: number) => void;
+  onAddTickets: () => void;
+  onRemoveTicket: (ticketId: number) => void;
 }
 
 export function OverviewTab({
@@ -54,6 +57,8 @@ export function OverviewTab({
   setTicketSearchQuery,
   filteredTickets,
   handleTicketClick,
+  onAddTickets,
+  onRemoveTicket,
 }: OverviewTabProps) {
   const statusVisual = getStatusVisual(release.status);
 
@@ -178,13 +183,10 @@ export function OverviewTab({
           }}>
             <div style={sectionLabelStyle}>Release date</div>
             {isEditMode ? (
-              <input
-                type="date"
+              <DatePicker
                 value={editFormData.release_date}
-                onChange={(e) => setEditFormData({ ...editFormData, release_date: e.target.value })}
+                onChange={(v) => setEditFormData({ ...editFormData, release_date: v })}
                 style={inputBaseStyle}
-                onFocus={handleInputFocus}
-                onBlur={handleInputBlur}
               />
             ) : (
               <div style={{
@@ -408,24 +410,46 @@ export function OverviewTab({
           <h3 style={{ ...sectionHeadingStyle, marginBottom: 0 }}>
             Tickets ({release.ticket_count})
           </h3>
-          <button
-            onClick={handleViewTickets}
-            disabled={isLoadingTickets}
-            style={{
-              ...secondaryBtn,
-              height: 30,
-              padding: '6px 12px',
-              fontSize: 13,
-            }}
-            onMouseEnter={(e) => {
-              if (!isLoadingTickets) e.currentTarget.style.backgroundColor = '#F4F5F7';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent';
-            }}
-          >
-            {isLoadingTickets ? 'Loading...' : showTickets ? 'Hide tickets' : 'Show tickets'}
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              onClick={onAddTickets}
+              style={{
+                ...secondaryBtn,
+                height: 30,
+                padding: '6px 12px',
+                fontSize: 13,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = '#F4F5F7';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              <Plus size={14} /> Add tickets
+            </button>
+            <button
+              onClick={handleViewTickets}
+              disabled={isLoadingTickets}
+              style={{
+                ...secondaryBtn,
+                height: 30,
+                padding: '6px 12px',
+                fontSize: 13,
+              }}
+              onMouseEnter={(e) => {
+                if (!isLoadingTickets) e.currentTarget.style.backgroundColor = '#F4F5F7';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              {isLoadingTickets ? 'Loading...' : showTickets ? 'Hide tickets' : 'Show tickets'}
+            </button>
+          </div>
         </div>
 
         {showTickets && (
@@ -467,13 +491,28 @@ export function OverviewTab({
                 color: '#6B778C',
                 fontSize: 13,
               }}>
-                No tickets in this release
+                {ticketSearchQuery ? (
+                  'No tickets match your search'
+                ) : (
+                  <>
+                    No tickets in this release yet.{' '}
+                    <button
+                      onClick={onAddTickets}
+                      style={{ background: 'none', border: 'none', padding: 0, color: '#0052CC', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}
+                    >
+                      Add tickets
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
+              // Capped, so a long release scrolls its own list rather than stretching the modal.
               <div style={{
                 border: '1px solid #DFE1E6',
                 borderRadius: 3,
                 backgroundColor: '#FFFFFF',
+                maxHeight: 'min(420px, 50vh)',
+                overflowY: 'auto',
               }}>
                 {filteredTickets.map((ticket, index) => (
                   <div
@@ -536,12 +575,32 @@ export function OverviewTab({
                         )}
                       </div>
                     </div>
-                    <Pill
-                      label={ticket.status.name}
-                      color={ticket.status.color}
-                      bg={`${ticket.status.color}1A`}
-                      small
-                    />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                      <Pill
+                        label={ticket.status.name}
+                        color={ticket.status.color}
+                        bg={`${ticket.status.color}1A`}
+                        small
+                      />
+                      <button
+                        onClick={(e) => {
+                          // The row opens the ticket; this only takes it out of the release.
+                          e.stopPropagation();
+                          onRemoveTicket(ticket.id);
+                        }}
+                        title={`Remove ${ticket.key} from this release`}
+                        aria-label={`Remove ${ticket.key} from this release`}
+                        style={{ background: 'transparent', border: 'none', borderRadius: 3, color: '#6B778C', cursor: 'pointer', display: 'flex', padding: 4 }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = '#EBECF0';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                        }}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

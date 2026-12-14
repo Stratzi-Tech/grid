@@ -5,13 +5,15 @@ import { useRouter } from 'next/navigation';
 import { TopNavigationBar } from '../../components/TopNavigationBar';
 import { CollapsibleSidebar } from '../../components/CollapsibleSidebar';
 import CreateIssueModal from '../../components/CreateIssueModal';
-import { apiGet } from '../../lib/api/client';
+import { apiGet, apiErrorStatus } from '../../lib/api/client';
 import { emitTicketsChanged } from '../../lib/ticketEvents';
-import { ToastProvider, useToast } from '../../components/ui';
+import { useToast } from '../../components/ui';
 import ForcePasswordReset from '../../components/ForcePasswordReset';
 import { ProjectProvider, useProjectContext } from '../../hooks/useProjectContext';
 import { NavigationConfigProvider } from '../../hooks/useNavigationConfig';
 import { CapabilitiesProvider } from '../../hooks/useCapabilities';
+import { MobileShell } from '../../components/mobile/MobileShell';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 interface User {
   id: number;
@@ -23,21 +25,20 @@ interface User {
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ToastProvider>
-      <ProjectProvider>
-        <NavigationConfigProvider>
-          <CapabilitiesProvider>
-            <ProtectedShell>{children}</ProtectedShell>
-          </CapabilitiesProvider>
-        </NavigationConfigProvider>
-      </ProjectProvider>
-    </ToastProvider>
+    <ProjectProvider>
+      <NavigationConfigProvider>
+        <CapabilitiesProvider>
+          <ProtectedShell>{children}</ProtectedShell>
+        </CapabilitiesProvider>
+      </NavigationConfigProvider>
+    </ProjectProvider>
   );
 }
 
 function ProtectedShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const toast = useToast();
+  const isMobile = useIsMobile();
   // The project context resolves this from the URL first, falling back to the last
   // project visited. Read on click, never during render (that breaks SSR and made the
   // button a silent no-op when the key was missing).
@@ -73,8 +74,9 @@ function ProtectedShell({ children }: { children: React.ReactNode }) {
         setUser(userData);
         setLoading(false);
       } catch (error) {
-        // Not authenticated, redirect to login
-        router.push('/login');
+        // A 401 has already been redirected by the api client; anything else (e.g. the
+        // backend being unreachable) still sends the user to sign in.
+        if (apiErrorStatus(error) !== 401) router.replace('/login');
       }
     };
 
@@ -124,6 +126,35 @@ function ProtectedShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const modals = (
+    <>
+      {/* Create Issue Modal */}
+      {createProjectId > 0 && (
+        <CreateIssueModal
+          isOpen={isCreateModalOpen}
+          projectId={createProjectId}
+          onClose={() => setIsCreateModalOpen(false)}
+          onIssueCreated={() => {
+            setIsCreateModalOpen(false);
+            emitTicketsChanged(createProjectId);
+          }}
+        />
+      )}
+    </>
+  );
+
+  // Phones get a purpose-built shell: no sidebar, three tabs.
+  if (isMobile) {
+    return (
+      <>
+        <MobileShell user={user || undefined} onCreate={openCreateModal}>
+          {children}
+        </MobileShell>
+        {modals}
+      </>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       {/* Top Navigation Bar */}
@@ -149,18 +180,7 @@ function ProtectedShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Create Issue Modal */}
-      {createProjectId > 0 && (
-        <CreateIssueModal
-          isOpen={isCreateModalOpen}
-          projectId={createProjectId}
-          onClose={() => setIsCreateModalOpen(false)}
-          onIssueCreated={() => {
-            setIsCreateModalOpen(false);
-            emitTicketsChanged(createProjectId);
-          }}
-        />
-      )}
+      {modals}
     </div>
   );
 }

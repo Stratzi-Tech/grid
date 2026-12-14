@@ -1,24 +1,27 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { UserPlus, AlertCircle, X } from 'lucide-react';
 import { tokens } from '../../../../../design-system/tokens';
 import { AvailableUser } from '../../../../../lib/api/settings';
-import { ButtonCore } from '@/components/ui';
-import { getInitials } from './helpers';
+import { ButtonCore, Select } from '@/components/ui';
+import { Avatar } from '@/design-system/components';
 
 interface StagedMember {
   user: AvailableUser;
   role: 'admin' | 'member' | 'viewer';
 }
 
+const ROLE_OPTIONS = [
+  { value: 'viewer' as const, label: 'Viewer' },
+  { value: 'member' as const, label: 'Member' },
+  { value: 'admin' as const, label: 'Project admin' },
+];
+
 interface InviteMemberModalProps {
   onClose: () => void;
   inviteError: string;
-  userSearch: string;
-  setUserSearch: (value: string) => void;
-  showDropdown: boolean;
-  setShowDropdown: (value: boolean) => void;
   loadingUsers: boolean;
-  filteredAvailableUsers: AvailableUser[];
+  availableUsers: AvailableUser[];
   stagedMembers: StagedMember[];
   onStageMember: (user: AvailableUser) => void;
   onUnstageMember: (userId: number) => void;
@@ -29,19 +32,26 @@ interface InviteMemberModalProps {
 export function InviteMemberModal({
   onClose,
   inviteError,
-  userSearch,
-  setUserSearch,
-  showDropdown,
-  setShowDropdown,
   loadingUsers,
-  filteredAvailableUsers,
+  availableUsers,
   stagedMembers,
   onStageMember,
   onUnstageMember,
   onStagedRole,
   onAddMembers,
 }: InviteMemberModalProps) {
-  return (
+  const pickerOptions = React.useMemo(
+    () =>
+      availableUsers.map((u) => ({
+        value: u.user_id,
+        label: u.name,
+        hint: `${u.email}${u.designation ? ` · ${u.designation}` : ''}`,
+        leading: <Avatar name={u.name} size={24} colorful />,
+      })),
+    [availableUsers],
+  );
+
+  return createPortal(
     <>
       <div
         onClick={onClose}
@@ -50,7 +60,7 @@ export function InviteMemberModal({
           inset: 0,
           backgroundColor: 'rgba(0, 0, 0, 0.5)',
           backdropFilter: 'blur(4px)',
-          zIndex: 999,
+          zIndex: 1100,
           animation: 'fadeIn 0.2s ease-out',
         }}
       />
@@ -66,7 +76,7 @@ export function InviteMemberModal({
           padding: tokens.spacing[6],
           width: '480px',
           maxWidth: '90vw',
-          zIndex: 1000,
+          zIndex: 1101,
           boxShadow: tokens.shadows.xl,
           animation: 'slideUp 0.3s ease-out',
         }}
@@ -115,116 +125,20 @@ export function InviteMemberModal({
           }}>
             Add Members
           </label>
-          <div style={{ position: 'relative' }}>
-            <input
-              type="text"
-              value={userSearch}
-              onChange={(e) => { setUserSearch(e.target.value); setShowDropdown(true); }}
-              onFocus={() => setShowDropdown(true)}
-              placeholder={loadingUsers ? 'Loading users...' : 'Search by name or email...'}
-              style={{
-                width: '100%',
-                padding: tokens.spacing[3],
-                border: `2px solid ${tokens.colors.neutral[300]}`,
-                background: '#fff',
-                color: tokens.colors.neutral[900],
-                borderRadius: tokens.borderRadius.lg,
-                fontSize: tokens.typography.sizes.sm,
-                outline: 'none',
-                transition: `all ${tokens.animation.duration.fast}`,
-              }}
-              onFocusCapture={(e) => {
-                e.currentTarget.style.borderColor = tokens.colors.primary[500];
-                e.currentTarget.style.boxShadow = `0 0 0 3px ${tokens.colors.primary[100]}`;
-              }}
-              onBlurCapture={(e) => {
-                setTimeout(() => {
-                  e.currentTarget.style.borderColor = tokens.colors.neutral[300];
-                  e.currentTarget.style.boxShadow = 'none';
-                }, 200);
-              }}
-            />
-            {showDropdown && !loadingUsers && (
-              <div style={{
-                position: 'absolute',
-                top: '100%',
-                left: 0,
-                right: 0,
-                maxHeight: '240px',
-                overflowY: 'auto',
-                background: '#fff',
-                border: `1px solid ${tokens.colors.neutral[200]}`,
-                borderRadius: tokens.borderRadius.lg,
-                boxShadow: tokens.shadows.lg,
-                zIndex: 10,
-                marginTop: tokens.spacing[1],
-              }}>
-                {filteredAvailableUsers.length === 0 ? (
-                  <div style={{
-                    padding: tokens.spacing[4],
-                    textAlign: 'center',
-                    fontSize: tokens.typography.sizes.sm,
-                    color: tokens.colors.neutral[600],
-                  }}>
-                    No users available
-                  </div>
-                ) : (
-                  filteredAvailableUsers.map((user) => (
-                    <div
-                      key={user.email}
-                      onClick={() => onStageMember(user)}
-                      style={{
-                        padding: tokens.spacing[3],
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: tokens.spacing[3],
-                        borderBottom: `1px solid ${tokens.colors.neutral[100]}`,
-                        transition: `all ${tokens.animation.duration.fast}`,
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = tokens.colors.neutral[50];
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = 'transparent';
-                      }}
-                    >
-                      <div style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: tokens.borderRadius.full,
-                        background: `linear-gradient(135deg, ${tokens.colors.primary[400]} 0%, ${tokens.colors.primary[600]} 100%)`,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: tokens.typography.sizes.xs,
-                        fontWeight: tokens.typography.weights.semibold,
-                        color: '#fff',
-                        flexShrink: 0,
-                      }}>
-                        {getInitials(user.name)}
-                      </div>
-                      <div style={{ flex: 1 }}>
-                        <div style={{
-                          fontSize: tokens.typography.sizes.sm,
-                          fontWeight: tokens.typography.weights.semibold,
-                          color: tokens.colors.neutral[900],
-                        }}>
-                          {user.name}
-                        </div>
-                        <div style={{
-                          fontSize: tokens.typography.sizes.xs,
-                          color: tokens.colors.neutral[600],
-                        }}>
-                          {user.email}{user.designation ? ` · ${user.designation}` : ''}
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
+          <Select<number>
+            value={null}
+            resetAfterSelect
+            searchable
+            searchPlaceholder="Search by name or email..."
+            placeholder={loadingUsers ? 'Loading users...' : 'Select a user to add...'}
+            disabled={loadingUsers}
+            ariaLabel="Add members"
+            options={pickerOptions}
+            onChange={(id) => {
+              const user = availableUsers.find((u) => u.user_id === id);
+              if (user) onStageMember(user);
+            }}
+          />
 
           {stagedMembers.length > 0 && (
             <div style={{ marginTop: tokens.spacing[3], display: 'flex', flexDirection: 'column', gap: tokens.spacing[2] }}>
@@ -237,44 +151,20 @@ export function InviteMemberModal({
                   border: `1px solid ${tokens.colors.neutral[200]}`,
                   borderRadius: tokens.borderRadius.lg,
                 }}>
-                  <div style={{
-                    width: '28px',
-                    height: '28px',
-                    borderRadius: tokens.borderRadius.full,
-                    background: `linear-gradient(135deg, ${tokens.colors.primary[400]} 0%, ${tokens.colors.primary[600]} 100%)`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: tokens.typography.sizes.xs,
-                    fontWeight: tokens.typography.weights.semibold,
-                    color: '#fff',
-                    flexShrink: 0,
-                  }}>
-                    {getInitials(user.name)}
-                  </div>
+                  <Avatar name={user.name} size={28} colorful />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: tokens.typography.sizes.sm, fontWeight: tokens.typography.weights.semibold, color: tokens.colors.neutral[900], overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.name}</div>
                     <div style={{ fontSize: tokens.typography.sizes.xs, color: tokens.colors.neutral[600], overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.email}</div>
                   </div>
-                  <select
-                    value={role}
-                    onChange={(e) => onStagedRole(user.user_id, e.target.value as 'admin' | 'member' | 'viewer')}
-                    aria-label={`Role for ${user.name}`}
-                    style={{
-                      padding: `${tokens.spacing[1]} ${tokens.spacing[2]}`,
-                      border: `1px solid ${tokens.colors.neutral[300]}`,
-                      borderRadius: tokens.borderRadius.md,
-                      fontSize: tokens.typography.sizes.sm,
-                      color: tokens.colors.neutral[900],
-                      background: '#fff',
-                      cursor: 'pointer',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <option value="viewer">Viewer</option>
-                    <option value="member">Member</option>
-                    <option value="admin">Project admin</option>
-                  </select>
+                  <div style={{ flexShrink: 0, width: 140 }}>
+                    <Select<'admin' | 'member' | 'viewer'>
+                      value={role}
+                      onChange={(next) => next && onStagedRole(user.user_id, next)}
+                      options={ROLE_OPTIONS}
+                      size="sm"
+                      ariaLabel={`Role for ${user.name}`}
+                    />
+                  </div>
                   <button
                     onClick={() => onUnstageMember(user.user_id)}
                     aria-label={`Remove ${user.name}`}
@@ -306,6 +196,7 @@ export function InviteMemberModal({
           </ButtonCore>
         </div>
       </div>
-    </>
+    </>,
+    document.body
   );
 }

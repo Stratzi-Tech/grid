@@ -8,6 +8,7 @@ import CreateSprintModal from '../../../../../components/CreateSprintModal';
 import CompleteSprintModal from '../../../../../components/CompleteSprintModal';
 import StartSprintModal from '../../../../../components/StartSprintModal';
 import { BulkActionBar } from '../../../../../components/board/BulkActionBar';
+import { useTicketPermissions } from '../../../../../hooks/useProjectContext';
 import { COLORS } from './constants';
 import { BacklogTicket } from './types';
 import { useBacklog } from './useBacklog';
@@ -63,8 +64,6 @@ export default function BacklogPage() {
     setStatusFilter,
     epicFilter,
     setEpicFilter,
-    openDropdown,
-    setOpenDropdown,
     ticketById,
     activeSprints,
     futureSprints,
@@ -88,13 +87,14 @@ export default function BacklogPage() {
     handleCompleteSprint,
     confirmCompleteSprint,
   } = useBacklog();
+  const ticketPerms = useTicketPermissions();
 
   // Full-screen loader only on the initial load; page navigation dims the list
   // in place instead (the pager shows a "Loading…" label).
   if (loading && tickets.length === 0) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: COLORS.background }}>
-        <div style={{ fontSize: 14, color: COLORS.textSecondary }}>Loading backlog...</div>
+        <div style={{ fontSize: 'var(--text-body-lg)', color: COLORS.textSecondary }}>Loading backlog...</div>
       </div>
     );
   }
@@ -103,15 +103,15 @@ export default function BacklogPage() {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: COLORS.background }}>
         <div style={{ textAlign: 'center', padding: 24, background: COLORS.cardBg, borderRadius: 8, border: `1px solid ${COLORS.border}` }}>
-          <div style={{ fontSize: 18, fontWeight: 600, color: COLORS.textPrimary, marginBottom: 8 }}>Error</div>
-          <div style={{ fontSize: 14, color: COLORS.textSecondary }}>{error}</div>
+          <div style={{ fontSize: 'var(--text-subtitle)', fontWeight: 600, color: COLORS.textPrimary, marginBottom: 8 }}>Error</div>
+          <div style={{ fontSize: 'var(--text-body-lg)', color: COLORS.textSecondary }}>{error}</div>
         </div>
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: COLORS.background, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: COLORS.background, fontFamily: 'var(--font-sans)' }}>
       <BacklogToolbar
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -119,8 +119,6 @@ export default function BacklogPage() {
         members={members}
         statuses={statuses}
         epicsList={epicsList}
-        openDropdown={openDropdown}
-        setOpenDropdown={setOpenDropdown}
         assigneeFilter={assigneeFilter}
         setAssigneeFilter={setAssigneeFilter}
         typeFilter={typeFilter}
@@ -242,6 +240,8 @@ export default function BacklogPage() {
             sprints={sprints}
             epics={epicsList}
             emphasizeSprint
+            canEdit={ticketPerms.edit}
+            canMove={ticketPerms.move}
           />
         </div>
       )}

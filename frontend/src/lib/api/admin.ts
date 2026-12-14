@@ -29,7 +29,7 @@ export interface CreateUserRequest {
 }
 
 export async function createUser(data: CreateUserRequest): Promise<UserOut> {
-  return apiPost<CreateUserRequest, UserOut>('/admin/users', data);
+  return apiPost<CreateUserRequest, UserOut>('/admin/users', data, { silent: true }); // CreateUserModal shows the error inline
 }
 
 export async function updateUser(email: string, data: UserUpdateRequest): Promise<{ success: boolean; message: string; updated_fields?: string[] }> {

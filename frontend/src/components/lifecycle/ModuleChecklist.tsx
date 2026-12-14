@@ -3,10 +3,11 @@
 import React, { useId, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Check, GripVertical, ListChecks, Plus, Trash2 } from 'lucide-react';
-import type { LifecycleModule, ModulePatch, ModuleTicket } from '@/lib/api/lifecycle';
+import type { LifecycleModule, ModulePatch, TeamStatus } from '@/lib/api/lifecycle';
 import { AssigneePicker, type MemberOption } from './AssigneePicker';
-import { TicketPicker } from './TicketPicker';
-import { C, CATEGORY_STYLE, RADIUS, VISUALLY_HIDDEN, space } from './tokens';
+import { ConfirmDialog } from '@/components/ui';
+import { STATUS } from './StageModules';
+import { C, RADIUS, VISUALLY_HIDDEN, space } from './tokens';
 
 interface Props {
   modules: LifecycleModule[];
@@ -16,22 +17,47 @@ interface Props {
   onChange: (module: LifecycleModule, patch: ModulePatch) => void;
   onRemove: (module: LifecycleModule) => void;
   onReorder: (moduleIds: number[]) => void;
-  onLinkTickets: (module: LifecycleModule, ticketIds: number[]) => void;
-  /** Opens the module's work: its tickets, their subtasks, and how far along it is. */
-  onOpen: (module: LifecycleModule) => void;
-  onSearchTickets: (query: string, signal: AbortSignal) => Promise<ModuleTicket[]>;
+}
+
+/** One team's standing on a module: a dot and tint in the status colour, the team, then the status. */
+function TeamChip({ team, status }: { team: string; status: TeamStatus }) {
+  const style = STATUS[status];
+  return (
+    <span
+      title={`${team}: ${style.label}`}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        height: 26,
+        padding: '0 10px 0 8px',
+        borderRadius: 999,
+        background: style.bg,
+        color: style.fg,
+        fontSize: 12,
+        fontWeight: 600,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: style.fg, flexShrink: 0 }} />
+      {team}
+      <span style={{ fontWeight: 500, opacity: 0.8, marginLeft: 'auto', paddingLeft: 6 }}>{style.label}</span>
+    </span>
+  );
 }
 
 /**
  * The modules a project is split into after scoping, in priority order: name,
  * owner, deadline, done. Drag to reorder.
  */
-export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onRemove, onReorder, onLinkTickets, onOpen, onSearchTickets }: Props) {
+export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onRemove, onReorder }: Props) {
   const inputId = useId();
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
+  // The module waiting on a yes before it is deleted.
+  const [pendingRemove, setPendingRemove] = useState<LifecycleModule | null>(null);
   // Which module is being renamed, and what it is being renamed to.
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
@@ -73,23 +99,10 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
     onReorder(ids);
   };
 
-  const done = modules.filter((module) => module.done).length;
-  const percent = modules.length ? Math.round((done / modules.length) * 100) : 0;
-
   return (
     <section className="lc-card" aria-label="Modules">
       <header className="lc-card-head">
         <h2 className="lc-card-title" style={{ flex: 1, minWidth: 0 }}>Modules</h2>
-        {modules.length > 0 && (
-          <div style={{ width: 132, flexShrink: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: C.textSubtle, textAlign: 'right', marginBottom: 5, fontVariantNumeric: 'tabular-nums' }}>
-              {done} of {modules.length} done
-            </div>
-            <div className="lc-meter" role="img" aria-label={`${percent} percent of modules done`}>
-              <span style={{ ['--lc-fill' as string]: modules.length ? done / modules.length : 0 }} />
-            </div>
-          </div>
-        )}
       </header>
 
       <div className="lc-card-body">
@@ -113,11 +126,13 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
             </span>
             <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.text }}>No modules yet</p>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: C.textMuted, lineHeight: 1.5 }}>
-              Once the work is scoped, list the modules here so the build is tracked piece by piece.
+              Once the work is scoped, list the modules here so the team can pull them into each stage.
             </p>
           </div>
         ) : (
-          <div className="lc-rows" style={{ marginBottom: space(2) }}>
+          // lc-scroll caps the list's height, like the Activity card beside it, so a long
+          // module list scrolls inside the card instead of stretching the whole page.
+          <div className="lc-rows lc-scroll" style={{ marginBottom: space(2) }}>
             {modules.map((module) => (
               <div
                 key={module.id}
@@ -145,17 +160,13 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
                   className="lc-check"
                   role="checkbox"
                   aria-checked={module.done}
-                  aria-label={
-                    module.done_from_tickets
-                      ? `${module.name}: ${module.tickets_done} of ${module.tickets.length} tickets done`
-                      : `${module.name} done`
-                  }
-                  // Linked tickets are the evidence, so the box only reports them.
-                  aria-readonly={module.done_from_tickets}
-                  title={module.done_from_tickets ? 'Its tickets decide this. Close them, or unlink them first.' : undefined}
-                  disabled={saving || module.done_from_tickets}
-                  style={{ marginTop: 7, ...(module.done_from_tickets ? { opacity: 1, cursor: 'default' } : null) }}
-                  onClick={() => !module.done_from_tickets && onChange(module, { done: !module.done })}
+                  aria-label={`${module.name} done`}
+                  // Once teams have pulled it into their stages, their statuses decide.
+                  aria-readonly={module.teams.length > 0}
+                  title={module.teams.length > 0 ? 'Done once every team working on it marks it done.' : undefined}
+                  disabled={saving || module.teams.length > 0}
+                  style={{ marginTop: 7, ...(module.teams.length > 0 ? { opacity: 1, cursor: 'default' } : null) }}
+                  onClick={() => module.teams.length === 0 && onChange(module, { done: !module.done })}
                 >
                   <Check size={13} strokeWidth={3} aria-hidden />
                 </button>
@@ -205,73 +216,29 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
                       disabled={saving}
                       onChange={(emails) => onChange(module, emails.length ? { assignees: emails } : { clear: ['assignees'] })}
                     />
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <span style={VISUALLY_HIDDEN}>Deadline for {module.name}</span>
-                      <input
-                        type="date"
-                        value={module.deadline ?? ''}
-                        disabled={saving}
-                        onChange={(event) => onChange(module, event.target.value ? { deadline: event.target.value } : { clear: ['deadline'] })}
-                        style={{
-                          height: 28,
-                          padding: '0 6px',
-                          border: `1px solid ${module.is_overdue ? C.dangerDot : 'transparent'}`,
-                          borderRadius: RADIUS.md,
-                          background: module.is_overdue ? C.dangerSoft : 'transparent',
-                          color: module.is_overdue ? C.danger : C.textSubtle,
-                          font: 'inherit',
-                          fontSize: 12,
-                          fontWeight: module.is_overdue ? 600 : 400,
-                        }}
-                      />
-                    </label>
-                    <TicketPicker
-                      moduleName={module.name}
-                      linked={module.tickets}
-                      disabled={saving}
-                      onSearch={onSearchTickets}
-                      onChange={(ticketIds) => onLinkTickets(module, ticketIds)}
-                    />
-                    {module.done_from_tickets ? (
-                      <button
-                        type="button"
-                        className="lc-progress"
-                        title={`${module.tickets_done} of ${module.tickets_total} done. Open the work.`}
-                        aria-label={`Open ${module.name}: ${module.tickets_done} of ${module.tickets_total} done`}
-                        onClick={() => onOpen(module)}
-                      >
-                        <span className="lc-meter" aria-hidden>
-                          <span style={{ ['--lc-fill' as string]: module.tickets_total ? module.tickets_done / module.tickets_total : 0 }} />
-                        </span>
-                        <span style={{ color: module.done ? '#216E4E' : C.textBody }}>
-                          {module.tickets_total ? Math.round((module.tickets_done / module.tickets_total) * 100) : 0}%
-                        </span>
-                      </button>
-                    ) : (
-                      module.done && module.done_at && (
-                        <span style={{ fontSize: 12, color: C.textMuted }}>Done {format(parseISO(module.done_at), 'd MMM')}</span>
-                      )
+                    {module.done && module.done_at && (
+                      <span style={{ fontSize: 12, color: C.textMuted }}>Done {format(parseISO(module.done_at), 'd MMM')}</span>
                     )}
                   </div>
-
-                  {module.tickets.length > 0 && (
-                    <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: 6, margin: `${space(0.75)}px 0 0`, padding: 0 }}>
-                      {module.tickets.map((ticket) => {
-                        const style = CATEGORY_STYLE[ticket.category];
-                        return (
-                          <li key={ticket.id}>
-                            <span
-                              className="lc-ticket-chip"
-                              title={`${ticket.key} ${ticket.title} — ${ticket.status}`}
-                              style={{ borderColor: style.dot, color: ticket.done ? C.textMuted : C.textBody }}
-                            >
-                              <span aria-hidden className="lc-ticket-dot" style={{ background: style.dot }} />
-                              <span style={{ fontWeight: 700 }}>{ticket.key}</span>
-                              <span style={{ textDecoration: ticket.done ? 'line-through' : 'none' }}>{ticket.title}</span>
-                            </span>
-                          </li>
-                        );
-                      })}
+                  {module.teams.length > 0 && (
+                    <ul
+                      aria-label={`Team progress on ${module.name}`}
+                      style={{
+                        listStyle: 'none',
+                        display: 'grid',
+                        // Two even columns on a normal card, one on a narrow one, so the four teams line up.
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+                        gap: 6,
+                        maxWidth: 360,
+                        margin: `${space(1)}px 0 0`,
+                        padding: 0,
+                      }}
+                    >
+                      {module.teams.map(({ team, status }) => (
+                        <li key={team}>
+                          <TeamChip team={team} status={status} />
+                        </li>
+                      ))}
                     </ul>
                   )}
                 </div>
@@ -283,7 +250,7 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
                     aria-label={`Remove ${module.name}`}
                     title="Remove module"
                     disabled={saving}
-                    onClick={() => onRemove(module)}
+                    onClick={() => setPendingRemove(module)}
                   >
                     <Trash2 size={16} />
                   </button>
@@ -323,6 +290,40 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
           {error && <div role="alert" style={{ fontSize: 12, color: C.danger, marginTop: 4 }}>{error}</div>}
         </form>
       </div>
+      <ConfirmDialog
+        isOpen={pendingRemove !== null}
+        title="Delete this module?"
+        confirmLabel="Delete module"
+        destructive
+        busy={saving}
+        onCancel={() => setPendingRemove(null)}
+        onConfirm={() => {
+          if (pendingRemove) onRemove(pendingRemove);
+          setPendingRemove(null);
+        }}
+      >
+        {pendingRemove && (
+          <div style={{ fontSize: 14, lineHeight: 1.55, color: C.textBody }}>
+            <p style={{ margin: 0 }}>
+              <strong>{pendingRemove.name}</strong>{' '}
+              {pendingRemove.stage_count > 0
+                ? `is tracked in ${pendingRemove.stage_count} ${pendingRemove.stage_count === 1 ? 'stage' : 'stages'}.`
+                : 'is not in any stage.'}
+            </p>
+            {pendingRemove.stage_count > 0 && (
+              <>
+                <ul style={{ margin: '8px 0', paddingLeft: 18 }}>
+                  {pendingRemove.teams.map(({ team, status }) => (
+                    <li key={team}>{team}: {STATUS[status].label}</li>
+                  ))}
+                </ul>
+                <p style={{ margin: 0 }}>Deleting it removes it from all of them, along with every team&apos;s status and due dates.</p>
+              </>
+            )}
+            <p style={{ margin: '8px 0 0', fontWeight: 600 }}>This can&apos;t be undone.</p>
+          </div>
+        )}
+      </ConfirmDialog>
     </section>
   );
 }

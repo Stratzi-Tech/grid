@@ -156,6 +156,8 @@ async def get_board(
     column_limit: int = Query(DEFAULT_COLUMN_LIMIT, ge=1, le=200),
     assignee_email: Optional[str] = Query(None),
     assignee_id: Optional[int] = Query(None),
+    assignee_ids: Optional[List[int]] = Query(None),
+    no_assignee: bool = Query(False),
     epic_id: Optional[int] = Query(None),
     sprint_id: Optional[int] = Query(None),
     type: Optional[str] = Query(None),
@@ -163,6 +165,7 @@ async def get_board(
     label: Optional[str] = Query(None),
     q: Optional[str] = Query(None),
     include_archived: bool = Query(False),
+    include_subtasks: bool = Query(False),
 ):
     """The first `column_limit` cards of every column, with each column's total.
 
@@ -170,6 +173,10 @@ async def get_board(
     build their query with the same function. Columns with nothing in them are
     absent from the response: the board already knows which columns exist - its
     statuses, members, epics or priorities - and an empty one needs no rows.
+
+    Subtasks are left out unless `include_subtasks` is set, in which case they
+    are cards of their own, in the column their own status (or assignee, epic,
+    priority) puts them in, and every filter applies to them as to any card.
 
     Each column carries a `next_cursor` when it holds more than was returned.
     Feeding that to the ticket list, with the same filters plus this column's
@@ -182,6 +189,8 @@ async def get_board(
         project_id,
         assignee_email=assignee_email,
         assignee_id=assignee_id,
+        assignee_ids=assignee_ids,
+        no_assignee=no_assignee,
         epic_id=epic_id,
         sprint_id=sprint_id,
         type=type,
@@ -189,6 +198,7 @@ async def get_board(
         label=label,
         q=q,
         include_archived=include_archived,
+        include_subtasks=include_subtasks,
     )
 
     group_key = _group_expression(group_by)

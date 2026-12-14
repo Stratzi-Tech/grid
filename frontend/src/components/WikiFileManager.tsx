@@ -58,6 +58,8 @@ const WikiFileManager: React.FC<WikiFileManagerProps> = ({ pageSlug, projectId, 
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
+
+      toast.success('File uploaded');
     } catch (err: any) {
       console.error('Failed to upload file:', err);
       setError(err.message || 'Failed to upload file');

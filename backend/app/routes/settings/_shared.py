@@ -64,6 +64,26 @@ async def verify_project_admin(
     return project
 
 
+async def verify_project_member(
+    project_id: int,
+    current_user: CurrentUser,
+    db: AsyncIOMotorDatabase,
+) -> None:
+    """Allow global admins and active members of the project; 403 otherwise."""
+    if current_user.role == "admin":
+        return
+    or_clauses: list = [{"user_email": current_user.email}]
+    if current_user.id is not None:
+        or_clauses.append({"user_id": current_user.id})
+    member = await db["project_members"].find_one({
+        "project_id": project_id,
+        "$or": or_clauses,
+        "$and": [{"$or": [{"active": True}, {"active": {"$exists": False}}]}],
+    })
+    if not member:
+        raise HTTPException(status_code=403, detail="You don't have access to this project")
+
+
 async def get_user_info(db: AsyncIOMotorDatabase, user_id: int) -> dict:
     """Get user information by user_id."""
     users_collection = db["users"]
@@ -83,5 +103,6 @@ async def get_user_info(db: AsyncIOMotorDatabase, user_id: int) -> dict:
 __all__ = [
     "router",
     "verify_project_admin",
+    "verify_project_member",
     "get_user_info",
 ]

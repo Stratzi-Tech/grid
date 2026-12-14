@@ -84,18 +84,5 @@ export const panelsCss = `
       /* Empty reads as an invitation rather than as a blank. */
       .lc-inline-date:invalid, .lc-inline-date:not(:focus):placeholder-shown { color: ${C.textMuted}; }
 
-      .lc-meter { height: 6px; border-radius: 999px; background: ${C.divider}; overflow: hidden; }
-      /* Filled with a transform rather than a width, so ticking a module off does
-         not make the browser re-lay-out the card to animate a 6px bar. */
-      .lc-meter span {
-        display: block;
-        width: 100%;
-        height: 100%;
-        border-radius: 999px;
-        background: linear-gradient(90deg, #36B37E, #22A06B);
-        transform: scaleX(var(--lc-fill, 0));
-        transform-origin: left center;
-        transition: transform 400ms ease;
-      }
 
 `;

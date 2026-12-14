@@ -1,28 +1,34 @@
 import React from 'react';
-import { AlertCircle } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { Avatar } from '../../design-system/components';
 import { Select } from '../ui';
 import { todayLocal } from '../../lib/date';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { ProjectMember, Label } from '../../lib/api/settings';
 import { EpicListItem } from '../../lib/api/epics';
 import { Sprint } from '../../lib/api/sprints';
 import { Ticket, TicketUpdateData } from '../../lib/api/tickets';
+import { MergeRequestField } from './MergeRequestField';
 import { DetailRow } from './DetailRow';
 import { LabelPicker } from './LabelPicker';
-import { normalizeUrl, isValidHttpUrl, readValueStyle, readEmptyStyle } from './utils';
+import { readValueStyle, readEmptyStyle } from './utils';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 interface DetailsRailProps {
+  /** Phone layout: a full-width section in the page flow instead of a side rail. */
+  stacked?: boolean;
   ticket: Ticket;
   projectId: number;
   ticketId: number;
   isAdmin: boolean;
   isMember: boolean;
+  /** May change ticket fields. Defaults to isAdmin || isMember. */
+  canEdit?: boolean;
   user: { id: number } | null;
   members: ProjectMember[];
   labels: Label[];
+  setLabels: React.Dispatch<React.SetStateAction<Label[]>>;
   epics: EpicListItem[];
   sprints: Sprint[];
   editAssigneeId: number | null;
@@ -46,19 +52,26 @@ interface DetailsRailProps {
 /** Right-column metadata rail: assignee, labels, epic, sprint, due date and the
  *  merge-request field, each editable in place. */
 export function DetailsRail({
-  ticket, projectId, ticketId, isAdmin, isMember, user,
-  members, labels, epics, sprints,
+  ticket, projectId, ticketId, isAdmin, isMember, canEdit: canEditProp, user,
+  members, labels, setLabels, epics, sprints,
   editAssigneeId, setEditAssigneeId, editLabelIds, setEditLabelIds,
   editEpicId, setEditEpicId, editSprintId, setEditSprintId,
   editDueDate, setEditDueDate, editMergeRequestUrl, setEditMergeRequestUrl,
-  mrError, setMrError, loadTicketData, saveFieldDirectly,
+  mrError, setMrError, loadTicketData, saveFieldDirectly, stacked = false,
 }: DetailsRailProps) {
+  const canEdit = canEditProp ?? (isAdmin || isMember);
   return (
               <div
                 style={{
-                  flex: '0 0 35%',
-                  overflowY: 'auto',
-                  padding: '32px 24px',
+                  flex: stacked ? 'none' : '0 0 280px',
+                  minWidth: 0,
+                  overflowY: stacked ? 'visible' : 'auto',
+                  overflowX: 'hidden',
+                  boxSizing: 'border-box',
+                  padding: stacked ? '16px' : '32px 16px',
+                  margin: stacked ? '0 -16px 24px' : undefined,
+                  borderTop: stacked ? `1px solid ${tokens.colors.neutral[200]}` : undefined,
+                  borderBottom: stacked ? `1px solid ${tokens.colors.neutral[200]}` : undefined,
                   backgroundColor: tokens.colors.neutral[50],
                 }}
               >
@@ -76,8 +89,8 @@ export function DetailsRail({
                   <h4
                     style={{
                       margin: 0,
-                      fontSize: 11,
-                      fontWeight: 700,
+                      fontSize: 'var(--text-caption)',
+                      fontWeight: 600,
                       color: tokens.colors.neutral[600],
                       textTransform: 'uppercase',
                       letterSpacing: '1px',
@@ -92,7 +105,7 @@ export function DetailsRail({
                     ghost-quiet controls that reveal on hover; read-only span for viewers. */}
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   <DetailRow label="Assignee">
-                    {(isAdmin || isMember) ? (
+                    {canEdit ? (
                       <Select<number>
                         value={editAssigneeId}
                         onChange={(next) => {
@@ -136,7 +149,7 @@ export function DetailsRail({
                   </DetailRow>
 
                   <DetailRow label="Epic">
-                    {(isAdmin || isMember) ? (
+                    {canEdit ? (
                       <Select<number>
                         value={editEpicId}
                         onChange={(next) => {
@@ -161,7 +174,7 @@ export function DetailsRail({
                   </DetailRow>
 
                   <DetailRow label="Sprint">
-                    {(isAdmin || isMember) ? (
+                    {canEdit ? (
                       <Select<number>
                         value={editSprintId}
                         onChange={(next) => {
@@ -186,14 +199,16 @@ export function DetailsRail({
                   </DetailRow>
 
                   <DetailRow label="Labels" align="flex-start">
-                    {(isAdmin || isMember) ? (
+                    {canEdit ? (
                       <LabelPicker
+                        projectId={projectId}
                         labels={labels}
+                        onLabelsChange={setLabels}
                         selectedIds={editLabelIds}
-                        onChange={(next) => {
+                        onChange={(next, knownLabels = labels) => {
                           setEditLabelIds(next);
                           const labelNames = next
-                            .map((id) => labels.find((l) => l.id === id)?.name)
+                            .map((id) => knownLabels.find((l) => l.id === id)?.name)
                             .filter((n): n is string => n !== undefined);
                           saveFieldDirectly({ labels: labelNames });
                         }}
@@ -204,7 +219,7 @@ export function DetailsRail({
                           <span
                             key={name}
                             style={{
-                              fontSize: 11,
+                              fontSize: 'var(--text-caption)',
                               padding: '2px 8px',
                               borderRadius: 10,
                               background: labels.find((l) => l.name === name)?.color || tokens.colors.neutral[200],
@@ -220,22 +235,22 @@ export function DetailsRail({
                     )}
                   </DetailRow>
 
-                  {/* A due date can be ADDED when the ticket has none, but once set it
-                      is locked — the product treats an existing due date as fixed. */}
+                  {/* Anyone with edit access can set or change the due date. */}
                   <DetailRow label="Due date">
-                    {(isAdmin || isMember) && !ticket.due_date ? (
-                      <input
-                        type="date"
+                    {canEdit ? (
+                      <DatePicker
                         value={editDueDate ? editDueDate.slice(0, 10) : ''}
                         min={todayLocal()}
                         aria-label="Due date"
-                        onChange={(event) =>
-                          setEditDueDate(
-                            event.target.value ? `${event.target.value}T00:00:00Z` : '',
-                          )
-                        }
-                        onBlur={() => {
-                          if (editDueDate) saveFieldDirectly({ due_date: editDueDate });
+                        placeholder="Add due date"
+                        hint="due"
+                        // An empty due date is never saved, so don't offer Clear.
+                        clearable={false}
+                        // Picking a date saves it straight away (once); the old input saved on blur.
+                        onChange={(v) => {
+                          const next = v ? `${v}T00:00:00Z` : '';
+                          setEditDueDate(next);
+                          if (next) saveFieldDirectly({ due_date: next });
                         }}
                         style={{
                           width: '100%',
@@ -243,9 +258,8 @@ export function DetailsRail({
                           padding: '0 8px',
                           border: `1px solid ${tokens.colors.neutral[300]}`,
                           borderRadius: 4,
-                          fontSize: 13,
-                          fontFamily: 'inherit',
-                          outline: 'none',
+                          fontSize: 'var(--text-body)',
+                          background: '#fff',
                         }}
                       />
                     ) : (
@@ -269,83 +283,9 @@ export function DetailsRail({
                   </DetailRow>
 
                   <DetailRow label="Merge request" align="flex-start">
-                    {(isAdmin || isMember) ? (
-                      <div style={{ width: '100%' }}>
-                        <input
-                          value={editMergeRequestUrl}
-                          placeholder="https://gitlab.com/…"
-                          onChange={(event) => {
-                            setEditMergeRequestUrl(event.target.value);
-                            if (mrError) setMrError(null);
-                          }}
-                          onBlur={() => {
-                            const mr = editMergeRequestUrl.trim();
-                            if (mr && !isValidHttpUrl(mr)) {
-                              setMrError('Enter a valid link, e.g. https://gitlab.com/group/repo/-/merge_requests/42');
-                              return;
-                            }
-                            setMrError(null);
-                            if (mr !== (ticket.merge_request_url || '')) {
-                              saveFieldDirectly({
-                                merge_request_url: mr ? normalizeUrl(mr) : undefined,
-                              });
-                            }
-                          }}
-                          className="td-ghost"
-                          style={{
-                            width: '100%',
-                            height: 30,
-                            padding: '0 8px',
-                            borderRadius: 4,
-                            fontSize: 13,
-                            fontFamily: 'inherit',
-                            outline: 'none',
-                            color: editMergeRequestUrl ? tokens.colors.primary[600] : tokens.colors.neutral[500],
-                          }}
-                        />
-                        {mrError && (
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'flex-start',
-                              gap: 4,
-                              marginTop: 4,
-                              fontSize: 11,
-                              color: tokens.colors.error[600],
-                            }}
-                          >
-                            <AlertCircle size={12} style={{ marginTop: 1, flexShrink: 0 }} />
-                            <span>{mrError}</span>
-                          </div>
-                        )}
-                      </div>
-                    ) : ticket.merge_request_url ? (
-                      <a
-                        href={normalizeUrl(ticket.merge_request_url)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={ticket.merge_request_url}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          padding: '6px 8px',
-                          fontSize: 13,
-                          color: tokens.colors.primary[600],
-                          textDecoration: 'none',
-                          wordBreak: 'break-all',
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
-                        onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
-                      >
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {ticket.merge_request_url}
-                        </span>
-                      </a>
-                    ) : (
-                      <span style={readEmptyStyle}>No link</span>
-                    )}
+                    <MergeRequestField key={ticketId} value={editMergeRequestUrl} savedValue={ticket.merge_request_url || ''} editable={canEdit} error={mrError} onChange={setEditMergeRequestUrl} onError={setMrError} onSave={value => saveFieldDirectly({ merge_request_url: value })} />
                   </DetailRow>
+
                 </div>
 
                 {/* HIDDEN (open-source launch): divider + Time Tracking section (heading, Log Work button, TimeTrackingBar) */}
@@ -371,7 +311,7 @@ export function DetailsRail({
 
                 {/* Watchers */}
                 <div style={{ marginBottom: 20 }}>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: tokens.colors.neutral[600], marginBottom: 8 }}>
+                  <label style={{ display: 'block', fontSize: 'var(--text-caption)', fontWeight: 600, color: tokens.colors.neutral[600], marginBottom: 8 }}>
                     WATCHERS
                   </label>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
@@ -385,7 +325,7 @@ export function DetailsRail({
                           padding: '4px 8px',
                           backgroundColor: tokens.colors.neutral[100],
                           borderRadius: 6,
-                          fontSize: 12,
+                          fontSize: 'var(--text-small)',
                         }}
                       >
                         <div
@@ -398,7 +338,7 @@ export function DetailsRail({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontSize: 10,
+                            fontSize: 'var(--text-caption)',
                             fontWeight: 600,
                           }}
                         >
@@ -432,7 +372,7 @@ export function DetailsRail({
                       }}
                       style={{
                         padding: '6px 12px',
-                        fontSize: 13,
+                        fontSize: 'var(--text-body)',
                         fontWeight: 500,
                         color: tokens.colors.primary[600],
                         backgroundColor: 'white',
@@ -457,8 +397,8 @@ export function DetailsRail({
                 <h4
                   style={{
                     margin: '32px 0 20px',
-                    fontSize: 11,
-                    fontWeight: 700,
+                    fontSize: 'var(--text-caption)',
+                    fontWeight: 600,
                     color: tokens.colors.neutral[600],
                     textTransform: 'uppercase',
                     letterSpacing: '1px',
@@ -469,10 +409,10 @@ export function DetailsRail({
 
                 {/* Created */}
                 <div style={{ marginBottom: 16 }}>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: tokens.colors.neutral[600], marginBottom: 6 }}>
+                  <label style={{ display: 'block', fontSize: 'var(--text-caption)', fontWeight: 600, color: tokens.colors.neutral[600], marginBottom: 6 }}>
                     CREATED
                   </label>
-                  <div style={{ fontSize: 13, color: tokens.colors.neutral[700] }}>
+                  <div style={{ fontSize: 'var(--text-body)', color: tokens.colors.neutral[700] }}>
                     {new Date(ticket.created_at).toLocaleDateString('en-US', {
                       month: 'short',
                       day: 'numeric',
@@ -483,10 +423,10 @@ export function DetailsRail({
 
                 {/* Updated */}
                 <div style={{ marginBottom: 16 }}>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: tokens.colors.neutral[600], marginBottom: 6 }}>
+                  <label style={{ display: 'block', fontSize: 'var(--text-caption)', fontWeight: 600, color: tokens.colors.neutral[600], marginBottom: 6 }}>
                     UPDATED
                   </label>
-                  <div style={{ fontSize: 13, color: tokens.colors.neutral[700] }}>
+                  <div style={{ fontSize: 'var(--text-body)', color: tokens.colors.neutral[700] }}>
                     {ticket.updated_at ? new Date(ticket.updated_at).toLocaleDateString('en-US', {
                       month: 'short',
                       day: 'numeric',
@@ -498,10 +438,10 @@ export function DetailsRail({
                 {/* Resolved - only show if ticket is in Done status */}
                 {ticket.status_name?.toLowerCase().includes('done') && (
                   <div style={{ marginBottom: 16 }}>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: tokens.colors.neutral[600], marginBottom: 6 }}>
+                    <label style={{ display: 'block', fontSize: 'var(--text-caption)', fontWeight: 600, color: tokens.colors.neutral[600], marginBottom: 6 }}>
                       RESOLVED
                     </label>
-                    <div style={{ fontSize: 13, color: tokens.colors.success[600] }}>
+                    <div style={{ fontSize: 'var(--text-body)', color: tokens.colors.success[600] }}>
                       {ticket.updated_at ? new Date(ticket.updated_at).toLocaleDateString('en-US', {
                         month: 'short',
                         day: 'numeric',

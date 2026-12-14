@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { format, parseISO } from 'date-fns';
-import { ArrowRight, Check, Play, Settings2 } from 'lucide-react';
+import { Settings2 } from 'lucide-react';
 
 import type { Lifecycle, LifecycleStage } from '@/lib/api/lifecycle';
 import { STATE_STYLE, dayCount, space } from './tokens';
@@ -21,10 +21,6 @@ interface Props {
   momentum: string;
   selectedKey: string | null;
   onSelectStage: (stage: LifecycleStage) => void;
-  /** Finish the stage in hand and start the next one. */
-  onAdvance: (stage: LifecycleStage) => void;
-  /** Put the first stage in progress, when nothing has started yet. */
-  onStart: (stage: LifecycleStage) => void;
   onEditFlow: () => void;
   disabled: boolean;
 }
@@ -36,7 +32,7 @@ interface Props {
  * shape of the whole run at a glance (what is done, what is stuck, where the
  * checkpoints are) and doubles as a way to jump to a stage.
  */
-export function LifecycleHero({ board, momentum, selectedKey, onSelectStage, onAdvance, onStart, onEditFlow, disabled }: Props) {
+export function LifecycleHero({ board, momentum, selectedKey, onSelectStage, onEditFlow, disabled }: Props) {
   const { stages, summary } = board;
   const current = stages.find((stage) => stage.key === board.current_stage) ?? null;
   const reached = stages.filter((stage) => stage.state === 'done' || stage.state === 'skipped').length;
@@ -44,7 +40,6 @@ export function LifecycleHero({ board, momentum, selectedKey, onSelectStage, onA
   const left = stages.length - reached;
   const position = current ? stages.findIndex((stage) => stage.key === current.key) + 1 : 0;
   const nextCheckpoint = stages.find((stage) => stage.is_milestone && stage.state !== 'done' && stage.state !== 'skipped');
-  const action = nextAction(stages);
   // Before anything has moved, a big "0%" reads as broken. Show the score only once
   // there is progress to report; until then the headline and Start action carry the block.
   const showProgress = Boolean(summary.started_on) || reached > 0;
@@ -76,34 +71,6 @@ export function LifecycleHero({ board, momentum, selectedKey, onSelectStage, onA
             )}
           </p>
           <p className="lc-hero-momentum">{momentum}</p>
-          {action && (
-            <button
-              type="button"
-              className="lc-advance"
-              style={{ marginTop: 14 }}
-              disabled={disabled}
-              aria-label={action.next ? `${action.label}, then start ${action.next.name}` : action.label}
-              onClick={() => (action.kind === 'start' ? onStart(action.stage) : onAdvance(action.stage))}
-            >
-              <span className="lc-advance-main">
-                {action.kind === 'start' ? (
-                  <Play size={15} aria-hidden style={{ flexShrink: 0 }} />
-                ) : (
-                  <span className="lc-advance-tick" aria-hidden>
-                    <Check size={12} strokeWidth={3} />
-                  </span>
-                )}
-                <span className="lc-advance-label">{action.label}</span>
-              </span>
-              {action.next && (
-                <span className="lc-advance-next">
-                  <ArrowRight size={14} aria-hidden className="lc-advance-arrow" />
-                  <span className="lc-advance-label">{action.next.name}</span>
-                  {action.next.is_milestone && <span className="lc-advance-pin" aria-hidden />}
-                </span>
-              )}
-            </button>
-          )}
         </div>
 
         <div className="lc-hero-score">
@@ -161,37 +128,6 @@ export function LifecycleHero({ board, momentum, selectedKey, onSelectStage, onA
       </dl>
     </section>
   );
-}
-
-type NextAction = {
-  kind: 'start' | 'advance';
-  /** The stage the button acts on. */
-  stage: LifecycleStage;
-  label: string;
-  /** Where the project lands afterwards, or null on the last stage. */
-  next: LifecycleStage | null;
-};
-
-/**
- * The one move that makes sense right now: start the run, or finish the stage in
- * hand and pick up the next. Null once every stage is done or skipped.
- */
-function nextAction(stages: LifecycleStage[]): NextAction | null {
-  const unfinished = stages.filter((stage) => stage.state !== 'done' && stage.state !== 'skipped');
-  if (unfinished.length === 0) return null;
-
-  const running = stages.find((stage) => stage.state === 'in_progress');
-  if (!running) {
-    const first = unfinished[0];
-    return { kind: 'start', stage: first, label: `Start ${first.name}`, next: null };
-  }
-
-  return {
-    kind: 'advance',
-    stage: running,
-    label: `Complete ${running.name}`,
-    next: unfinished.find((stage) => stage.position > running.position) ?? null,
-  };
 }
 
 function Metric({ label, value }: { label: string; value: string }) {

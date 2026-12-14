@@ -64,7 +64,7 @@ _SIGNATURE_WHITELIST = {
 # doc/xls/ppt/rtf also appear here: some valid files of those types fail to
 # fingerprint, and we'd rather accept those than reject real documents.
 _SIGNATURELESS_EXTENSIONS = {
-    ".md", ".markdown", ".txt", ".log", ".csv", ".json", ".svg",
+    ".md", ".markdown", ".txt", ".log", ".csv", ".json", ".svg", ".html", ".htm",
     ".rtf", ".doc", ".xls", ".ppt",
 }
 

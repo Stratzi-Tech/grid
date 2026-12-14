@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { tokens } from '@/design-system/tokens';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface FilterOption {
   label: string;
@@ -184,16 +185,14 @@ export default function ReportFilters({
           <div>
             <label style={labelStyle}>Date Range</label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <input
-                type="date"
+              <DatePicker
                 value={dateFrom || ''}
-                onChange={(e) => onDateRangeChange(e.target.value, dateTo || '')}
+                onChange={(v) => onDateRangeChange(v, dateTo || '')}
                 style={controlStyle}
               />
-              <input
-                type="date"
+              <DatePicker
                 value={dateTo || ''}
-                onChange={(e) => onDateRangeChange(dateFrom || '', e.target.value)}
+                onChange={(v) => onDateRangeChange(dateFrom || '', v)}
                 style={controlStyle}
               />
             </div>

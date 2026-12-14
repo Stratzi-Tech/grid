@@ -44,7 +44,6 @@ _EPIC_STATUS_TO_BOARD_NAME = {
     "in-review": "Testing",
     "completed": "Done",
     "done": "Done",
-    "cancelled": "Done",
     "ready_to_pick": "Ready to Pick",
     "ready-to-pick": "Ready to Pick",
     "ready to pick": "Ready to Pick",
@@ -199,8 +198,14 @@ async def _resolve_status_id_for_epic(db: AsyncIOMotorDatabase, project_id: int,
     return int(s["status_number"])
 
 
-def _api_status_from_board_name(board_name: str) -> str:
-    """Convert a board status name into the API/epic status enum string."""
+def _api_status_from_board_name(board_name: str, cancelled: bool = False) -> str:
+    """Convert a board status name into the API/epic status enum string.
+
+    The board has no Cancelled status, so cancellation is a flag on the epic that wins
+    over whatever board status it was in.
+    """
+    if cancelled:
+        return "cancelled"
     return _BOARD_NAME_TO_EPIC_STATUS.get((board_name or "").strip().lower(), "planned")
 
 
@@ -324,7 +329,7 @@ def _epic_list_item(
         id=int(epic["ticket_number"]),
         key=epic.get("key") or "",
         title=epic.get("title") or "",
-        status=_api_status_from_board_name(board_name),
+        status=_api_status_from_board_name(board_name, bool(epic.get("epic_cancelled"))),
         color=epic.get("epic_color") or epic.get("color") or "#155dfc",
         assignee_id=assignee.id if assignee else None,
         assignee=assignee,
@@ -424,7 +429,7 @@ async def _epic_doc_to_response(db: AsyncIOMotorDatabase, epic: dict) -> EpicRes
         key=epic.get("key") or "",
         title=epic.get("title") or "",
         description=epic.get("description"),
-        status=_api_status_from_board_name(board_name),
+        status=_api_status_from_board_name(board_name, bool(epic.get("epic_cancelled"))),
         assignee_id=assignee.id if assignee else None,
         assignee=assignee,
         due_date=epic.get("due_date"),
@@ -445,6 +450,7 @@ async def list_epics(
     status: Optional[str] = None,
     assignee_id: Optional[int] = None,
     assignee_email: Optional[str] = None,
+    no_assignee: bool = False,
     q: Optional[str] = None,
     limit: Optional[int] = Query(None, ge=1, le=200),
     cursor: Optional[str] = None,
@@ -465,9 +471,12 @@ async def list_epics(
 
     query: dict = {"project_id": project_id, "type": EPIC_TYPE}
 
-    if status:
+    if status and status.strip().lower() == "cancelled":
+        query["epic_cancelled"] = True
+    elif status:
         board_name = _EPIC_STATUS_TO_BOARD_NAME.get(status.strip().lower())
         if board_name:
+            query["epic_cancelled"] = {"$ne": True}
             s = await db["ticket_statuses"].find_one({"project_id": project_id, "name": board_name})
             if s:
                 query["status_id"] = int(s["status_number"])
@@ -476,6 +485,8 @@ async def list_epics(
         assignee_email = await _user_number_to_email(db, assignee_id)
     if assignee_email:
         query["assignee_email"] = assignee_email
+    elif no_assignee:
+        query["assignee_email"] = None
 
     if q and q.strip():
         # Escaped: a search is for the text typed, not for a pattern.
@@ -645,7 +656,11 @@ async def update_epic(
         update_data["epic_position"] = incoming["position"]
     if "assignee_id" in incoming:
         update_data["assignee_email"] = await _user_number_to_email(db, incoming["assignee_id"])
-    if "status" in incoming and incoming["status"] is not None:
+    if "status" in incoming and incoming["status"] is not None and incoming["status"].strip().lower() == "cancelled":
+        # Cancelling keeps the board status as it was and skips the all-tickets-done guard below.
+        update_data["epic_cancelled"] = True
+    elif "status" in incoming and incoming["status"] is not None:
+        update_data["epic_cancelled"] = False
         update_data["status_id"] = await _resolve_status_id_for_epic(db, project_id, incoming["status"])
 
         # An epic may only enter a Done status when all of its (non-archived) child tickets

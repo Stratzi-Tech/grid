@@ -3,6 +3,7 @@
  */
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+import { apiFetch } from './client';
 
 // ========== Types ==========
 
@@ -50,7 +51,7 @@ async function fetchAPI<T>(
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
 
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...options,
     credentials: 'include',
     headers: {
@@ -59,10 +60,6 @@ async function fetchAPI<T>(
     },
   });
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-    throw new Error(error.detail || `HTTP ${response.status}`);
-  }
 
   if (response.status === 204) {
     return undefined as T;

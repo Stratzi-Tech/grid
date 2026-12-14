@@ -1,12 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { format, parseISO } from 'date-fns';
 import { AlertTriangle, Check, Circle, CircleDot, Flag, type LucideIcon, MessageSquare, MinusCircle, Paperclip } from 'lucide-react';
 
 import type { LifecycleStage, StageState } from '@/lib/api/lifecycle';
 import { AssigneePicker, type MemberOption } from './AssigneePicker';
-import { StageStateMenu } from './StageStateMenu';
 import { C, RADIUS, STATE_STYLE, dayCount, plural, space } from './tokens';
 
 const STATE_ICON: Record<StageState, LucideIcon> = {
@@ -123,6 +122,48 @@ function Road({ bend, travelled, active, color }: { bend: keyof typeof ROAD_BEND
   );
 }
 
+/**
+ * Where a stage stands, said through its modules: its own state is read off them, so
+ * the card shows the work rather than a control. Blocked and skipped are the two
+ * things a person decides, so they are the only states worn as a chip.
+ */
+function ModuleSummary({ stage }: { stage: LifecycleStage }) {
+  const { modules_total: total, modules_in_progress: running, modules_done: done, modules_blocked: stuck } = stage;
+  const manual = stage.state === 'blocked' || stage.state === 'skipped';
+  const started = running + done + stuck > 0;
+  const text: React.CSSProperties = { fontSize: 12, color: C.textMuted, fontVariantNumeric: 'tabular-nums' };
+
+  return (
+    <>
+      {manual && <StateChip state={stage.state} small />}
+      {total === 0 ? (
+        <span style={text}>No modules in this stage</span>
+      ) : !started ? (
+        <span style={text}>No module has been started</span>
+      ) : (
+        <span
+          style={{ display: 'inline-flex', alignItems: 'center', gap: space(1.5), flexWrap: 'wrap' }}
+          aria-label={`${total} modules, ${running} in progress, ${done} done`}
+        >
+          <Count label="Total" value={total} dot={STATE_STYLE.not_started.dot} />
+          <Count label="In progress" value={running} dot={STATE_STYLE.in_progress.dot} />
+          <Count label="Done" value={done} dot={STATE_STYLE.done.dot} />
+        </span>
+      )}
+    </>
+  );
+}
+
+function Count({ label, value, dot }: { label: string; value: number; dot: string }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: C.textMuted, whiteSpace: 'nowrap' }}>
+      <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: dot }} />
+      {label}
+      <strong style={{ color: C.text, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{value}</strong>
+    </span>
+  );
+}
+
 interface Props {
   stages: LifecycleStage[];
   currentStage: string | null;
@@ -131,20 +172,13 @@ interface Props {
   members: MemberOption[];
   onSelect: (stage: LifecycleStage) => void;
   onAssign: (stage: LifecycleStage, emails: string[]) => void;
-  onStateChange: (stage: LifecycleStage, state: StageState) => void;
-  /** Finish this stage and start the next one still to be done. */
-  onAdvance: (stage: LifecycleStage) => void;
 }
 
 /** The project's route: a station per stage, on a road that fills in as work moves. */
-export function JourneyTrack({ stages, currentStage, selectedKey, saving, members, onSelect, onAssign, onStateChange, onAdvance }: Props) {
-  const [menuKey, setMenuKey] = useState<string | null>(null);
+export function JourneyTrack({ stages, currentStage, selectedKey, saving, members, onSelect, onAssign }: Props) {
   const reached = (stage: LifecycleStage) => stage.state === 'done' || stage.state === 'skipped';
   const currentIndex = stages.findIndex((stage) => stage.key === currentStage);
   const allDone = stages.length > 0 && stages.every(reached);
-  /** The next stage still to be done after this one, which is what "Start Next" starts. */
-  const nextAfter = (stage: LifecycleStage) =>
-    stages.slice(stages.findIndex((item) => item.key === stage.key) + 1).find((item) => !reached(item)) ?? null;
 
   return (
     <div>
@@ -186,7 +220,7 @@ export function JourneyTrack({ stages, currentStage, selectedKey, saving, member
               <div className="lc-station-body">
                 {isCurrent && <span className="lc-here">You are here</span>}
                 <div
-                  className={`lc-stage${stage.is_milestone ? ' is-milestone' : ''}${stage.key === selectedKey ? ' is-selected' : ''}${menuKey === stage.key ? ' is-menu-open' : ''}`}
+                  className={`lc-stage${stage.is_milestone ? ' is-milestone' : ''}${stage.key === selectedKey ? ' is-selected' : ''}`}
                 >
                   <button
                     type="button"
@@ -209,37 +243,7 @@ export function JourneyTrack({ stages, currentStage, selectedKey, saving, member
                   </span>
 
                   <span className="lc-stage-line" style={{ display: 'flex', alignItems: 'center', gap: space(1), flexWrap: 'wrap', width: '100%' }}>
-                    <StageStateMenu
-                      stageName={stage.name}
-                      state={stage.state}
-                      open={menuKey === stage.key}
-                      disabled={saving}
-                      onOpenChange={(open) => setMenuKey(open ? stage.key : null)}
-                      onPick={(state) => onStateChange(stage, state)}
-                    />
-                    {/* Only where there is work in hand: finishing a stage nobody has
-                        started is a mistake waiting to happen, and the hero offers
-                        "Start" for that case. */}
-                    {(stage.state === 'in_progress' || stage.state === 'blocked') && (
-                      <button
-                        type="button"
-                        className="lc-next-btn"
-                        disabled={saving}
-                        title={
-                          nextAfter(stage)
-                            ? `Finish ${stage.name} and start ${nextAfter(stage)?.name}`
-                            : `Finish ${stage.name}, the last stage`
-                        }
-                        aria-label={
-                          nextAfter(stage)
-                            ? `Finish ${stage.name} and start ${nextAfter(stage)?.name}`
-                            : `Finish ${stage.name}, the last stage`
-                        }
-                        onClick={() => onAdvance(stage)}
-                      >
-                        <Check size={18} strokeWidth={3} aria-hidden />
-                      </button>
-                    )}
+                    <ModuleSummary stage={stage} />
                     {stage.state !== 'not_started' && (
                       <span style={{ fontSize: 12, color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>{dayCount(stage.days)}</span>
                     )}

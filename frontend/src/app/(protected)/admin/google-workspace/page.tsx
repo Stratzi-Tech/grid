@@ -21,6 +21,7 @@ import { useRouter } from 'next/navigation';
 import { tokens } from '@/design-system/tokens';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { ButtonCore } from '@/components/ui';
+import { apiGet, apiPost, apiErrorMessage } from '@/lib/api/client';
 
 interface SyncStats {
   total_fetched: number;
@@ -96,20 +97,7 @@ export default function GoogleWorkspaceSyncPage() {
   const handleTestConnection = async () => {
     try {
       setTesting(true);
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/google-sync/test-connection`,
-        {
-          method: 'GET',
-          credentials: 'include',
-        }
-      );
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-        throw new Error(error.detail || `HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
+      const result = await apiGet<{ message: string }>('/google-sync/test-connection', { silent: true });
       setConnectionStatus({
         isConnected: true,
         message: result.message,
@@ -118,7 +106,7 @@ export default function GoogleWorkspaceSyncPage() {
     } catch (err: any) {
       setConnectionStatus({
         isConnected: false,
-        message: err.message,
+        message: apiErrorMessage(err, 'Connection test failed'),
         lastChecked: new Date().toISOString(),
       });
     } finally {
@@ -131,23 +119,10 @@ export default function GoogleWorkspaceSyncPage() {
 
     try {
       setLoading(true);
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/google-sync/users?exclude_suspended=${excludeSuspended}`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        }
+      const result = await apiPost<undefined, Omit<SyncResult, 'timestamp'>>(
+        `/google-sync/users?exclude_suspended=${excludeSuspended}`,
+        undefined
       );
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-        throw new Error(error.detail || `HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
       const syncResult: SyncResult = {
         ...result,
         timestamp: new Date().toISOString(),

@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useAuth } from '../../../../../hooks/useAuth';
-import { membersAPI, AvailableUser } from '../../../../../lib/api/settings';
+import { membersAPI, AvailableUser, TicketAccess, DEFAULT_TICKET_ACCESS } from '../../../../../lib/api/settings';
+import { useTicketPermissions } from '../../../../../hooks/useProjectContext';
+import { apiErrorMessage } from '../../../../../lib/api/client';
 import { Member, SortField, SortDirection, Toast } from './types';
 import { getInitials } from './helpers';
 
@@ -9,16 +11,16 @@ export function useMembers() {
   const params = useParams();
   const projectId = parseInt(params.id as string);
   const { user, isAdmin } = useAuth();
+  const { manage_access: canManageAccess, access_enabled: accessEnabled } = useTicketPermissions(projectId);
 
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('');
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
   const [availableUsers, setAvailableUsers] = useState<AvailableUser[]>([]);
   const [stagedMembers, setStagedMembers] = useState<{ user: AvailableUser; role: 'admin' | 'member' | 'viewer' }[]>([]);
-  const [userSearch, setUserSearch] = useState('');
-  const [showDropdown, setShowDropdown] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [sortField, setSortField] = useState<SortField>('name');
@@ -48,7 +50,6 @@ export function useMembers() {
       setMembers(membersWithStats);
     } catch (error) {
       console.error('Failed to fetch members:', error);
-      showToast('error', 'Failed to load members');
     } finally {
       setLoading(false);
     }
@@ -70,7 +71,6 @@ export function useMembers() {
       setAvailableUsers(users);
     } catch (error) {
       console.error('Failed to fetch available users:', error);
-      showToast('error', 'Failed to load available users');
     } finally {
       setLoadingUsers(false);
     }
@@ -79,7 +79,6 @@ export function useMembers() {
   const handleOpenInviteModal = () => {
     setShowInviteModal(true);
     setStagedMembers([]);
-    setUserSearch('');
     setInviteError('');
     fetchAvailableUsers();
   };
@@ -87,7 +86,6 @@ export function useMembers() {
   const closeInviteModal = () => {
     setShowInviteModal(false);
     setStagedMembers([]);
-    setUserSearch('');
     setInviteError('');
   };
 
@@ -102,16 +100,11 @@ export function useMembers() {
   }, [showInviteModal]);
 
   const stagedIds = new Set(stagedMembers.map(s => s.user.user_id));
-  const filteredAvailableUsers = availableUsers.filter(u =>
-    !stagedIds.has(u.user_id) &&
-    (u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
-      u.email.toLowerCase().includes(userSearch.toLowerCase()))
-  );
+  // Users still available to add: everyone not already staged. The picker filters by text itself.
+  const unstagedUsers = availableUsers.filter(u => !stagedIds.has(u.user_id));
 
   const stageMember = (user: AvailableUser) => {
     setStagedMembers(prev => [...prev, { user, role: 'member' }]);
-    setUserSearch('');
-    setShowDropdown(false);
   };
 
   const unstageMember = (userId: number) => {
@@ -139,11 +132,10 @@ export function useMembers() {
       await fetchMembers();
       setShowInviteModal(false);
       setStagedMembers([]);
-      setUserSearch('');
-      showToast('success', `${count} member${count === 1 ? '' : 's'} added to the project`);
+        showToast('success', `${count} member${count === 1 ? '' : 's'} added to the project`);
     } catch (error) {
       console.error('Failed to add members:', error);
-      setInviteError('Failed to add members. Please try again.');
+      setInviteError(apiErrorMessage(error, 'Failed to add members. Please try again.'));
     }
   };
 
@@ -159,7 +151,6 @@ export function useMembers() {
       showToast('success', `${member.name} has been removed from the project`);
     } catch (error) {
       console.error('Failed to remove member:', error);
-      showToast('error', 'Failed to remove member. Please try again.');
     }
   };
 
@@ -170,7 +161,22 @@ export function useMembers() {
       showToast('success', 'Member role updated successfully');
     } catch (error) {
       console.error('Failed to update member role:', error);
-      showToast('error', 'Failed to update member role');
+    }
+  };
+
+  const handleAccessChange = async (userId: number, action: keyof TicketAccess, value: boolean) => {
+    const accessOf = (m: Member) => m.ticket_access ?? DEFAULT_TICKET_ACCESS;
+    // Optimistic: flip now; on failure revert only this action, so a quick second
+    // toggle on the same row isn't undone with it.
+    setMembers(prev => prev.map(m => m.user_id === userId ? { ...m, ticket_access: { ...accessOf(m), [action]: value } } : m));
+    try {
+      const saved = await membersAPI.updateMemberAccess(projectId, userId, { [action]: value });
+      if (saved.ticket_access) {
+        setMembers(prev => prev.map(m => m.user_id === userId ? { ...m, ticket_access: { ...accessOf(m), [action]: saved.ticket_access![action] } } : m));
+      }
+    } catch {
+      // The global API error toast already reports the failure.
+      setMembers(prev => prev.map(m => m.user_id === userId ? { ...m, ticket_access: { ...accessOf(m), [action]: !value } } : m));
     }
   };
 
@@ -192,11 +198,15 @@ export function useMembers() {
     setMembers(prev => prev.map(m => m.user_id === userId ? { ...m, selected: checked } : m));
   };
 
-  const handleBulkDelete = async () => {
+  /** Opens the confirmation dialog; the removal runs in confirmBulkDelete. */
+  const handleBulkDelete = () => {
+    if (members.some(m => m.selected)) setShowBulkConfirm(true);
+  };
+
+  const confirmBulkDelete = async () => {
+    setShowBulkConfirm(false);
     const selectedMembers = members.filter(m => m.selected);
     if (selectedMembers.length === 0) return;
-
-    if (!confirm(`Are you sure you want to remove ${selectedMembers.length} member(s)?`)) return;
 
     try {
       await Promise.all(selectedMembers.map(m =>
@@ -207,7 +217,8 @@ export function useMembers() {
       await fetchMembers();
       showToast('success', `${selectedMembers.length} member(s) removed successfully`);
     } catch (error) {
-      showToast('error', 'Failed to remove members');
+      // The global API error toast already reports the failure.
+      console.error('Failed to remove members:', error);
     }
   };
 
@@ -302,10 +313,6 @@ export function useMembers() {
     setRoleFilter,
     showInviteModal,
     stagedMembers,
-    userSearch,
-    setUserSearch,
-    showDropdown,
-    setShowDropdown,
     inviteError,
     loadingUsers,
     sortField,
@@ -318,7 +325,7 @@ export function useMembers() {
     itemsPerPage,
     isProjectAdmin,
     stats,
-    filteredAvailableUsers,
+    availableUsers: unstagedUsers,
     filteredAndSortedMembers,
     paginatedMembers,
     totalPages,
@@ -331,10 +338,16 @@ export function useMembers() {
     handleAddMembers,
     handleRemoveMember,
     handleRoleChange,
+    handleAccessChange,
+    canManageAccess,
+    accessEnabled,
     handleSort,
     handleSelectAll,
     handleSelectMember,
     handleBulkDelete,
+    confirmBulkDelete,
+    showBulkConfirm,
+    setShowBulkConfirm,
     handleExport,
   };
 }

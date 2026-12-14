@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { X, ChevronDown, ChevronRight, Check, Upload, File, Image, XCircle, Sparkles, TrendingUp, Camera } from 'lucide-react';
-import { ticketsAPI, TicketCreateData } from '../../lib/api/tickets';
+import { ticketsAPI, TicketCreateData, Ticket } from '../../lib/api/tickets';
 import {
   workflowAPI,
   WorkflowStatus,
@@ -21,46 +21,58 @@ import { ISSUE_TYPE_ICON } from '../issue/issueTypeMeta';
 import { todayLocal } from '../../lib/date';
 import { tokens } from '../../design-system/tokens';
 import { useAuth } from '../../hooks/useAuth';
+import { useProjectContext } from '../../hooks/useProjectContext';
 import { useToast } from '../ui';
-import RichTextEditor from '../RichTextEditor';
 import { CloneTicketData, FileAttachment, Priority, PriorityValue } from './types';
 import { ISSUE_TYPES, DISCIPLINE_OPTIONS, PRIORITIES, PARENT_RESULT_LIMIT, PARENT_TYPES, MAX_ATTACHMENT_BYTES } from './constants';
+import { splitAttachments } from '../../lib/attachments';
 import { LabelsField } from './LabelsField';
 import { PriorityAssigneeRow } from './PriorityAssigneeRow';
+import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
+import { persistentDescription, hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
+import { API_BASE_URL, apiErrorMessage } from '../../lib/api/client';
 
 export interface UseCreateIssueParams {
   isOpen: boolean;
   onClose: () => void;
+  onRequestClose?: () => void;
   projectId: number;
   onIssueCreated?: () => void;
+  /** Called with the created ticket, for callers that need to act on it (e.g. link it in standup). */
+  onCreated?: (ticket: Ticket) => void;
   defaultStatusId?: number;
   defaultSprintId?: number;
   cloneData?: CloneTicketData;
 }
 
 export function useCreateIssue({
-  isOpen, onClose, projectId, onIssueCreated, defaultStatusId, defaultSprintId, cloneData,
+  isOpen, onClose, onRequestClose, projectId, onIssueCreated, onCreated, defaultStatusId, defaultSprintId, cloneData,
 }: UseCreateIssueParams) {
   const { user } = useAuth();
   const toast = useToast();
+  // Every project the user can see, so a ticket can be created for any of them from
+  // one modal without first switching the whole app's project context.
+  const { projects } = useProjectContext();
+
+  // The project the ticket will land in. Starts at the project the modal was opened
+  // for and can be switched via the project dropdown. All project-scoped data
+  // (statuses, members, epics, sprints, labels) follows this, not the prop.
+  const [activeProjectId, setActiveProjectId] = useState(projectId);
+
+  // Snap back to the project the modal was opened for each time it opens, so a
+  // switch made in a previous session doesn't carry over.
+  useEffect(() => {
+    if (isOpen) setActiveProjectId(projectId);
+  }, [isOpen, projectId]);
 
   // Attachments are capped at 10MB per file, matching the hint shown in the
   // upload area. Accepts images + PDFs under the cap; anything oversized is
   // dropped with a toast so the user is not left wondering why it vanished.
+  // The same types and size the ticket accepts once created; files that don't fit are named, never dropped silently.
   const acceptAttachments = (incoming: File[]): File[] => {
-    const typeOk = incoming.filter(
-      (f) => f.type.startsWith('image/') || f.type === 'application/pdf',
-    );
-    const underCap = typeOk.filter((f) => f.size <= MAX_ATTACHMENT_BYTES);
-    const tooBig = typeOk.length - underCap.length;
-    if (tooBig > 0) {
-      toast.error(
-        tooBig === 1
-          ? 'That file is larger than 10MB and was skipped.'
-          : `${tooBig} files are larger than 10MB and were skipped.`,
-      );
-    }
-    return underCap;
+    const { accepted, problem } = splitAttachments(incoming);
+    if (problem) toast.error(problem);
+    return accepted;
   };
   // cloneData is an object prop with a fresh identity on every parent render, so effects
   // depend on this primitive instead - otherwise they'd re-run and re-stomp the defaults.
@@ -72,7 +84,7 @@ export function useCreateIssue({
   const [assigneeId, setAssigneeId] = useState<number | null>(null);
   const [epicId, setEpicId] = useState<number | null>(null);
   const [statusId, setStatusId] = useState<number | null>(null);
-  const [dueDate, setDueDate] = useState<string>('');
+  const [dueDate, setDueDate] = useState<string>(todayLocal);
   const [startDate, setStartDate] = useState<string>('');
   const [sprintId, setSprintId] = useState<number | null>(null);
   const [storyPoints, setStoryPoints] = useState<string>('');
@@ -94,9 +106,6 @@ export function useCreateIssue({
   const [chosenParent, setChosenParent] = useState<{ id: number; key: string } | null>(null);
   const [labels, setLabels] = useState<Label[]>([]);
   const [selectedLabelIds, setSelectedLabelIds] = useState<number[]>([]);
-  const [creatingNewLabel, setCreatingNewLabel] = useState(false);
-  const [newLabelName, setNewLabelName] = useState('');
-  const [newLabelColor, setNewLabelColor] = useState('#3b82f6');
 
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
   const [showPriorityDropdown, setShowPriorityDropdown] = useState(false);
@@ -110,6 +119,21 @@ export function useCreateIssue({
 
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const draftImageURLs = useRef(new Map<string,string>());
+  const createdTicketRef = useRef<Ticket | null>(null);
+  const uploadedURLs = useRef(new Map<string,string>());
+  const [pendingTicket, setPendingTicket] = useState<Ticket | null>(null);
+  let trackInlineImage: (attachmentId: string) => void = () => undefined;
+  const addInlineImage = async (file: File): Promise<InlineImageResult> => {
+    if (file.size > MAX_ATTACHMENT_BYTES) throw new Error('That image is larger than 10 MB.');
+    const id = crypto.randomUUID();
+    const name = file.name || `screenshot-${Date.now()}.png`;
+    const preview = URL.createObjectURL(file);
+    draftImageURLs.current.set(id,preview);
+    trackInlineImage(id);
+    setFiles(previous => [...previous,{file,id,name,preview}]);
+    return {src:preview,alt:name,attachmentId:id};
+  };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +175,7 @@ export function useCreateIssue({
    * nothing at all.
    */
   useEffect(() => {
-    if (!isOpen || !projectId || !showParentDropdown) return;
+    if (!isOpen || !activeProjectId || !showParentDropdown) return;
     let cancelled = false;
 
     const run = async () => {
@@ -159,7 +183,7 @@ export function useCreateIssue({
       try {
         // Filtered by the server: narrowing a page of 20 here would quietly
         // return fewer than 20, and drop candidates that were never fetched.
-        const page = await ticketsAPI.getTicketsPage(projectId, {
+        const page = await ticketsAPI.getTicketsPage(activeProjectId, {
           q: parentSearch.trim() || undefined,
           types: PARENT_TYPES,
           limit: PARENT_RESULT_LIMIT,
@@ -180,14 +204,14 @@ export function useCreateIssue({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isOpen, projectId, showParentDropdown, parentSearch]);
+  }, [isOpen, activeProjectId, showParentDropdown, parentSearch]);
 
   /** The next page of parent candidates for the current search. */
   const loadMoreParents = async () => {
     if (!parentCursor || loadingMoreParents) return;
     setLoadingMoreParents(true);
     try {
-      const page = await ticketsAPI.getTicketsPage(projectId, {
+      const page = await ticketsAPI.getTicketsPage(activeProjectId, {
         q: parentSearch.trim() || undefined,
         types: PARENT_TYPES,
         limit: PARENT_RESULT_LIMIT,
@@ -202,17 +226,22 @@ export function useCreateIssue({
     }
   };
 
-  // Fetch statuses and members when modal opens
+  // Fetch statuses and members when modal opens, and again whenever the active
+  // project changes. All five lists are project-scoped, so switching projects
+  // re-reads them for the newly chosen project.
   useEffect(() => {
-    if (isOpen && projectId) {
+    if (isOpen && activeProjectId) {
+      // The status/sprint defaults are ids from the project the modal was opened
+      // for; they're meaningless in any other project, so only apply them there.
+      const isHomeProject = activeProjectId === projectId;
       const fetchData = async () => {
         try {
           const [fetchedStatuses, fetchedMembers, fetchedEpics, fetchedSprints, fetchedLabels, fetchedSkills, fetchedEmployees] = await Promise.all([
-            workflowAPI.getStatuses(projectId),
-            membersAPI.getMembers(projectId),
-            epicsApi.listEpics(projectId),
-            sprintsAPI.getSprints(projectId),
-            labelsAPI.getLabels(projectId),
+            workflowAPI.getStatuses(activeProjectId),
+            membersAPI.getMembers(activeProjectId),
+            epicsApi.listEpics(activeProjectId),
+            sprintsAPI.getSprints(activeProjectId),
+            labelsAPI.getLabels(activeProjectId),
             skillsAPI.getSkills(),
             skillsAPI.getEmployees(),
           ]);
@@ -226,7 +255,7 @@ export function useCreateIssue({
           setEmployeeProfiles(fetchedEmployees);
 
           // Set default status
-          if (defaultStatusId) {
+          if (defaultStatusId && isHomeProject) {
             setStatusId(defaultStatusId);
           } else if (fetchedStatuses.length > 0) {
             setStatusId(fetchedStatuses[0].id);
@@ -234,7 +263,7 @@ export function useCreateIssue({
 
           // Default the sprint to the one we're creating from (e.g. the active sprint on
           // the sprint board). Cloning keeps its own values; epics may not have a sprint.
-          if (defaultSprintId && !isCloning) {
+          if (defaultSprintId && !isCloning && isHomeProject) {
             setSprintId(defaultSprintId);
           }
         } catch (err) {
@@ -244,7 +273,7 @@ export function useCreateIssue({
 
       fetchData();
     }
-  }, [isOpen, projectId, defaultStatusId, defaultSprintId, isCloning]);
+  }, [isOpen, activeProjectId, projectId, defaultStatusId, defaultSprintId, isCloning]);
 
   // Populate form from clone data when provided
   useEffect(() => {
@@ -308,6 +337,7 @@ export function useCreateIssue({
   // Close modal on Escape key and handle paste events
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('[data-link-editor]')) return;
       if (e.key === 'Escape') {
         // Close any open dropdowns first
         if (showTypeDropdown || showPriorityDropdown || showAssigneeDropdown || showEpicDropdown || showSprintDropdown || showParentDropdown || showRelatedDropdown || showLabelsDropdown) {
@@ -321,12 +351,13 @@ export function useCreateIssue({
           setShowLabelsDropdown(false);
         } else {
           // If no dropdowns are open, close the modal
-          onClose();
+          (onRequestClose || onClose)();
         }
       }
     };
 
     const handlePaste = async (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
       // Only handle paste in the description field or when the modal is focused
       const target = e.target as HTMLElement;
       const isDescriptionField = target.tagName === 'TEXTAREA' || target.closest('[data-description-field]');
@@ -403,11 +434,16 @@ export function useCreateIssue({
         document.removeEventListener('paste', handlePaste);
       };
     }
-  }, [isOpen, onClose, showTypeDropdown, showPriorityDropdown, showAssigneeDropdown, showEpicDropdown, showSprintDropdown, showParentDropdown, showRelatedDropdown, showLabelsDropdown]);
+  }, [isOpen, onClose, onRequestClose, showTypeDropdown, showPriorityDropdown, showAssigneeDropdown, showEpicDropdown, showSprintDropdown, showParentDropdown, showRelatedDropdown, showLabelsDropdown]);
 
   // Reset form when modal closes
   useEffect(() => {
     if (!isOpen) {
+      createdTicketRef.current = null;
+      uploadedURLs.current.clear();
+      setPendingTicket(null);
+      draftImageURLs.current.forEach(url => URL.revokeObjectURL(url));
+      draftImageURLs.current.clear();
       setType('task');
       setTitle('');
       setDescription('');
@@ -422,7 +458,7 @@ export function useCreateIssue({
       setRelatedTicketId(null);
       setShowRelatedDropdown(false);
       setStoryPoints('');
-      setDueDate('');
+      setDueDate(todayLocal());
       setStartDate('');
       setFiles([]);
       setError(null);
@@ -502,7 +538,15 @@ export function useCreateIssue({
   }, [showTypeDropdown, showPriorityDropdown, showAssigneeDropdown, showEpicDropdown, showSprintDropdown, showParentDropdown, showRelatedDropdown, showLabelsDropdown]);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(e.target.files || []);
+    addFiles(Array.from(e.target.files || []));
+    // Reset input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  /** Queue files to attach when the ticket is created: picked, or dropped anywhere on the form. */
+  const addFiles = (selectedFiles: File[]) => {
     const validFiles = acceptAttachments(selectedFiles);
 
     const newFiles: FileAttachment[] = validFiles.map(file => {
@@ -522,16 +566,23 @@ export function useCreateIssue({
     });
 
     setFiles(prev => [...prev, ...newFiles]);
-    
-    // Reset input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   };
 
   const removeFile = (id: string) => {
     setFiles(prev => prev.filter(f => f.id !== id));
+    setDescription(previous => {
+      const document = new DOMParser().parseFromString(previous, 'text/html');
+      document.querySelectorAll('img[data-attachment-id]').forEach(image => { if (image.getAttribute('data-attachment-id') === id) image.remove(); });
+      return document.body.innerHTML;
+    });
+    const url = draftImageURLs.current.get(id);
+    if (url) URL.revokeObjectURL(url);
+    draftImageURLs.current.delete(id);
   };
+  // A pasted image that is deleted from the description is dropped from the attachments too.
+  const inlineImages = useInlineImageCleanup(description, removeFile);
+  trackInlineImage = inlineImages.track;
+  const listedFiles = files.filter(file => !inlineImages.isInline(file.id));
 
   const getFileIcon = (file: File | Blob) => {
     if (file.type.startsWith('image/')) {
@@ -541,46 +592,6 @@ export function useCreateIssue({
       return <File size={16} />;
     }
     return <File size={16} />;
-  };
-
-  // Handle creating a new label
-  const handleCreateLabel = async () => {
-    const trimmedName = newLabelName.trim();
-
-    // Validate: name must not be empty
-    if (!trimmedName) {
-      setError('Label name cannot be empty');
-      return;
-    }
-
-    // Validate: check for duplicates (case-insensitive)
-    const isDuplicate = labels.some(
-      label => label.name.toLowerCase() === trimmedName.toLowerCase()
-    );
-    if (isDuplicate) {
-      setError('A label with this name already exists');
-      return;
-    }
-
-    try {
-      const newLabel = await labelsAPI.createLabel(projectId, {
-        name: trimmedName,
-        color: newLabelColor,
-      });
-
-      // Add new label to the list and select it
-      setLabels(prev => [...prev, newLabel]);
-      setSelectedLabelIds(prev => [...prev, newLabel.id]);
-
-      // Reset form
-      setNewLabelName('');
-      setNewLabelColor('#3b82f6');
-      setCreatingNewLabel(false);
-      setError(null); // Clear any previous errors
-    } catch (err) {
-      console.error('Failed to create label:', err);
-      setError('Failed to create label. Please try again.');
-    }
   };
 
   // Fetch developer recommendations based on title and description
@@ -593,7 +604,8 @@ export function useCreateIssue({
     setLoadingRecommendations(true);
     try {
       // Extract potential skill keywords from title and description
-      const text = `${title} ${description}`.toLowerCase();
+      // The description is HTML now; match on what a reader would see, not on tag names.
+      const text = `${title} ${description.replace(/<[^>]*>/g, ' ')}`.toLowerCase();
       const skillKeywords = [
         'react', 'vue', 'angular', 'typescript', 'javascript', 'html', 'css',
         'python', 'fastapi', 'django', 'node', 'express',
@@ -606,7 +618,7 @@ export function useCreateIssue({
       const detectedSkills = skillKeywords.filter(skill => text.includes(skill));
 
       const results = await recommendationsAPI.getRecommendations(detectedSkills, {
-        project_id: projectId,
+        project_id: activeProjectId,
         ticket_type: type,
         priority: priority,
         limit: 5,
@@ -635,7 +647,32 @@ export function useCreateIssue({
     return () => clearTimeout(timer);
   }, [title, description, type, priority, isOpen]);
 
+  // Switch the project the ticket will be created in. Everything project-scoped is
+  // cleared so a status, assignee, epic, sprint, parent or label from the old
+  // project can't leak into the new one; the fetch effect then repopulates the
+  // lists and the creator-as-assignee default re-applies for the new project.
+  const handleProjectChange = (nextProjectId: number) => {
+    if (nextProjectId === activeProjectId) return;
+    setActiveProjectId(nextProjectId);
+    setStatusId(null);
+    setAssigneeId(null);
+    setAssigneeSearchTerm('');
+    setEpicId(null);
+    setSprintId(null);
+    setParentId(null);
+    setChosenParent(null);
+    setParentSearch('');
+    setSelectedLabelIds([]);
+    setRelatedTicketId(null);
+    setSelectedSkillFilters([]);
+    setError(null);
+    // Let the creator-as-assignee default fire again for the new project's members.
+    assigneeDefaultedRef.current = false;
+  };
+
   const handleSubmit = async () => {
+    if (isSubmitting) return;
+    if (hasPendingImages(description)) { setError('Wait for the pasted images to finish loading.'); return; }
     if (!title.trim()) {
       setError('Title is required');
       return;
@@ -689,7 +726,7 @@ export function useCreateIssue({
 
       const createData: TicketCreateData = {
         title: title.trim(),
-        description: description.trim() || undefined,
+        description: persistentDescription(description.trim(), new Map(), true) || undefined,
         type: type as 'story' | 'task' | 'bug' | 'epic' | 'subtask' | 'campaign' | 'design' | 'engineering',
         status_id: statusId,
         priority,
@@ -704,13 +741,17 @@ export function useCreateIssue({
       };
 
       // Create ticket first
-      const ticket = await ticketsAPI.createTicket(projectId, createData);
+      const isNew = !createdTicketRef.current;
+      let ticket = createdTicketRef.current || await ticketsAPI.createTicket(activeProjectId, createData);
+      createdTicketRef.current = ticket;
+      setPendingTicket(ticket);
 
+      if (isNew) {
       // For stories, create linked discipline subtasks (Design / Frontend / Backend / QA)
       if (type === 'story' && selectedDisciplines.length > 0) {
         const disciplineResults = await Promise.allSettled(
           DISCIPLINE_OPTIONS.filter((d) => selectedDisciplines.includes(d.value)).map((d) =>
-            subtasksAPI.create(projectId, ticket.id, {
+            subtasksAPI.create(activeProjectId, ticket.id, {
               title: `[${d.label}] ${title.trim()}`,
               status_id: statusId,
               priority,
@@ -728,7 +769,7 @@ export function useCreateIssue({
       // For bugs, link to the related ticket (relates_to)
       if (type === 'bug' && relatedTicketId) {
         try {
-          await issueLinksAPI.create(projectId, ticket.id, {
+          await issueLinksAPI.create(activeProjectId, ticket.id, {
             target_issue_id: relatedTicketId,
             link_type: 'relates_to',
           });
@@ -738,40 +779,37 @@ export function useCreateIssue({
         }
       }
 
-      // Upload files (including pasted images)
-      if (files.length > 0) {
-        const formData = new FormData();
-        files.forEach((fileAttachment) => {
-          // Check if it's already a File (has a name property and is a Blob)
-          const hasName = 'name' in fileAttachment.file;
-
-          if (hasName) {
-            // It's likely a File object, append it directly
-            formData.append('files', fileAttachment.file as File);
-          } else {
-            // It's a Blob, we need to give it a name
-            const fileName = fileAttachment.name || `file-${Date.now()}`;
-            formData.append('files', fileAttachment.file, fileName);
-          }
-        });
-
-        try {
-          await ticketsAPI.uploadFiles(projectId, ticket.id, formData);
-        } catch (fileError) {
-          console.error('Failed to upload files:', fileError);
-          // Don't fail the whole operation if file upload fails
-        }
+      }
+      // Keep uploaded IDs across retries; a partially completed save never
+      // creates another ticket or uploads an already acknowledged file twice.
+      for (const attachment of files) {
+        if (uploadedURLs.current.has(attachment.id)) continue;
+        const data = new FormData();
+        data.append('files', attachment.file, attachment.name || (attachment.file as File).name || 'attachment');
+        const result = await ticketsAPI.uploadFiles(activeProjectId, ticket.id, data);
+        const saved = result.files[0];
+        if (!saved) throw new Error('The attachment upload did not return a saved file.');
+        uploadedURLs.current.set(attachment.id, `${API_BASE_URL}/projects/${activeProjectId}/tickets/${ticket.id}/files/${saved.id}/download?inline=1`);
+      }
+      const finalDescription = persistentDescription(description.trim(), uploadedURLs.current);
+      if (/src=["']blob:/i.test(finalDescription)) throw new Error('An inline screenshot is not saved yet. Retry to finish uploading it.');
+      if (finalDescription !== (ticket.description || '')) {
+        ticket = await ticketsAPI.updateTicket(activeProjectId, ticket.id, { description: finalDescription });
+        createdTicketRef.current = ticket;
       }
 
       // Success - close modal and notify parent
       onClose();
       toast.success(`${ticket.key} created`);
+      if (onCreated) {
+        onCreated(ticket);
+      }
       if (onIssueCreated) {
         onIssueCreated();
       }
     } catch (err) {
       console.error('Failed to create issue:', err);
-      setError('Failed to create issue. Please try again.');
+      setError(createdTicketRef.current ? `${createdTicketRef.current.key} was created, but its attachments or description could not finish saving. Keep this window open and retry; the same ticket will be used.` : apiErrorMessage(err, 'Failed to create issue. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -816,14 +854,26 @@ export function useCreateIssue({
   });
 
 
+  const defaultAssignee = members.find(member => member.email === user?.email)?.user_id ?? null;
+  const hasDraftChanges = Boolean(
+    title.trim() || description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, '').trim() || /<img\b/i.test(description) ||
+    files.length || (dueDate && dueDate !== todayLocal()) || startDate || storyPoints || type !== 'task' || priority !== 'medium' ||
+    activeProjectId !== projectId || epicId || parentId || relatedTicketId || selectedLabelIds.length ||
+    selectedDisciplines.length || (sprintId != null && sprintId !== defaultSprintId) ||
+    (assigneeDefaultedRef.current && assigneeId !== defaultAssignee) || pendingTicket
+  );
+
   return {
+    hasDraftChanges,
     acceptAttachments,
+    addInlineImage,
+    pendingTicket,
+    activeProjectId,
     assigneeDropdownRef,
     assigneeId,
     assigneeSearchTerm,
     availableSkills,
     chosenParent,
-    creatingNewLabel,
     description,
     detailsSummary,
     dueDate,
@@ -833,10 +883,12 @@ export function useCreateIssue({
     error,
     fileInputRef,
     files,
+    listedFiles,
     filteredMembers,
     getFileIcon,
-    handleCreateLabel,
     handleFileSelect,
+    addFiles,
+    handleProjectChange,
     handleSubmit,
     isSubmitting,
     labels,
@@ -846,8 +898,6 @@ export function useCreateIssue({
     loadingParents,
     loadingRecommendations,
     members,
-    newLabelColor,
-    newLabelName,
     parentCursor,
     parentDropdownRef,
     parentId,
@@ -857,6 +907,7 @@ export function useCreateIssue({
     parentTotal,
     priority,
     priorityDropdownRef,
+    projects,
     recommendations,
     relatedDropdownRef,
     relatedTicketId,
@@ -869,18 +920,16 @@ export function useCreateIssue({
     setAssigneeId,
     setAssigneeSearchTerm,
     setChosenParent,
-    setCreatingNewLabel,
     setDescription,
     setDueDate,
     setEpicId,
     setFiles,
-    setNewLabelColor,
-    setNewLabelName,
     setParentId,
     setParentSearch,
     setPriority,
     setRelatedTicketId,
     setSelectedDisciplines,
+    setLabels,
     setSelectedLabelIds,
     setSelectedSkillFilters,
     setShowAssigneeDropdown,

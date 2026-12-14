@@ -3,7 +3,7 @@
 import React from 'react';
 import { X, Link2, Check } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
-import { BoardFilters, activeFilters } from '../../lib/boardFilters';
+import { ActiveFilterValue, BoardFilters, activeFilters } from '../../lib/boardFilters';
 
 interface Option {
   id: number | string;
@@ -74,7 +74,8 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
   };
 
   // Show the human name ("Alex"), not the raw id ("7").
-  const displayValue = (key: string, value: string | number): string => {
+  const displayValue = (key: string, value: ActiveFilterValue): string => {
+    if (Array.isArray(value)) return value.map((v) => displayValue(key, v)).join(', ');
     if (key === 'search') return `"${value}"`;
     const match = optionsFor(key).find((o) => String(o.id) === String(value));
     return match ? match.name : String(value);
@@ -106,7 +107,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
         fontFamily: tokens.fontFamily.sans,
       }}
     >
-      <span style={{ fontSize: 12, color: '#626F86', fontWeight: 600 }}>Filters</span>
+      <span style={{ fontSize: 'var(--text-small)', color: '#626F86', fontWeight: 600 }}>Filters</span>
 
       {active.map(({ key, value }) => (
         <span
@@ -120,7 +121,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
             color: '#0747A6',
             borderRadius: 12,
             padding: '3px 6px 3px 10px',
-            fontSize: 12,
+            fontSize: 'var(--text-small)',
             fontWeight: 500,
             maxWidth: 260,
           }}
@@ -165,7 +166,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
           border: 'none',
           background: 'transparent',
           color: '#5E6C84',
-          fontSize: 12,
+          fontSize: 'var(--text-small)',
           fontWeight: 500,
           cursor: 'pointer',
           textDecoration: 'underline',
@@ -186,7 +187,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
           border: 'none',
           background: 'transparent',
           color: copied ? '#006644' : '#5E6C84',
-          fontSize: 12,
+          fontSize: 'var(--text-small)',
           fontWeight: 500,
           cursor: 'pointer',
           padding: '2px 4px',

@@ -374,16 +374,6 @@ async def _subtask_ids(db: AsyncIOMotorDatabase, project_id: int, ticket_ids: Li
     ]
 
 
-def _can_delete(ticket: dict, current_user: CurrentUser) -> bool:
-    """Deletion is limited to the ticket's reporter or an admin."""
-    is_reporter = (
-        ticket.get("reporter_email") == current_user.email
-        if ticket.get("reporter_email")
-        else ticket.get("reporter_id") == current_user.id
-    )
-    return current_user.role == "admin" or is_reporter
-
-
 async def _done_status_ids(db: AsyncIOMotorDatabase, project_id: int) -> List[int]:
     """Status ids that count as finished, for subtask progress on a parent card."""
     statuses = await db["ticket_statuses"].find({"project_id": project_id}).to_list(length=None)
@@ -409,10 +399,26 @@ class TicketLookups:
     miss serialize identically whichever path produced them.
     """
 
-    def __init__(self, statuses: dict, users_by_email: dict, users_by_number: dict):
+    def __init__(
+        self,
+        statuses: dict,
+        users_by_email: dict,
+        users_by_number: dict,
+        parent_keys: Optional[dict] = None,
+    ):
         self._statuses = statuses
         self._users_by_email = users_by_email
         self._users_by_number = users_by_number
+        # (project_id, ticket_number) -> key, for the parents of any subtasks in
+        # the batch, so a subtask shown on its own (the board's "Show subtasks")
+        # can say whose it is.
+        self._parent_keys = parent_keys or {}
+
+    def parent_key(self, doc: dict) -> Optional[str]:
+        parent_id = doc.get("parent_id")
+        if parent_id is None:
+            return None
+        return self._parent_keys.get((doc.get("project_id"), parent_id))
 
     def status_meta(self, status_id: Optional[int]) -> dict:
         return format_status_meta(self._statuses.get(status_id))
@@ -480,7 +486,21 @@ async def build_ticket_lookups(db: AsyncIOMotorDatabase, tickets: List[dict]) ->
             if user.get("user_number") is not None:
                 users_by_number[user["user_number"]] = user
 
-    return TicketLookups(statuses, users_by_email, users_by_number)
+    # Parents of any subtasks in the batch, one query per project they span
+    # (in practice one). Most batches hold no subtasks and skip this entirely.
+    parents_by_project: dict = {}
+    for t in tickets:
+        if t.get("parent_id") is not None:
+            parents_by_project.setdefault(t.get("project_id"), set()).add(t["parent_id"])
+    parent_keys: dict = {}
+    for parent_project_id, parent_numbers in parents_by_project.items():
+        async for parent in db["tickets"].find(
+            {"project_id": parent_project_id, "ticket_number": {"$in": list(parent_numbers)}},
+            {"ticket_number": 1, "key": 1},
+        ):
+            parent_keys[(parent_project_id, parent["ticket_number"])] = parent.get("key")
+
+    return TicketLookups(statuses, users_by_email, users_by_number, parent_keys)
 
 
 async def _ticket_out(
@@ -518,6 +538,7 @@ async def _ticket_out(
         "labels": ticket.get("labels", []),
         "epic_id": ticket.get("epic_id"),
         "parent_id": ticket.get("parent_id"),
+        "parent_key": lookups.parent_key(ticket),
         "sprint_id": ticket.get("sprint_id"),
         "story_points": ticket.get("story_points"),
         "original_estimate_seconds": ticket.get("original_estimate_seconds"),
@@ -610,8 +631,11 @@ async def build_ticket_query(
     project_id: int,
     *,
     status_id: Optional[int] = None,
+    status_ids: Optional[List[int]] = None,
     assignee_email: Optional[str] = None,
     assignee_id: Optional[int] = None,
+    assignee_ids: Optional[List[int]] = None,
+    no_assignee: bool = False,
     include_archived: bool = False,
     archived_only: bool = False,
     include_subtasks: bool = False,
@@ -647,6 +671,27 @@ async def build_ticket_query(
         or_conditions.append({"$or": [{"parent_id": None}, {"parent_id": {"$exists": False}}]})
     if status_id is not None:
         query["status_id"] = status_id
+    elif status_ids:
+        # Any of several statuses, for the multi-select filter.
+        query["status_id"] = {"$in": status_ids}
+    multi_assignee = assignee_email is None and assignee_id is None and bool(assignee_ids)
+    if multi_assignee:
+        # Any of several people, optionally plus "unassigned" (no_assignee). People are
+        # given by id and tickets are matched by address, so resolve them in one query.
+        # An id with no user simply matches nothing.
+        emails = [
+            user["email"]
+            async for user in db["users"].find({"user_number": {"$in": assignee_ids}}, {"email": 1})
+            if user.get("email")
+        ]
+        if no_assignee:
+            or_conditions.append({"$or": [
+                {"assignee_email": {"$in": emails}},
+                {"assignee_email": None},
+                {"assignee_email": {"$exists": False}},
+            ]})
+        else:
+            query["assignee_email"] = {"$in": emails}
     if assignee_email is None and assignee_id is not None:
         # Callers that hold a person's id rather than their address - the board,
         # whose assignee columns are people - would otherwise have to resolve it
@@ -656,6 +701,9 @@ async def build_ticket_query(
         assignee_email = user.get("email") if user else "\u0000no-such-user"
     if assignee_email is not None:
         query["assignee_email"] = assignee_email
+    elif no_assignee and not multi_assignee:
+        # Same shape as the other "field absent on older documents" filters.
+        or_conditions.append({"$or": [{"assignee_email": None}, {"assignee_email": {"$exists": False}}]})
     if archived_only:
         query["archived"] = True
     elif not include_archived:
@@ -830,7 +878,6 @@ __all__ = [
     "validate_status_transition",
     "generate_ticket_key",
     "_subtask_ids",
-    "_can_delete",
     "_done_status_ids",
     "TicketLookups",
     "build_ticket_lookups",

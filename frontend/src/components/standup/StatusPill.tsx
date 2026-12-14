@@ -3,12 +3,12 @@
 import React from 'react';
 import type { StandupStatus } from '@/lib/api/standup';
 import { statusChipStyle } from '@/lib/statusVisual';
-import { RADIUS } from './tokens';
+import { C, RADIUS } from './tokens';
 
 /**
- * Status as a badge. Colour comes from the status's configured colour (via the
- * shared `statusChipStyle`), falling back to its category only when no colour is
- * set — so standup paints a status the same way the board and the rest of the app do.
+ * Status as a badge. The background and border carry the status's colour (via the
+ * shared `statusChipStyle`, falling back to its category when no colour is set), but
+ * the label stays a neutral near-black so the text reads evenly across every status.
  */
 export function StatusPill({ status }: { status: StandupStatus | null }) {
   if (!status) return null;
@@ -24,7 +24,7 @@ export function StatusPill({ status }: { status: StandupStatus | null }) {
         padding: '0 8px',
         borderRadius: RADIUS.sm,
         background: s.bg,
-        color: s.fg,
+        color: C.text,
         border: `1px solid ${s.border}`,
         fontSize: 11,
         fontWeight: 600,

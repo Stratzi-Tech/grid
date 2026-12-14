@@ -3,6 +3,8 @@ import React from 'react';
 import { Inter } from 'next/font/google';
 import { ThemeProvider } from '../design-system/theme';
 import { GlobalAnimations } from '../components/GlobalAnimations';
+import { ToastProvider } from '../components/ui/Toast';
+import ApiErrorBridge from '../components/ApiErrorBridge';
 import '../app/globals.css';
 
 // `variable` is what makes the loaded face reachable from CSS and inline styles.
@@ -32,7 +34,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${inter.variable} ${inter.className}`}>
       <body>
         <GlobalAnimations />
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          {/* Root-level so login/signup get toasts and API error handling too. */}
+          <ToastProvider>
+            <ApiErrorBridge />
+            {children}
+          </ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

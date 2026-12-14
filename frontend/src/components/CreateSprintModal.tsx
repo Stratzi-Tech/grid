@@ -3,7 +3,9 @@
 import React, { useState } from 'react';
 import { X, Calendar, Target } from 'lucide-react';
 import { sprintsAPI, SprintCreate } from '../lib/api/sprints';
+import { apiErrorMessage } from '../lib/api/client';
 import { ButtonCore } from './ui';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface CreateSprintModalProps {
   isOpen: boolean;
@@ -59,7 +61,7 @@ export default function CreateSprintModal({
       onClose();
     } catch (err) {
       console.error('Failed to create sprint:', err);
-      setError('Failed to create sprint. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to create sprint. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -105,7 +107,7 @@ export default function CreateSprintModal({
           maxWidth: 600,
           zIndex: 9999,
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-          fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          fontFamily: 'var(--font-sans)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -293,11 +295,10 @@ export default function CreateSprintModal({
                   <Calendar size={14} />
                   Start Date
                 </label>
-                <input
+                <DatePicker
                   id="start-date"
-                  type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(v) => setStartDate(v)}
                   disabled={isSubmitting}
                   style={{
                     width: '100%',
@@ -311,14 +312,6 @@ export default function CreateSprintModal({
                     fontFamily: 'inherit',
                     transition: 'all 0.15s',
                     cursor: isSubmitting ? 'not-allowed' : 'text',
-                  }}
-                  onFocus={(e) => {
-                    if (!isSubmitting) {
-                      e.currentTarget.style.borderColor = '#0052CC';
-                    }
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = '#DFE1E6';
                   }}
                 />
               </div>
@@ -340,11 +333,10 @@ export default function CreateSprintModal({
                   <Calendar size={14} />
                   End Date
                 </label>
-                <input
+                <DatePicker
                   id="end-date"
-                  type="date"
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
+                  onChange={(v) => setEndDate(v)}
                   min={startDate || undefined}
                   disabled={isSubmitting}
                   style={{
@@ -359,14 +351,6 @@ export default function CreateSprintModal({
                     fontFamily: 'inherit',
                     transition: 'all 0.15s',
                     cursor: isSubmitting ? 'not-allowed' : 'text',
-                  }}
-                  onFocus={(e) => {
-                    if (!isSubmitting) {
-                      e.currentTarget.style.borderColor = '#0052CC';
-                    }
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = '#DFE1E6';
                   }}
                 />
               </div>

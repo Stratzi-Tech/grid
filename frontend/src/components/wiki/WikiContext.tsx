@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api/client';
 import { useToast } from '../ui';
 import { CreatePageDialog } from './CreatePageDialog';
-import { wikiPageHref, type WikiPage } from './wikiUrls';
+import { wikiPageHref, type WikiPage, type WikiVisibility } from './wikiUrls';
 
 interface WikiContextValue {
   projectId: number;
@@ -21,7 +21,9 @@ interface WikiContextValue {
   refresh: () => Promise<void>;
   toggleStar: (pageId: number) => Promise<void>;
   recordView: (pageId: number) => void;
-  createPage: (input: { title: string; content: string; parentId?: number | null }) => Promise<WikiPage>;
+  createPage: (input: { title: string; content: string; parentId?: number | null; visibility?: WikiVisibility }) => Promise<WikiPage>;
+  /** Author only: who can see and edit the page. Resolves to the saved page. */
+  setVisibility: (pageId: number, visibility: WikiVisibility) => Promise<WikiPage>;
   /** Replaces a page in the list after it was saved elsewhere. */
   applySaved: (page: WikiPage) => void;
   /** Permanently deletes the page and everything under it; resolves to how many pages went. */
@@ -80,7 +82,6 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
       setRecentIds(recent);
     } catch (error) {
       console.error('Failed to load wiki pages:', error);
-      toast.error('Could not load wiki pages');
     } finally {
       setLoading(false);
     }
@@ -115,7 +116,6 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
           else next.delete(pageId);
           return next;
         });
-        toast.error('Could not update the star');
       }
     },
     [starredIds, toast],
@@ -128,12 +128,13 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
   }, []);
 
   const createPage = useCallback(
-    async ({ title, content, parentId }: { title: string; content: string; parentId?: number | null }) => {
+    async ({ title, content, parentId, visibility }: { title: string; content: string; parentId?: number | null; visibility?: WikiVisibility }) => {
       const created = await apiPost<unknown, WikiPage>('/wiki', {
         title,
         content,
         project_id: projectId,
         parent_id: parentId ?? null,
+        ...(visibility ? { visibility } : {}),
       });
       setPages((prev) => [created, ...prev]);
       return created;
@@ -143,6 +144,12 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
 
   const applySaved = useCallback((page: WikiPage) => {
     setPages((prev) => prev.map((p) => (p.id === page.id ? { ...p, ...page } : p)));
+  }, []);
+
+  const setVisibility = useCallback(async (pageId: number, visibility: WikiVisibility) => {
+    const saved = await apiPut<unknown, WikiPage>(`/wiki/${pageId}/visibility`, { visibility });
+    setPages((prev) => prev.map((p) => (p.id === pageId ? { ...p, ...saved } : p)));
+    return saved;
   }, []);
 
   const countDescendants = useCallback(
@@ -181,6 +188,7 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
     toggleStar,
     recordView,
     createPage,
+    setVisibility,
     applySaved,
     deletePage,
     countDescendants,
@@ -202,8 +210,8 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
             setCreateFor(null);
             toast.success(`Created “${page.title}”`);
             router.push(wikiPageHref(projectId, page));
-          } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Could not create the page');
+          } catch {
+            // Already reported by the global API error toast; the dialog stays open.
           }
         }}
       />

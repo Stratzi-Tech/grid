@@ -40,7 +40,7 @@ export function IssueLinksSection({
   return (
                 <div style={{ marginBottom: 40 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                    <h4 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: tokens.colors.neutral[900] }}>
+                    <h4 style={{ margin: 0, fontSize: 'var(--text-body-lg)', fontWeight: 600, color: tokens.colors.neutral[900] }}>
                       Issue Links
                     </h4>
                     {(isAdmin || isMember) && !showAddLinkModal && (
@@ -62,7 +62,7 @@ export function IssueLinksSection({
                         <select
                           value={newLinkType}
                           onChange={e => setNewLinkType(e.target.value as typeof newLinkType)}
-                          style={{ fontSize: 13, padding: '5px 8px', border: `1px solid ${tokens.colors.neutral[300]}`, borderRadius: 4, background: '#fff', flexShrink: 0 }}
+                          style={{ fontSize: 'var(--text-body)', padding: '5px 8px', border: `1px solid ${tokens.colors.neutral[300]}`, borderRadius: 4, background: '#fff', flexShrink: 0 }}
                         >
                           <option value="relates_to">Relates to</option>
                           <option value="blocks">Blocks</option>
@@ -75,19 +75,19 @@ export function IssueLinksSection({
                           value={linkSearchQuery}
                           onChange={e => handleLinkSearch(e.target.value)}
                           autoFocus
-                          style={{ flex: 1, fontSize: 13, padding: '5px 10px', border: `1px solid ${tokens.colors.neutral[300]}`, borderRadius: 4, outline: 'none' }}
+                          style={{ flex: 1, fontSize: 'var(--text-body)', padding: '5px 10px', border: `1px solid ${tokens.colors.neutral[300]}`, borderRadius: 4, outline: 'none' }}
                         />
                       </div>
 
                       {/* Search results */}
-                      {linkSearchLoading && <div style={{ fontSize: 12, color: tokens.colors.neutral[500], padding: '4px 0' }}>Searching…</div>}
+                      {linkSearchLoading && <div style={{ fontSize: 'var(--text-small)', color: tokens.colors.neutral[500], padding: '4px 0' }}>Searching…</div>}
                       {!linkSearchLoading && linkSearchResults.length > 0 && !selectedLinkTarget && (
                         <div style={{ border: `1px solid ${tokens.colors.neutral[200]}`, borderRadius: 4, background: '#fff', maxHeight: 180, overflowY: 'auto', marginBottom: 8 }}>
                           {linkSearchResults.map(r => (
                             <div
                               key={r.id}
                               onClick={() => { setSelectedLinkTarget(r); setLinkSearchQuery(`${r.key} — ${r.title}`); setLinkSearchResults([]); }}
-                              style={{ padding: '7px 10px', cursor: 'pointer', fontSize: 13, display: 'flex', gap: 8, alignItems: 'center' }}
+                              style={{ padding: '7px 10px', cursor: 'pointer', fontSize: 'var(--text-body)', display: 'flex', gap: 8, alignItems: 'center' }}
                               onMouseEnter={e => e.currentTarget.style.background = tokens.colors.primary[50]}
                               onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                             >
@@ -98,7 +98,7 @@ export function IssueLinksSection({
                         </div>
                       )}
                       {!linkSearchLoading && linkSearchQuery && linkSearchResults.length === 0 && !selectedLinkTarget && (
-                        <div style={{ fontSize: 12, color: tokens.colors.neutral[400], padding: '4px 0' }}>No matching tickets found</div>
+                        <div style={{ fontSize: 'var(--text-small)', color: tokens.colors.neutral[400], padding: '4px 0' }}>No matching tickets found</div>
                       )}
 
                       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -164,7 +164,7 @@ export function IssueLinksSection({
                         padding: '16px',
                         textAlign: 'center',
                         color: tokens.colors.neutral[500],
-                        fontSize: 13,
+                        fontSize: 'var(--text-body)',
                         backgroundColor: tokens.colors.neutral[50],
                         borderRadius: 8,
                         border: `1px dashed ${tokens.colors.neutral[300]}`,
@@ -190,7 +190,7 @@ export function IssueLinksSection({
                         borderRadius: 6,
                         background: 'transparent',
                         color: tokens.colors.neutral[600],
-                        fontSize: 13,
+                        fontSize: 'var(--text-body)',
                         fontWeight: 500,
                         cursor: 'pointer',
                         fontFamily: 'inherit',

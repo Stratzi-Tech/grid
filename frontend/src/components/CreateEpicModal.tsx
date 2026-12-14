@@ -6,6 +6,7 @@ import { membersAPI, ProjectMember } from '@/lib/api/settings';
 import { X, Check } from 'lucide-react';
 import { todayLocal } from '@/lib/date';
 import { ButtonCore } from '@/components/ui';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface CreateEpicModalProps {
   isOpen: boolean;
@@ -410,15 +411,12 @@ export const CreateEpicModal: React.FC<CreateEpicModalProps> = ({
                 <label style={labelStyle}>
                   Start date
                 </label>
-                <input
-                  type="date"
+                <DatePicker
                   value={formData.start_date || ''}
                   min={todayLocal()}
-                  onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+                  onChange={(v) => setFormData({ ...formData, start_date: v })}
                   disabled={isSubmitting}
                   style={inputBaseStyle}
-                  onFocus={handleInputFocus}
-                  onBlur={handleInputBlur}
                 />
               </div>
 
@@ -427,15 +425,13 @@ export const CreateEpicModal: React.FC<CreateEpicModalProps> = ({
                 <label style={labelStyle}>
                   Due date
                 </label>
-                <input
-                  type="date"
+                <DatePicker
                   value={formData.due_date || ''}
                   min={formData.start_date || todayLocal()}
-                  onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
+                  hint="due"
+                  onChange={(v) => setFormData({ ...formData, due_date: v })}
                   disabled={isSubmitting}
                   style={inputBaseStyle}
-                  onFocus={handleInputFocus}
-                  onBlur={handleInputBlur}
                 />
               </div>
             </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { AlertOctagon, CalendarCheck, CheckCircle2, ChevronLeft, ChevronRight, History, Inbox, UserX } from 'lucide-react';
 import { Avatar } from '@/design-system/components';
@@ -9,6 +9,7 @@ import {
   TASK_TEXT_MAX,
   type BlockerNote,
   type PersonTicketOption,
+  type PickerSection,
   type StandupBoard,
   type StandupPerson,
   type StandupTask,
@@ -23,6 +24,7 @@ import { ColumnEmpty, type DropZone, ProjectGroupHeading, StandupColumn } from '
 import { StandupTaskRow } from './StandupTaskRow';
 import { type DragHandlers, type LinkState, RowVariant, StandupTicketRow } from './StandupTicketRow';
 import { C, HEALTH_STYLE, LINK_COLORS, RADIUS, SHADOW, space } from './tokens';
+import { SegmentedTabs } from '../mobile/SegmentedTabs';
 
 const TODAY_VISIBLE = 12;
 
@@ -35,6 +37,14 @@ export interface PersonPanelHandlers {
   onRemoveYesterday: (person: StandupPerson, row: Row) => void;
   onAddBlockerTicket: (person: StandupPerson, ticket: PersonTicketOption) => void;
   onRemoveBlockerTicket: (person: StandupPerson, row: Row) => void;
+  /** A ticket dragged from Yesterday or Today onto Blockers. Adds it as a blocker; it stays where it was. */
+  onDropToBlockers: (person: StandupPerson, row: Row) => void;
+  /** An adhoc task dragged onto Blockers: it becomes a blocker note and leaves its column. */
+  onTaskToBlocker: (person: StandupPerson, task: StandupTask) => void;
+  /** A blocker note dragged onto Yesterday/Today: it becomes an adhoc task there and leaves Blockers. */
+  onBlockerToColumn: (person: StandupPerson, note: BlockerNote, to: 'yesterday' | 'today') => void;
+  /** Open the create-ticket flow and link the new ticket into the given column. */
+  onCreateTicket: (person: StandupPerson, target: PickerSection) => void;
   onCarryTicket: (person: StandupPerson, row: Row) => void;
   onAddTask: (person: StandupPerson, section: TaskSection, text: string) => Promise<boolean>;
   onTaskStatus: (person: StandupPerson, task: StandupTask, status: TaskStatus) => void;
@@ -46,10 +56,11 @@ export interface PersonPanelHandlers {
   onMove: (person: StandupPerson, card: MovingCard, to: 'yesterday' | 'today') => void;
 }
 
-/** A card being moved between Yesterday and Today. */
+/** A card being dragged between columns. */
 export type MovingCard =
   | { kind: 'ticket'; row: Row; from: 'yesterday' | 'today' }
-  | { kind: 'task'; task: StandupTask; from: 'yesterday' | 'today' };
+  | { kind: 'task'; task: StandupTask; from: 'yesterday' | 'today' }
+  | { kind: 'note'; note: BlockerNote; from: 'blockers' };
 
 interface Props extends PersonPanelHandlers {
   board: StandupBoard;
@@ -61,6 +72,8 @@ interface Props extends PersonPanelHandlers {
   onNext: () => void;
   /** Display name for an email, falling back to its local part. */
   nameFor: (email: string) => string;
+  /** Phone layout: compact header, one column at a time behind tabs, swipe to change person. */
+  compact?: boolean;
 }
 
 function InsightChip({ severity, children }: { severity: 'info' | 'warning' | 'danger'; children: React.ReactNode }) {
@@ -92,8 +105,10 @@ function TaskGroupHeading({ count }: { count: number }) {
 }
 
 export function PersonPanel(props: Props) {
-  const { board, person, position, total, present, onPrev, onNext, onOpen, nameFor } = props;
+  const { board, person, position, total, present, onPrev, onNext, onOpen, nameFor, compact = false } = props;
   const [showAllToday, setShowAllToday] = useState(false);
+  const [tab, setTab] = useState<'yesterday' | 'today' | 'blockers'>('yesterday');
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
   // Past standups are fixed, and a board belongs to its person (admins excepted).
   const readOnly = !board.is_today || !person.can_edit;
   const since = board.yesterday_window.since_label.toLowerCase();
@@ -139,17 +154,30 @@ export function PersonPanel(props: Props) {
     return { side, color, highlighted: hoveredLink === key, onHover: (on) => setHoveredLink(on ? key : null) };
   };
 
-  // ---- drag and drop between Yesterday and Today ----
+  // ---- drag and drop: Yesterday <-> Today, and tickets onto Blockers ----
   const [dragging, setDragging] = useState<MovingCard | null>(null);
-  const [dropTarget, setDropTarget] = useState<'yesterday' | 'today' | null>(null);
+  const [dropTarget, setDropTarget] = useState<'yesterday' | 'today' | 'blockers' | null>(null);
 
-  const cardKey = (card: MovingCard) => (card.kind === 'ticket' ? `ticket-${card.row.id}` : `task-${card.task.id}`);
+  const cardKey = (card: MovingCard) =>
+    card.kind === 'ticket' ? `ticket-${card.row.id}` : card.kind === 'task' ? `task-${card.task.id}` : `note-${card.note.id}`;
 
-  /** Already in the target column: the same ticket, or this task's linked copy. */
-  const alreadyThere = (card: MovingCard, to: 'yesterday' | 'today') =>
-    card.kind === 'ticket'
-      ? (to === 'today' ? person.today.items : person.yesterday.items).some((row) => row.id === card.row.id)
-      : continuedTaskIds.has(card.task.id);
+  /** Columns a card can be dropped on. */
+  type DropColumn = 'yesterday' | 'today' | 'blockers';
+
+  /** Already in the target column, so the drop would do nothing. */
+  const alreadyThere = (card: MovingCard, to: DropColumn) => {
+    if (card.kind === 'ticket') {
+      return to === 'blockers'
+        ? person.blockers.some((row) => row.id === card.row.id)
+        : (to === 'today' ? person.today.items : person.yesterday.items).some((row) => row.id === card.row.id);
+    }
+    if (card.kind === 'task') {
+      // Dropping a task on Blockers turns it into a new note — never a duplicate.
+      return to === 'blockers' ? false : continuedTaskIds.has(card.task.id);
+    }
+    // A note dropped on Yesterday/Today becomes a new task — never a duplicate.
+    return false;
+  };
 
   const dragFor = (card: MovingCard): DragHandlers | undefined =>
     readOnly
@@ -163,16 +191,19 @@ export function PersonPanel(props: Props) {
           },
         };
 
-  const dropZone = (column: 'yesterday' | 'today'): DropZone | undefined => {
+  const dropZone = (column: DropColumn): DropZone | undefined => {
     if (!dragging || dragging.from === column) return undefined;
-    const invalid = alreadyThere(dragging, column);
-    const name = column === 'today' ? 'Today' : board.yesterday_window.since_label;
+    const duplicate = alreadyThere(dragging, column);
+    const invalid = duplicate;
+    const name = column === 'today' ? 'Today' : column === 'blockers' ? 'Blockers' : board.yesterday_window.since_label;
     return {
       state: dropTarget === column ? (invalid ? 'invalid' : 'valid') : 'idle',
-      message: invalid ? `Already in ${name}` : undefined,
+      message: duplicate ? `Already in ${name}` : undefined,
       onDragOver: (event) => {
         if (!invalid) {
           event.preventDefault(); // allows the drop
+          // Must match the source's effectAllowed ('move'); a 'copy' effect here
+          // makes the browser reject the drop so onDrop never fires.
           event.dataTransfer.dropEffect = 'move';
         } else {
           event.dataTransfer.dropEffect = 'none';
@@ -188,7 +219,15 @@ export function PersonPanel(props: Props) {
         const card = dragging;
         setDragging(null);
         setDropTarget(null);
-        if (card && !alreadyThere(card, column)) props.onMove(person, card, column);
+        if (!card || invalid) return;
+        if (column === 'blockers') {
+          if (card.kind === 'ticket') props.onDropToBlockers(person, card.row);
+          else if (card.kind === 'task') props.onTaskToBlocker(person, card.task);
+        } else if (card.kind === 'note') {
+          props.onBlockerToColumn(person, card.note, column);
+        } else {
+          props.onMove(person, card, column);
+        }
       },
     };
   };
@@ -270,10 +309,46 @@ export function PersonPanel(props: Props) {
   const worked = person.counts.worked_on;
   const health = HEALTH_STYLE[person.health];
 
+  const tabs = [
+    { id: 'yesterday' as const, label: board.yesterday_window.since_label, count: yesterdayCount },
+    { id: 'today' as const, label: board.is_today ? 'Today' : 'Planned', count: todayCount },
+    { id: 'blockers' as const, label: 'Blockers', count: blockerCount, alert: blockerCount > 0 },
+  ];
+  const shows = (column: 'yesterday' | 'today' | 'blockers') => !compact || tab === column;
+
   return (
-    <div key={person.email} className="su-panel" style={{ display: 'flex', flexDirection: 'column', gap: space(2), minWidth: 0 }}>
+    <div
+      key={person.email}
+      className="su-panel"
+      style={{ display: 'flex', flexDirection: 'column', gap: compact ? space(1.5) : space(2), minWidth: 0 }}
+      // Phones: a sideways swipe moves to the next or previous person.
+      onTouchStart={compact ? (event) => { swipeStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; } : undefined}
+      onTouchCancel={compact ? () => { swipeStart.current = null; } : undefined}
+      onTouchEnd={compact ? (event) => {
+        const start = swipeStart.current;
+        swipeStart.current = null;
+        if (!start) return;
+        const dx = event.changedTouches[0].clientX - start.x;
+        const dy = event.changedTouches[0].clientY - start.y;
+        if (Math.abs(dx) < 70 || Math.abs(dy) > 40) return;
+        if (dx < 0 && position < total) onNext();
+        if (dx > 0 && position > 1) onPrev();
+      } : undefined}
+    >
+      {compact && (
+        <>
+          {(!person.has_account || (board.is_today && !person.can_edit)) && (
+            <div style={{ display: 'flex', gap: space(1), flexWrap: 'wrap' }}>
+              {!person.has_account && <InsightChip severity="info">Not on GRID yet</InsightChip>}
+              {board.is_today && !person.can_edit && <InsightChip severity="info">View only</InsightChip>}
+            </div>
+          )}
+          <SegmentedTabs label="Standup sections" idPrefix="su-tab" tabs={tabs} value={tab} onChange={setTab} />
+        </>
+      )}
+
       {/* Header */}
-      <div
+      {!compact && <div
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -315,11 +390,12 @@ export function PersonPanel(props: Props) {
             <ChevronRight size={18} />
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* Columns */}
-      <div className="su-columns">
-        <StandupColumn
+      <div className="su-columns" {...(compact ? { id: 'su-tab-panel', role: 'tabpanel', 'aria-labelledby': `su-tab-${tab}` } : {})}>
+        {shows('yesterday') && <StandupColumn
+          bare={compact}
           id={`yesterday-${person.email}`}
           drop={dropZone('yesterday')}
           title={board.yesterday_window.since_label}
@@ -334,6 +410,7 @@ export function PersonPanel(props: Props) {
                   name={first}
                   excludeIds={yesterdayPickerExclude}
                   onPick={(ticket) => props.onAddYesterday(person, ticket)}
+                  onCreate={() => props.onCreateTicket(person, 'yesterday')}
                 />
                 <QuickAddInput
                   triggerLabel="Add Adhoc Task"
@@ -360,9 +437,10 @@ export function PersonPanel(props: Props) {
               {renderTasks(person.yesterday.tasks, 'today')}
             </>
           )}
-        </StandupColumn>
+        </StandupColumn>}
 
-        <StandupColumn
+        {shows('today') && <StandupColumn
+          bare={compact}
           id={`today-${person.email}`}
           drop={dropZone('today')}
           title={board.is_today ? 'Today' : 'Planned'}
@@ -383,6 +461,7 @@ export function PersonPanel(props: Props) {
                     name={first}
                     excludeIds={todayPickerExclude}
                     onPick={(ticket) => props.onAddToday(person, ticket)}
+                    onCreate={() => props.onCreateTicket(person, 'today')}
                   />
                   <QuickAddInput
                     triggerLabel="Add Adhoc Task"
@@ -410,10 +489,12 @@ export function PersonPanel(props: Props) {
               {renderTasks(person.today.tasks, carryDay)}
             </>
           )}
-        </StandupColumn>
+        </StandupColumn>}
 
-        <StandupColumn
+        {shows('blockers') && <StandupColumn
+          bare={compact}
           id={`blockers-${person.email}`}
+          drop={dropZone('blockers')}
           title="Blockers"
           icon={<AlertOctagon size={16} />}
           count={blockerCount}
@@ -427,6 +508,7 @@ export function PersonPanel(props: Props) {
                   name={first}
                   excludeIds={blockerPickerExclude}
                   onPick={(ticket) => props.onAddBlockerTicket(person, ticket)}
+                  onCreate={() => props.onCreateTicket(person, 'blockers')}
                 />
                 <QuickAddInput
                   triggerLabel="Add Blocker"
@@ -454,12 +536,13 @@ export function PersonPanel(props: Props) {
                     nameFor={nameFor}
                     readOnly={readOnly}
                     onRemove={(note) => props.onRemoveBlocker(person, note)}
+                    dragFor={(note) => dragFor({ kind: 'note', note, from: 'blockers' })}
                   />
                 </div>
               )}
             </>
           )}
-        </StandupColumn>
+        </StandupColumn>}
       </div>
     </div>
   );

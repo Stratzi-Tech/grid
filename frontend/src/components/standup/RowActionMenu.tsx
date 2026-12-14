@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 
 export interface RowMenuItem {
@@ -24,12 +25,13 @@ export interface RowMenuItem {
  */
 export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: string }) {
   const [open, setOpen] = useState(false);
-  // Which way the menu opens. Default down; flip up when the row sits too low for
-  // the menu to fit below — otherwise it spills past the viewport and the user
-  // can't scroll to it (scrolling closes the menu).
-  const [openUp, setOpenUp] = useState(false);
+  // The menu renders in a portal fixed to the viewport, so overflow:auto on
+  // .su-col-body can't clip it — rows at the top or bottom of a column used to
+  // lose part of the menu behind the column edge. These are its viewport coords.
+  const [coords, setCoords] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
   const ref = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const toggle = () => {
     if (open) {
@@ -40,15 +42,14 @@ export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: s
     if (anchor) {
       // Rough menu height: ~36px per item (min-height + gap) plus padding.
       const estMenuHeight = items.length * 36 + 8;
-      // Use the scroll container's bottom edge so the menu flips before being
-      // clipped by overflow-y: auto on .su-col-body, not just the viewport edge.
-      const scrollContainer = buttonRef.current?.closest('.su-col-body');
-      const containerBottom = scrollContainer
-        ? scrollContainer.getBoundingClientRect().bottom
-        : window.innerHeight;
-      const spaceBelow = containerBottom - anchor.bottom;
+      const spaceBelow = window.innerHeight - anchor.bottom;
       // Flip up only when there isn't room below and there's more room above.
-      setOpenUp(spaceBelow < estMenuHeight + 8 && anchor.top > spaceBelow);
+      const openUp = spaceBelow < estMenuHeight + 8 && anchor.top > spaceBelow;
+      setCoords({
+        top: openUp ? undefined : anchor.bottom + 4,
+        bottom: openUp ? window.innerHeight - anchor.top + 4 : undefined,
+        right: window.innerWidth - anchor.right,
+      });
     }
     setOpen(true);
   };
@@ -56,13 +57,32 @@ export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: s
   useEffect(() => {
     if (!open) return;
     const onDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
-    // A menu anchored to a row must not float away from it once the page scrolls.
-    const onScroll = () => setOpen(false);
+    // A menu anchored to a row must not float away from it once something scrolls.
+    // Columns scroll internally, and the browser can scroll the kebab into view right
+    // after the click, so closing on any scroll made the menu un-openable in long
+    // columns. Re-anchor instead, and close only when the kebab leaves the screen.
+    const onScroll = (event: Event) => {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      const anchor = buttonRef.current?.getBoundingClientRect();
+      if (!anchor || anchor.bottom < 0 || anchor.top > window.innerHeight) {
+        setOpen(false);
+        return;
+      }
+      const estMenuHeight = items.length * 36 + 8;
+      const spaceBelow = window.innerHeight - anchor.bottom;
+      const openUp = spaceBelow < estMenuHeight + 8 && anchor.top > spaceBelow;
+      setCoords({
+        top: openUp ? undefined : anchor.bottom + 4,
+        bottom: openUp ? window.innerHeight - anchor.top + 4 : undefined,
+        right: window.innerWidth - anchor.right,
+      });
+    };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);
@@ -71,7 +91,7 @@ export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: s
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [open]);
+  }, [open, items.length]);
 
   if (items.length === 0) return null;
 
@@ -94,8 +114,14 @@ export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: s
         <MoreHorizontal size={16} />
       </button>
 
-      {open && (
-        <div className={`su-menu${openUp ? ' su-menu--up' : ''}`} role="menu" onClick={(event) => event.stopPropagation()}>
+      {open && coords && createPortal(
+        <div
+          ref={menuRef}
+          className="su-menu"
+          role="menu"
+          onClick={(event) => event.stopPropagation()}
+          style={{ position: 'fixed', top: coords.top, bottom: coords.bottom, right: coords.right, margin: 0 }}
+        >
           {items.map((item) => (
             <button
               key={item.key}
@@ -115,7 +141,8 @@ export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: s
               {item.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </span>
   );

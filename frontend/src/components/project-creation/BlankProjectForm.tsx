@@ -6,9 +6,10 @@ import { Card } from '@/design-system/components/Card';
 import { ButtonCore } from '@/components/ui';
 import { Input } from '@/design-system/components/Input';
 import { colors } from '@/design-system/tokens';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { membersAPI, AvailableUser } from '@/lib/api/settings';
 import { useRouter } from 'next/navigation';
-import { API_BASE_URL } from '@/lib/api/client';
+import { apiPost, apiErrorMessage } from '@/lib/api/client';
 
 type ProjectRole = 'admin' | 'member' | 'viewer';
 
@@ -95,34 +96,22 @@ export const BlankProjectForm: React.FC<BlankProjectFormProps> = ({ onBack }) =>
     setError(null);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/projects`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: projectName,
-          key: projectKey,
-          description: description || undefined,
-          visibility: 'private',
-          members: Object.entries(memberRoles).map(([id, role]) => ({ user_id: Number(id), role })),
-          deadline: deadline ? new Date(deadline).toISOString() : undefined,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ detail: 'Failed to create project' }));
-        throw new Error(errorData.detail || 'Failed to create project');
-      }
-
-      const result = await response.json();
+      const result = await apiPost<unknown, { id: number }>('/projects', {
+        name: projectName,
+        key: projectKey,
+        description: description || undefined,
+        visibility: 'private',
+        members: Object.entries(memberRoles).map(([id, role]) => ({ user_id: Number(id), role })),
+        deadline: deadline ? new Date(deadline).toISOString() : undefined,
+      }, { silent: true });
 
       // Save the project ID to localStorage
       localStorage.setItem('selectedProjectId', result.id.toString());
 
       // Redirect to the new project's board page
       router.push(`/projects/${result.id}/board`);
-    } catch (err: any) {
-      setError(err.message || 'Failed to create project. Please try again.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to create project. Please try again.'));
     } finally {
       setIsCreating(false);
     }
@@ -225,24 +214,27 @@ export const BlankProjectForm: React.FC<BlankProjectFormProps> = ({ onBack }) =>
         </div>
 
         <div>
-          <Input
-            label="Deadline"
-            type="date"
+          <label
+            htmlFor="blank-project-deadline"
+            style={{ display: 'block', fontSize: '14px', fontWeight: 500, color: colors.semantic.text.primary, marginBottom: '6px' }}
+          >
+            Deadline
+          </label>
+          <DatePicker
+            id="blank-project-deadline"
             value={deadline}
-            onChange={(e) => setDeadline(e.target.value)}
-            // Open the native date picker when clicking anywhere in the field, not
-            // just the calendar icon. Guarded: showPicker throws if not supported
-            // or already open.
-            onClick={(e) => {
-              try {
-                (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
-              } catch {
-                /* ignore — fall back to the native icon */
-              }
-            }}
+            onChange={setDeadline}
             disabled={isCreating}
-            helperText="Optional target completion date for the project"
+            hint="relative"
+            aria-describedby="blank-project-deadline-help"
+            style={{ height: 40 }}
           />
+          <p
+            id="blank-project-deadline-help"
+            style={{ fontSize: '12px', color: colors.semantic.text.tertiary, margin: '6px 0 0' }}
+          >
+            Optional target completion date for the project
+          </p>
         </div>
       </Card>
 

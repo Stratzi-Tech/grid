@@ -1,92 +1,99 @@
 import React from 'react';
 import { tokens } from '../../design-system/tokens';
-import { sanitizeHtml } from '../../lib/sanitize';
-import RichTextEditor from '../RichTextEditor';
+import { RichEditor } from '../editor/RichEditor';
+import type { InlineImageUpload } from '../editor/imagePaste';
+import { useIsMobile } from '../../hooks/useIsMobile';
+
+export type DescriptionSaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
 interface DescriptionSectionProps {
   projectId: number;
+  onImagePaste?: InlineImageUpload;
+  /** Changes with the ticket, so a different ticket gets a fresh editor. */
+  ticketId: number;
+  /** Ticket key (e.g. GRID-12), shown in the expanded view. */
+  ticketKey?: string;
   editDescription: string;
   setEditDescription: React.Dispatch<React.SetStateAction<string>>;
-  editingDescription: boolean;
-  setEditingDescription: React.Dispatch<React.SetStateAction<boolean>>;
-  isAdmin: boolean;
-  isMember: boolean;
+  canEdit: boolean;
+  saveState: DescriptionSaveState;
+  onRetrySave: () => void;
 }
 
-/** The ticket description: inline prose that becomes a rich-text editor on click. */
-export function DescriptionSection({ projectId, editDescription, setEditDescription, editingDescription, setEditingDescription, isAdmin, isMember }: DescriptionSectionProps) {
+const STATUS_TEXT: Record<Exclude<DescriptionSaveState, 'error'>, string> = {
+  saved: 'Saved',
+  dirty: 'Unsaved changes',
+  saving: 'Saving…',
+};
+
+/**
+ * The ticket description is a spacious document canvas. Click and
+ * type, and it saves as you go. (The Save button in the header still saves every other field,
+ * and anything of this still waiting.)
+ */
+export function DescriptionSection({
+  projectId,
+  ticketId,
+  ticketKey,
+  editDescription,
+  setEditDescription,
+  canEdit,
+  saveState,
+  onRetrySave,
+  onImagePaste,
+}: DescriptionSectionProps) {
+  // Phones: a shorter empty editor, so the rest of the ticket isn't pushed off screen.
+  const minHeight = useIsMobile() ? 160 : 360;
   return (
-                <div style={{ marginBottom: 36 }}>
-                  {editingDescription && (isAdmin || isMember) ? (
-                    <div>
-                      <RichTextEditor
-                        projectId={projectId}
-                        value={editDescription}
-                        onChange={setEditDescription}
-                        placeholder="Add a description… Use @ to mention team members"
-                        style={{
-                          width: '100%',
-                          minHeight: 140,
-                          padding: 12,
-                          border: `1px solid ${tokens.colors.primary[400]}`,
-                          borderRadius: 8,
-                          fontSize: 15,
-                          lineHeight: '1.65',
-                          color: tokens.colors.neutral[900],
-                          fontFamily: tokens.fontFamily.sans,
-                          outline: 'none',
-                        }}
-                      />
-                      <button
-                        onClick={() => setEditingDescription(false)}
-                        style={{
-                          marginTop: 8,
-                          padding: '5px 12px',
-                          fontSize: 13,
-                          fontWeight: 500,
-                          color: tokens.colors.neutral[700],
-                          background: tokens.colors.neutral[100],
-                          border: 'none',
-                          borderRadius: 6,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Done
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      className="td-prose"
-                      role={isAdmin || isMember ? 'button' : undefined}
-                      tabIndex={isAdmin || isMember ? 0 : undefined}
-                      onClick={() => (isAdmin || isMember) && setEditingDescription(true)}
-                      onKeyDown={(event) => {
-                        if ((event.key === 'Enter' || event.key === ' ') && (isAdmin || isMember)) {
-                          event.preventDefault();
-                          setEditingDescription(true);
-                        }
-                      }}
-                      style={{
-                        minHeight: 44,
-                        padding: '10px 12px',
-                        marginLeft: -12,
-                        borderRadius: 8,
-                        fontSize: 15,
-                        lineHeight: '1.65',
-                        color: editDescription
-                          ? tokens.colors.neutral[900]
-                          : tokens.colors.neutral[500],
-                        cursor: isAdmin || isMember ? 'text' : 'default',
-                        whiteSpace: 'pre-wrap',
-                      }}
-                    >
-                      {editDescription ? (
-                        <span dangerouslySetInnerHTML={{ __html: sanitizeHtml(editDescription) }} />
-                      ) : (
-                        'Add a description…'
-                      )}
-                    </div>
-                  )}
-                </div>
+    <div style={{ marginBottom: 36 }} data-ticket-description>
+      {canEdit ? (
+        <>
+          <RichEditor
+            key={ticketId}
+            format="html"
+            expandable
+            expandedLabel={ticketKey}
+            variant="compact"
+            editable
+            value={editDescription}
+            onChange={setEditDescription}
+            onImagePaste={onImagePaste}
+            mentionProjectId={projectId}
+            minHeight={minHeight}
+            frameStyle={{ border: '1px solid #dfe4ec', borderRadius: 8, background: 'transparent' }}
+            placeholder="Add a description…  Use @ to mention people, / for more formatting"
+          />
+          <div style={{ minHeight: 18, marginTop: 4, fontSize: 'var(--text-small)', color: tokens.colors.neutral[500] }} aria-live="polite">
+            {saveState === 'error' ? (
+              <span style={{ color: tokens.colors.error[600] }}>
+                Couldn’t save the description.{' '}
+                <button
+                  type="button"
+                  onClick={onRetrySave}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    color: tokens.colors.primary[600],
+                    fontSize: 'var(--text-small)',
+                    fontFamily: 'inherit',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  Retry
+                </button>
+              </span>
+            ) : saveState === 'saved' ? null : (
+              STATUS_TEXT[saveState]
+            )}
+          </div>
+        </>
+      ) : editDescription ? (
+        <RichEditor key={ticketId} format="html" variant="compact" editable={false} expandable expandedLabel={ticketKey} value={editDescription} minHeight={minHeight} />
+      ) : (
+        <div style={{ fontSize: 'var(--text-body-lg)', color: tokens.colors.neutral[500] }}>No description</div>
+      )}
+    </div>
   );
 }

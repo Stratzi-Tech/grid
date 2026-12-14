@@ -241,8 +241,31 @@ export function StandupStyles() {
         animation: pulse 1.5s ease-in-out infinite;
       }
 
-      /* Column add bar: quiet until hovered, like the rest of the row actions. */
-      .su-add-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+      /* Column add bar: the two actions sit in opposite corners (Add Ticket left, the
+         adhoc/blocker add right). They wrap to their own rows on a narrow column. */
+      .su-add-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
+
+      /* Secondary add action (Add Adhoc Task / Add Blocker). Matches the Add Ticket
+         picker trigger: quiet until hovered, then a border — never a grey fill. */
+      .su-add-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 8px;
+        border: 1px solid transparent;
+        border-radius: ${RADIUS.sm}px;
+        background: transparent;
+        color: ${C.textSubtle};
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color ${MOTION.fast};
+      }
+      .su-add-trigger:hover:not(:disabled) { border-color: ${C.borderStrong}; }
+      .su-add-trigger:focus-visible { outline: none; box-shadow: 0 0 0 2px ${C.focus}; }
+      .su-add-trigger:disabled { color: ${C.textDisabled}; cursor: not-allowed; }
       .su-composer {
         flex-basis: 100%;
         display: flex;

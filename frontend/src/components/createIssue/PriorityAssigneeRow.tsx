@@ -24,12 +24,6 @@ interface PriorityAssigneeRowProps {
   labels: Label[];
   selectedLabelIds: number[];
   setSelectedLabelIds: Dispatch<number[]>;
-  creatingNewLabel: boolean;
-  setCreatingNewLabel: Dispatch<boolean>;
-  newLabelName: string;
-  setNewLabelName: Dispatch<string>;
-  newLabelColor: string;
-  setNewLabelColor: Dispatch<string>;
   showPriorityDropdown: boolean;
   setShowPriorityDropdown: Dispatch<boolean>;
   showAssigneeDropdown: boolean;
@@ -51,7 +45,8 @@ interface PriorityAssigneeRowProps {
   assigneeDropdownRef: DivRef;
   epicDropdownRef: DivRef;
   labelsDropdownRef: DivRef;
-  handleCreateLabel: () => void;
+  projectId: number;
+  setLabels: Dispatch<Label[]>;
   setShowTypeDropdown: Dispatch<boolean>;
   setShowParentDropdown: Dispatch<boolean>;
   setShowSprintDropdown: Dispatch<boolean>;
@@ -66,24 +61,23 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
   const {
     type, priority, setPriority, assigneeId, setAssigneeId, epicId, setEpicId,
     members, epics, labels, selectedLabelIds, setSelectedLabelIds,
-    creatingNewLabel, setCreatingNewLabel, newLabelName, setNewLabelName, newLabelColor, setNewLabelColor,
     showPriorityDropdown, setShowPriorityDropdown, showAssigneeDropdown, setShowAssigneeDropdown,
     showEpicDropdown, setShowEpicDropdown, showLabelsDropdown, setShowLabelsDropdown,
     showRecommendations, setShowRecommendations, assigneeSearchTerm, setAssigneeSearchTerm,
     recommendations, loadingRecommendations, availableSkills, selectedSkillFilters, setSelectedSkillFilters,
-    priorityDropdownRef, assigneeDropdownRef, epicDropdownRef, labelsDropdownRef, handleCreateLabel,
+    priorityDropdownRef, assigneeDropdownRef, epicDropdownRef, labelsDropdownRef, projectId, setLabels,
     setShowTypeDropdown, setShowParentDropdown, setShowSprintDropdown,
     selectedPriority, selectedAssignee, filteredMembers,
   } = props;
   return (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24, minWidth: 0 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, marginBottom: 18, minWidth: 0 }}>
           {/* Priority */}
           <div style={{ position: 'relative', minWidth: 0 }} ref={priorityDropdownRef}>
             <label
               style={{
                 display: 'block',
                 marginBottom: 8,
-                fontSize: 14,
+                fontSize: 'var(--text-small)',
                 fontWeight: 600,
                 color: '#0a0a0a',
                 fontFamily: tokens.fontFamily.sans,
@@ -104,7 +98,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
               }}
               style={{
                 width: '100%',
-                padding: '12px 16px',
+                padding: '9px 10px',
                 backgroundColor: 'white',
                 border: '1px solid rgba(0,0,0,0.1)',
                 borderRadius: 8,
@@ -112,7 +106,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 cursor: 'pointer',
-                fontSize: 16,
+                fontSize: 'var(--text-body)',
                 fontFamily: tokens.fontFamily.sans,
                 color: '#0a0a0a',
               }}
@@ -156,7 +150,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     }}
                     style={{
                       width: '100%',
-                      padding: '12px 16px',
+                      padding: '9px 10px',
                       backgroundColor: priority === p.value ? 'rgba(248,250,252,0.8)' : 'white',
                       border: 'none',
                       borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -164,7 +158,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                       alignItems: 'center',
                       gap: 12,
                       cursor: 'pointer',
-                      fontSize: 16,
+                      fontSize: 'var(--text-body)',
                       fontFamily: tokens.fontFamily.sans,
                       color: '#0a0a0a',
                     }}
@@ -201,7 +195,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
               style={{
                 display: 'block',
                 marginBottom: 8,
-                fontSize: 14,
+                fontSize: 'var(--text-small)',
                 fontWeight: 600,
                 color: '#0a0a0a',
                 fontFamily: tokens.fontFamily.sans,
@@ -227,7 +221,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
               }}
               style={{
                 width: '100%',
-                padding: '12px 16px',
+                padding: '9px 10px',
                 backgroundColor: 'white',
                 border: '1px solid rgba(0,0,0,0.1)',
                 borderRadius: 8,
@@ -235,7 +229,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 cursor: 'pointer',
-                fontSize: 16,
+                fontSize: 'var(--text-body)',
                 fontFamily: tokens.fontFamily.sans,
                 color: assigneeId ? tokens.colors.semantic.text.primary : tokens.colors.semantic.text.tertiary,
               }}
@@ -273,7 +267,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                   >
                     <div
                       style={{
-                        fontSize: 12,
+                        fontSize: 'var(--text-small)',
                         fontWeight: 600,
                         color: tokens.colors.neutral[700],
                         marginBottom: 8,
@@ -297,7 +291,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                               );
                             }}
                             style={{
-                              fontSize: 11,
+                              fontSize: 'var(--text-caption)',
                               padding: '4px 8px',
                               backgroundColor: isSelected
                                 ? tokens.colors.primary[500]
@@ -333,7 +327,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                             setSelectedSkillFilters([]);
                           }}
                           style={{
-                            fontSize: 11,
+                            fontSize: 'var(--text-caption)',
                             padding: '4px 8px',
                             backgroundColor: 'transparent',
                             color: tokens.colors.error[600],
@@ -351,7 +345,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                       <div
                         style={{
                           marginTop: 8,
-                          fontSize: 11,
+                          fontSize: 'var(--text-caption)',
                           color: tokens.colors.neutral[600],
                         }}
                       >
@@ -378,7 +372,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     style={{
                       width: '100%',
                       padding: '8px 12px',
-                      fontSize: 14,
+                      fontSize: 'var(--text-small)',
                       border: '1px solid rgba(0,0,0,0.1)',
                       borderRadius: 6,
                       outline: 'none',
@@ -395,7 +389,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     <div
                       style={{
                         marginTop: 8,
-                        fontSize: 11,
+                        fontSize: 'var(--text-caption)',
                         color: tokens.colors.neutral[600],
                       }}
                     >
@@ -411,7 +405,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                   }}
                   style={{
                     width: '100%',
-                    padding: '12px 16px',
+                    padding: '9px 10px',
                     backgroundColor: assigneeId === null ? 'rgba(248,250,252,0.8)' : 'white',
                     border: 'none',
                     borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -419,7 +413,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     alignItems: 'center',
                     gap: 12,
                     cursor: 'pointer',
-                    fontSize: 16,
+                    fontSize: 'var(--text-body)',
                     fontFamily: tokens.fontFamily.sans,
                     color: '#0a0a0a',
                   }}
@@ -446,7 +440,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     }}
                     style={{
                       width: '100%',
-                      padding: '12px 16px',
+                      padding: '9px 10px',
                       backgroundColor: assigneeId === member.user_id ? 'rgba(248,250,252,0.8)' : 'white',
                       border: 'none',
                       borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -454,7 +448,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                       alignItems: 'center',
                       gap: 12,
                       cursor: 'pointer',
-                      fontSize: 16,
+                      fontSize: 'var(--text-body)',
                       fontFamily: tokens.fontFamily.sans,
                       color: '#0a0a0a',
                     }}
@@ -479,7 +473,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                       padding: 20,
                       textAlign: 'center',
                       color: tokens.colors.neutral[500],
-                      fontSize: 14,
+                      fontSize: 'var(--text-small)',
                     }}
                   >
                     No members match the selected skills
@@ -514,7 +508,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                   <h4
                     style={{
                       margin: 0,
-                      fontSize: 14,
+                      fontSize: 'var(--text-small)',
                       fontWeight: 600,
                       color: tokens.colors.primary[700],
                       fontFamily: tokens.fontFamily.sans,
@@ -531,7 +525,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     cursor: 'pointer',
                     padding: 4,
                     color: tokens.colors.neutral[500],
-                    fontSize: 12,
+                    fontSize: 'var(--text-small)',
                   }}
                 >
                   Dismiss
@@ -544,7 +538,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     padding: 20,
                     textAlign: 'center',
                     color: tokens.colors.neutral[500],
-                    fontSize: 14,
+                    fontSize: 'var(--text-small)',
                   }}
                 >
                   Finding best matches...
@@ -598,7 +592,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                             <span
                               style={{
-                                fontSize: 14,
+                                fontSize: 'var(--text-small)',
                                 fontWeight: 600,
                                 color: tokens.colors.semantic.text.primary,
                                 fontFamily: tokens.fontFamily.sans,
@@ -609,7 +603,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                             {rec.designation && (
                               <span
                                 style={{
-                                  fontSize: 11,
+                                  fontSize: 'var(--text-caption)',
                                   color: tokens.colors.primary[600],
                                   fontWeight: 500,
                                 }}
@@ -628,8 +622,8 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                             <TrendingUp size={14} color={tokens.colors.success[600]} />
                             <span
                               style={{
-                                fontSize: 14,
-                                fontWeight: 700,
+                                fontSize: 'var(--text-small)',
+                                fontWeight: 600,
                                 color: tokens.colors.success[700],
                               }}
                             >
@@ -644,7 +638,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                               <span
                                 key={skill}
                                 style={{
-                                  fontSize: 11,
+                                  fontSize: 'var(--text-caption)',
                                   padding: '2px 8px',
                                   backgroundColor: tokens.colors.primary[100],
                                   color: tokens.colors.primary[700],
@@ -663,7 +657,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                             display: 'flex',
                             alignItems: 'center',
                             gap: 12,
-                            fontSize: 12,
+                            fontSize: 'var(--text-small)',
                             color: tokens.colors.neutral[600],
                           }}
                         >
@@ -705,7 +699,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                         <p
                           style={{
                             margin: 0,
-                            fontSize: 12,
+                            fontSize: 'var(--text-small)',
                             color: tokens.colors.neutral[600],
                             fontStyle: 'italic',
                           }}
@@ -725,16 +719,11 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
             labels={labels}
             selectedLabelIds={selectedLabelIds}
             setSelectedLabelIds={setSelectedLabelIds}
-            creatingNewLabel={creatingNewLabel}
-            setCreatingNewLabel={setCreatingNewLabel}
-            newLabelName={newLabelName}
-            setNewLabelName={setNewLabelName}
-            newLabelColor={newLabelColor}
-            setNewLabelColor={setNewLabelColor}
             showLabelsDropdown={showLabelsDropdown}
             setShowLabelsDropdown={setShowLabelsDropdown}
             labelsDropdownRef={labelsDropdownRef}
-            handleCreateLabel={handleCreateLabel}
+            projectId={projectId}
+            setLabels={setLabels}
             setShowTypeDropdown={setShowTypeDropdown}
             setShowPriorityDropdown={setShowPriorityDropdown}
             setShowAssigneeDropdown={setShowAssigneeDropdown}
@@ -748,7 +737,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
               style={{
                 display: 'block',
                 marginBottom: 8,
-                fontSize: 14,
+                fontSize: 'var(--text-small)',
                 fontWeight: 600,
                 color: '#0a0a0a',
                 fontFamily: tokens.fontFamily.sans,
@@ -769,7 +758,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
               }}
               style={{
                 width: '100%',
-                padding: '12px 16px',
+                padding: '9px 10px',
                 backgroundColor: 'white',
                 border: '1px solid rgba(0,0,0,0.1)',
                 borderRadius: 8,
@@ -777,7 +766,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 cursor: 'pointer',
-                fontSize: 16,
+                fontSize: 'var(--text-body)',
                 fontFamily: tokens.fontFamily.sans,
                 color: epicId ? tokens.colors.semantic.text.primary : tokens.colors.semantic.text.tertiary,
               }}
@@ -811,7 +800,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                   }}
                   style={{
                     width: '100%',
-                    padding: '12px 16px',
+                    padding: '9px 10px',
                     backgroundColor: epicId === null ? 'rgba(248,250,252,0.8)' : 'white',
                     border: 'none',
                     borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -819,7 +808,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     alignItems: 'center',
                     gap: 12,
                     cursor: 'pointer',
-                    fontSize: 16,
+                    fontSize: 'var(--text-body)',
                     fontFamily: tokens.fontFamily.sans,
                     color: '#0a0a0a',
                   }}
@@ -846,7 +835,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                     }}
                     style={{
                       width: '100%',
-                      padding: '12px 16px',
+                      padding: '9px 10px',
                       backgroundColor: epicId === epic.id ? 'rgba(248,250,252,0.8)' : 'white',
                       border: 'none',
                       borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -854,7 +843,7 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
                       alignItems: 'center',
                       gap: 12,
                       cursor: 'pointer',
-                      fontSize: 16,
+                      fontSize: 'var(--text-body)',
                       fontFamily: tokens.fontFamily.sans,
                       color: '#0a0a0a',
                     }}

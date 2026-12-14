@@ -36,6 +36,10 @@ export interface BoardQuery {
   assignee_email?: string;
   /** The person, by id. Resolved server-side, so no member list is needed. */
   assignee_id?: number;
+  /** Any of these people by id; with `no_assignee`, unassigned cards too. */
+  assignee_ids?: number[];
+  /** Only cards with no assignee at all. */
+  no_assignee?: boolean;
   epic_id?: number;
   sprint_id?: number;
   type?: string;
@@ -43,6 +47,8 @@ export interface BoardQuery {
   label?: string;
   q?: string;
   include_archived?: boolean;
+  /** Subtasks as cards of their own; every filter applies to them too. */
+  include_subtasks?: boolean;
 }
 
 export const boardAPI = {
@@ -53,6 +59,8 @@ export const boardAPI = {
     if (query.column_limit) params.append('column_limit', query.column_limit.toString());
     if (query.assignee_email) params.append('assignee_email', query.assignee_email);
     if (query.assignee_id !== undefined) params.append('assignee_id', query.assignee_id.toString());
+    for (const id of query.assignee_ids ?? []) params.append('assignee_ids', id.toString());
+    if (query.no_assignee) params.append('no_assignee', 'true');
     if (query.epic_id !== undefined) params.append('epic_id', query.epic_id.toString());
     if (query.sprint_id !== undefined) params.append('sprint_id', query.sprint_id.toString());
     if (query.type) params.append('type', query.type);
@@ -60,6 +68,7 @@ export const boardAPI = {
     if (query.label) params.append('label', query.label);
     if (query.q) params.append('q', query.q);
     if (query.include_archived) params.append('include_archived', 'true');
+    if (query.include_subtasks) params.append('include_subtasks', 'true');
 
     const suffix = params.toString();
     return apiGet<BoardData>(`/projects/${projectId}/board${suffix ? `?${suffix}` : ''}`);

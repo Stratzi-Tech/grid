@@ -1,3 +1,6 @@
+/** Who can see and change a page; chosen by its author. */
+export type WikiVisibility = 'everyone_edit' | 'everyone_view' | 'private';
+
 export interface WikiPage {
   id: number;
   slug: string;
@@ -10,6 +13,10 @@ export interface WikiPage {
   updated_by_name: string | null;
   created_at: string;
   updated_at: string | null;
+  /** Missing on rows from before visibility existed: treat as 'everyone_edit'. */
+  visibility?: WikiVisibility;
+  /** Whether the current user may edit (set by the server for that user). */
+  can_edit?: boolean;
   children?: WikiPage[];
 }
 

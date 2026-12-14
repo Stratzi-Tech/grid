@@ -85,7 +85,11 @@ export default function ReportsSettings() {
           <p style={{ margin: '4px 0 0', fontSize: 13, color: tokens.colors.neutral[600] }}>
             {report
               ? `Generated ${new Date(report.generated_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
-              : 'Loading...'}
+              : reportLoading
+                ? 'Generating report...'
+                : reportError
+                  ? 'Report unavailable'
+                  : ''}
           </p>
         </div>
         <ButtonCore

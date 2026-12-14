@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { X, ChevronDown, Eye, EyeOff, Check, Circle } from 'lucide-react';
 import { createUser } from '../lib/api/admin';
+import { apiErrorMessage } from '../lib/api/client';
 import { tokens } from '../design-system/tokens';
 import { useToast, ButtonCore } from './ui';
 
@@ -114,7 +115,7 @@ export default function CreateUserModal({ isOpen, onClose, onCreated }: Props) {
       close();
     } catch (err) {
       setSaving(false);
-      setError(err instanceof Error ? err.message : 'Could not create the user. Try again.');
+      setError(apiErrorMessage(err, 'Could not create the user. Try again.'));
     }
   };
 

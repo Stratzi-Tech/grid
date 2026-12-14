@@ -5,13 +5,19 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
 import { AlertTriangle, Download, Info, Keyboard, Play, Square, Users, WifiOff } from 'lucide-react';
 import TicketDetailModal from '@/components/TicketDetailModal';
+import CreateIssueModal from '@/components/CreateIssueModal';
 import { useToast, ButtonCore } from '@/components/ui';
 import { Avatar } from '@/design-system/components';
+import { useProjectContext } from '@/hooks/useProjectContext';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useAnyTicketsChanged } from '@/lib/ticketEvents';
+import type { Ticket } from '@/lib/api/tickets';
+import { apiErrorMessage } from '@/lib/api/client';
 import {
   AddedSection,
   BlockerNote,
   PersonTicketOption,
+  PickerSection,
   StandupBoard,
   StandupPerson,
   StandupTask,
@@ -37,10 +43,10 @@ function describeLoadError(error: unknown): LoadError {
   const code = errorStatus(error);
   if (code === 'offline') return { title: "You're offline", detail: 'Reconnect to load the standup.', offline: true };
   if (code === 'timeout') return { title: 'The standup is taking too long to load', detail: 'Check your connection and try again.' };
-  if (code === 400) return { title: "That date can't be shown", detail: 'Standups are available up to today.' };
-  if (code === 403) return { title: "You don't have access to the standup", detail: 'Ask an admin if you think this is wrong.' };
+  if (code === 400) return { title: "That date can't be shown", detail: apiErrorMessage(error, 'Standups are available up to today.') };
+  if (code === 403) return { title: "You don't have access to the standup", detail: apiErrorMessage(error, 'Ask an admin if you think this is wrong.') };
   if (typeof code === 'number' && code >= 500) return { title: 'Something went wrong on our side', detail: 'Try again in a moment.' };
-  return { title: "Couldn't load the standup", detail: 'Try again in a moment.' };
+  return { title: "Couldn't load the standup", detail: apiErrorMessage(error, 'Try again in a moment.') };
 }
 
 /** A row for a ticket picked from a picker, until the board reloads with the full details. */
@@ -65,10 +71,16 @@ function StandupPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const toast = useToast();
+  // Phones get a read-and-update view: a date to step through and one person at a time.
+  // No presenting, no filters, no export or roster management.
+  const isMobile = useIsMobile();
+  // Last project the user was in, used as the create modal's starting project.
+  // The modal's own project dropdown lets them switch from there.
+  const { projectId: contextProjectId } = useProjectContext();
 
   const dateParam = params.get('date') ?? undefined;
   const personParam = params.get('person');
-  const present = params.get('present') === '1';
+  const present = !isMobile && params.get('present') === '1';
   const manageParam = params.get('manage') === '1';
 
   const [board, setBoard] = useState<StandupBoard | null>(null);
@@ -77,6 +89,9 @@ function StandupPage() {
   const [loadError, setLoadError] = useState<LoadError | null>(null);
   const [filter, setFilter] = useState<RailFilter>('all');
   const [openTicket, setOpenTicket] = useState<{ projectId: number; ticketId: number } | null>(null);
+  // Which person/column a newly-created ticket should be linked into, or null when the
+  // create flow is closed.
+  const [createFor, setCreateFor] = useState<{ person: StandupPerson; target: PickerSection } | null>(null);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -151,17 +166,22 @@ function StandupPage() {
   }, [load]);
 
   useEffect(() => {
-    if (manageParam && board?.is_admin) setRosterOpen(true);
-  }, [manageParam, board?.is_admin]);
+    if (manageParam && board?.is_admin && !isMobile) setRosterOpen(true);
+  }, [manageParam, board?.is_admin, isMobile]);
 
   /* ---------- people ---------- */
 
   const people = useMemo(() => {
     const all = board?.people ?? [];
+    if (isMobile) return all;
     if (filter === 'blocked') return all.filter((person) => person.health === 'blocked');
     if (filter === 'no_update') return all.filter((person) => person.health === 'no_update');
+    // "Updated" mirrors the summary count: anyone with something in yesterday.
+    if (filter === 'updated') return all.filter((person) => person.yesterday.items.length + person.yesterday.tasks.length > 0);
+    if (filter === 'completed') return all.filter((person) => person.counts.completed > 0);
+    if (filter === 'planned') return all.filter((person) => person.counts.today > 0);
     return all;
-  }, [board, filter]);
+  }, [board, filter, isMobile]);
 
   // No one picked yet: open the viewer's own board, falling back to the first person.
   const defaultIndex = Math.max(0, people.findIndex((person) => person.email === board?.viewer_email));
@@ -218,7 +238,7 @@ function StandupPage() {
         setBoard(before);
         const code = errorStatus(error);
         const message = typeof failure === 'function' ? failure(code) : failure;
-        toast.error(code === 'offline' ? `You're offline. ${message}` : message);
+        toast.error(code === 'offline' ? `You're offline. ${message}` : apiErrorMessage(error, message));
       }
     },
     [board, load, toast],
@@ -446,6 +466,87 @@ function StandupPage() {
     [mutate, addBlocker, toast],
   );
 
+  /**
+   * Drag an adhoc task onto Blockers: it becomes a free-text blocker note with the
+   * same text and leaves its column. A note has no status, so the task's status is
+   * dropped. Done as create-note-then-delete-task so a failure never loses the text.
+   */
+  const convertTaskToBlocker = useCallback(
+    async (person: StandupPerson, task: StandupTask) => {
+      const first = person.name.split(' ')[0];
+      const temp: BlockerNote = { id: pendingId(), text: task.text, created_by: null, created_at: new Date().toISOString(), carried_from_date: null };
+      setBoard((current) =>
+        current
+          ? patchPerson(current, person.email, (p) => ({
+              ...patchTasks(p, task.section, (tasks) => tasks.filter((t) => t.id !== task.id)),
+              blocker_notes: [...p.blocker_notes, temp],
+            }))
+          : current,
+      );
+      try {
+        const saved = await standupAPI.addBlockerNote({ email: person.email, date, text: task.text });
+        try {
+          await standupAPI.removeTask(task.id);
+        } catch (err) {
+          // Roll the note back so the text isn't duplicated, then surface the failure.
+          await standupAPI.removeBlockerNote(saved.id).catch(() => {});
+          throw err;
+        }
+        setBoard((current) =>
+          current ? patchPerson(current, person.email, (p) => ({ ...p, blocker_notes: p.blocker_notes.map((n) => (n.id === temp.id ? saved : n)) })) : current,
+        );
+        load({ silent: true });
+        toast.success(`Moved "${task.text.slice(0, 40)}" to ${first}'s blockers`);
+      } catch (err) {
+        load({ silent: true }); // reconcile the optimistic removal with the server
+        toast.error(apiErrorMessage(err, "Couldn't move that to blockers. Try again."));
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [date, load, toast],
+  );
+
+  /**
+   * Drag a blocker note onto Yesterday/Today: it becomes an adhoc task (status "to do")
+   * in that column and leaves Blockers. Create-task-then-delete-note, same as above.
+   */
+  const convertBlockerToTask = useCallback(
+    async (person: StandupPerson, note: BlockerNote, section: TaskSection) => {
+      const first = person.name.split(' ')[0];
+      const where = section === 'today' ? 'today' : board?.yesterday_window.since_label ?? 'yesterday';
+      const temp: StandupTask = {
+        id: pendingId(), section, text: note.text, status: 'todo', created_by: null, created_at: new Date().toISOString(), carried_from: null, carried_forward: false,
+      };
+      setBoard((current) =>
+        current
+          ? patchPerson(current, person.email, (p) => ({
+              ...patchTasks(p, section, (tasks) => [...tasks, temp]),
+              blocker_notes: p.blocker_notes.filter((n) => n.id !== note.id),
+            }))
+          : current,
+      );
+      try {
+        const saved = await standupAPI.addTask({ email: person.email, date, section, text: note.text, status: 'todo' });
+        try {
+          await standupAPI.removeBlockerNote(note.id);
+        } catch (err) {
+          await standupAPI.removeTask(saved.id).catch(() => {});
+          throw err;
+        }
+        setBoard((current) =>
+          current ? patchPerson(current, person.email, (p) => patchTasks(p, section, (tasks) => tasks.map((t) => (t.id === temp.id ? saved : t)))) : current,
+        );
+        load({ silent: true });
+        toast.success(`Moved "${note.text.slice(0, 40)}" to ${first}'s ${where}`);
+      } catch (err) {
+        load({ silent: true });
+        toast.error(apiErrorMessage(err, "Couldn't move that out of blockers. Try again."));
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [board, date, load, toast],
+  );
+
   const exportWork = useCallback(
     async (person: StandupPerson) => {
       setExporting(true);
@@ -457,9 +558,10 @@ function StandupPage() {
         toast.error(
           code === 'offline'
             ? "You're offline. The export needs a connection."
-            : code === 403
-              ? "You can only export your own standup work."
-              : "Couldn't build the export. Try again.",
+            : apiErrorMessage(
+                error,
+                code === 403 ? "You can only export your own standup work." : "Couldn't build the export. Try again.",
+              ),
         );
       } finally {
         setExporting(false);
@@ -472,6 +574,8 @@ function StandupPage() {
   const moveCard = useCallback(
     (person: StandupPerson, card: MovingCard, to: 'yesterday' | 'today', { withUndo = true } = {}) => {
       if (!board) return;
+      // Notes are converted by convertBlockerToTask, never moved as-is.
+      if (card.kind === 'note') return;
       const from = card.from;
       const columnName = (column: 'yesterday' | 'today') => (column === 'today' ? 'Today' : board.yesterday_window.since_label);
       const label = card.kind === 'ticket' ? card.row.key : `"${card.task.text.slice(0, 40)}"`;
@@ -514,6 +618,18 @@ function StandupPage() {
     (email: string) => board?.people.find((p) => p.email === email)?.name ?? email.split('@')[0],
     [board],
   );
+
+  /* ---------- create a ticket straight into a column ---------- */
+
+  const startCreateTicket = useCallback((person: StandupPerson, target: PickerSection) => {
+    setCreateFor({ person, target });
+  }, []);
+
+  // The create modal starts in the user's last project; its own dropdown lets them
+  // switch. Fall back to any project on the board if the context hasn't resolved one.
+  const firstBoardProjectId = board ? Number(Object.keys(board.projects)[0]) : NaN;
+  const createProjectId =
+    contextProjectId ?? (Number.isNaN(firstBoardProjectId) ? undefined : firstBoardProjectId);
 
   /* ---------- keyboard ---------- */
 
@@ -572,15 +688,20 @@ function StandupPage() {
       <header
         className="su-header"
         style={{
+          // Phones keep the date bar pinned while the person's work scrolls under it.
+          ...(isMobile ? { position: 'sticky' as const, top: 0 } : null),
           zIndex: LAYER.sticky,
           background: C.surface, borderBottom: `1px solid ${C.borderStrong}`,
         }}
       >
-        <div style={{ maxWidth: 1440, margin: '0 auto', padding: `${space(1.5)}px ${space(3)}px`, display: 'flex', alignItems: 'center', gap: space(3), flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 180 }}>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, color: C.text, letterSpacing: -0.2 }}>Daily Standup</h1>
-            <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>{summaryLine}</div>
-          </div>
+        <div style={{ maxWidth: 1440, margin: '0 auto', padding: isMobile ? `${space(1)}px ${space(1.5)}px` : `${space(1.5)}px ${space(3)}px`, display: 'flex', alignItems: isMobile ? 'stretch' : 'center', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? space(0.5) : space(3), flexWrap: 'wrap' }}>
+          {/* On a phone the app header already says "Daily Standup". */}
+          {!isMobile && (
+            <div style={{ minWidth: 180 }}>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, color: C.text, letterSpacing: -0.2 }}>Daily Standup</h1>
+              <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>{summaryLine}</div>
+            </div>
+          )}
 
           {board && (
             <DateNavigator
@@ -589,15 +710,16 @@ function StandupPage() {
               prevDate={board.prev_date}
               nextDate={board.next_date}
               onChange={(value) => setQuery({ date: value === board.today ? null : value })}
+              compact={isMobile}
             />
           )}
 
-          <div style={{ flex: 1 }} />
+          {!isMobile && <div style={{ flex: 1 }} />}
 
-          {board && board.people.length > 0 && <TeamSummary summary={board.summary} filter={filter} onFilter={setFilter} />}
+          {!isMobile && board && board.people.length > 0 && <TeamSummary summary={board.summary} filter={filter} onFilter={setFilter} />}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: space(1) }}>
-            <button type="button" className="su-icon-btn su-icon-btn--bordered" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen((v) => !v)}>
+          {!isMobile && <div style={{ display: 'flex', alignItems: 'center', gap: space(1) }}>
+            <button type="button" className="su-icon-btn su-icon-btn--bordered" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen((v) => !v)} style={{ borderRadius: 3 }}>
               <Keyboard size={16} />
             </button>
             {selected?.can_edit && (
@@ -622,7 +744,7 @@ function StandupPage() {
                 {present ? 'Stop Presenting' : 'Start Standup'}
               </ButtonCore>
             </span>
-          </div>
+          </div>}
         </div>
 
         {present && board && people.length > 0 && (
@@ -671,11 +793,13 @@ function StandupPage() {
         </div>
       )}
 
-      <main style={{ maxWidth: 1440, margin: '0 auto', padding: space(3) }}>
+      <main style={{ maxWidth: 1440, margin: '0 auto', padding: isMobile ? space(1.5) : space(3) }}>
         {/* Banners */}
         {board && !board.is_today && (
           <Banner icon={<Info size={16} />}>
-            Viewing the standup for {format(parseISO(board.date), 'EEEE, d MMM yyyy')}. Tickets show their current state. Adding, carrying forward and editing only work on today&apos;s standup.
+            {isMobile
+              ? <>Past standup · view only</>
+              : <>Viewing the standup for {format(parseISO(board.date), 'EEEE, d MMM yyyy')}. Tickets show their current state. Adding, carrying forward and editing only work on today&apos;s standup.</>}
           </Banner>
         )}
         {board?.is_weekend && (
@@ -706,13 +830,13 @@ function StandupPage() {
         ) : board && people.length === 0 ? (
           <CenteredState
             icon={<Users size={24} />}
-            title={filter === 'blocked' ? 'No one is blocked' : 'Everyone has an update'}
-            detail="Nobody matches this filter."
+            title="Nobody matches this filter"
+            detail="Try a different stat or show everyone."
             action={<ButtonCore variant="secondary" size="lg" onClick={() => setFilter('all')}>Show Everyone</ButtonCore>}
           />
         ) : board && selected ? (
           <div className="su-layout" style={present ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
-            {!present && <PeopleRail people={people} selectedEmail={selected.email} onSelect={selectPerson} />}
+            {!present && <PeopleRail people={people} selectedEmail={selected.email} onSelect={selectPerson} compact={isMobile} />}
             <PersonPanel
               key={`${selected.email}-${board.date}`}
               board={board}
@@ -731,6 +855,10 @@ function StandupPage() {
               onRemoveYesterday={(person, row) => removeTicket('yesterday', person, row)}
               onAddBlockerTicket={(person, ticket) => addTicket('blockers', person, rowFromOption(ticket))}
               onRemoveBlockerTicket={(person, row) => removeTicket('blockers', person, row)}
+              onDropToBlockers={(person, row) => addTicket('blockers', person, row)}
+              onTaskToBlocker={convertTaskToBlocker}
+              onBlockerToColumn={convertBlockerToTask}
+              onCreateTicket={startCreateTicket}
               onAddTask={(person, section, text) => addTask(person, section, text)}
               onTaskStatus={setTaskStatus}
               onCarryTask={carryTask}
@@ -740,6 +868,7 @@ function StandupPage() {
               onRemoveBlocker={removeBlocker}
               onMove={moveCard}
               nameFor={nameFor}
+              compact={isMobile}
             />
           </div>
         ) : null}
@@ -755,6 +884,31 @@ function StandupPage() {
             load({ silent: true });
           }}
           onTicketUpdated={() => load({ silent: true })}
+        />
+      )}
+
+      {/* Create a ticket and link it straight into the chosen column. The project
+          dropdown inside the modal lets the user pick which project it lands in. */}
+      {createFor && createProjectId !== undefined && (
+        <CreateIssueModal
+          isOpen
+          projectId={createProjectId}
+          onClose={() => setCreateFor(null)}
+          onCreated={(ticket: Ticket) => {
+            const { person, target } = createFor;
+            addTicket(
+              target,
+              person,
+              rowFromOption({
+                id: ticket.id,
+                project_id: ticket.project_id,
+                key: ticket.key,
+                title: ticket.title,
+                type: ticket.type,
+                status_name: ticket.status_name ?? null,
+              }),
+            );
+          }}
         />
       )}
 

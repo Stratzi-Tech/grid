@@ -21,6 +21,7 @@ from ...core.storage import get_storage, serve_stored_file
 from ...db.mongo import get_mongo_db
 from ...db.queries import NOT_ARCHIVED
 from ...core.security import get_current_user, CurrentUser, require_admin
+from ...core.ticket_access import require_ticket_permission
 from ...schemas.tickets import (
     TicketPage,
     TicketPromote,
@@ -57,8 +58,11 @@ async def list_tickets(
     db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     status_id: Optional[int] = Query(None, description="Filter by status ID"),
+    status_ids: Optional[List[int]] = Query(None, description="Filter by any of these status IDs"),
     assignee_email: Optional[str] = Query(None, description="Filter by assignee email"),
     assignee_id: Optional[int] = Query(None, description="Filter by assignee user id"),
+    assignee_ids: Optional[List[int]] = Query(None, description="Filter by any of these assignee user ids (add no_assignee for unassigned too)"),
+    no_assignee: bool = Query(False, description="Only tickets with no assignee"),
     include_archived: bool = Query(False, description="Include archived tickets"),
     archived_only: bool = Query(False, description="Return only archived tickets"),
     include_subtasks: bool = Query(False, description="Include subtasks as top-level rows"),
@@ -102,8 +106,11 @@ async def list_tickets(
         db,
         project_id,
         status_id=status_id,
+        status_ids=status_ids,
         assignee_email=assignee_email,
         assignee_id=assignee_id,
+        assignee_ids=assignee_ids,
+        no_assignee=no_assignee,
         include_archived=include_archived,
         archived_only=archived_only,
         include_subtasks=include_subtasks,
@@ -148,26 +155,27 @@ async def list_tickets(
     # Subtask rollup for the parents in this page. Now that subtasks are not listed
     # as cards of their own, the count is the only signal that an issue has any —
     # one aggregation for the whole list rather than a query per card.
+    # Computed with include_subtasks too: the board's "Show subtasks" continues a
+    # column through here, and the parents on that page still need their "2/3".
     subtask_totals: dict[int, dict[str, int]] = {}
-    if not include_subtasks:
-        parent_ids = [
-            ticket["ticket_number"] for ticket in tickets if ticket.get("ticket_number") is not None
-        ]
-        if parent_ids:
-            done_status_ids = await _done_status_ids(db, project_id)
-            rollup = await tickets_collection.aggregate([
-                {"$match": {"project_id": project_id, "parent_id": {"$in": parent_ids}, **NOT_ARCHIVED}},
-                {"$group": {
-                    "_id": "$parent_id",
-                    "total": {"$sum": 1},
-                    "completed": {
-                        "$sum": {"$cond": [{"$in": ["$status_id", done_status_ids]}, 1, 0]}
-                    },
-                }},
-            ]).to_list(length=None)
-            subtask_totals = {
-                row["_id"]: {"total": row["total"], "completed": row["completed"]} for row in rollup
-            }
+    parent_ids = [
+        ticket["ticket_number"] for ticket in tickets if ticket.get("ticket_number") is not None
+    ]
+    if parent_ids:
+        done_status_ids = await _done_status_ids(db, project_id)
+        rollup = await tickets_collection.aggregate([
+            {"$match": {"project_id": project_id, "parent_id": {"$in": parent_ids}, **NOT_ARCHIVED}},
+            {"$group": {
+                "_id": "$parent_id",
+                "total": {"$sum": 1},
+                "completed": {
+                    "$sum": {"$cond": [{"$in": ["$status_id", done_status_ids]}, 1, 0]}
+                },
+            }},
+        ]).to_list(length=None)
+        subtask_totals = {
+            row["_id"]: {"total": row["total"], "completed": row["completed"]} for row in rollup
+        }
 
     # Enrich with additional data, from one batch of statuses and users.
     lookups = await build_ticket_lookups(db, tickets)
@@ -499,7 +507,6 @@ async def delete_ticket(
 
     tickets_collection = db["tickets"]
 
-    # Check if user is admin or ticket creator
     ticket = await tickets_collection.find_one({
         "ticket_number": ticket_id,
         "project_id": project_id
@@ -507,8 +514,7 @@ async def delete_ticket(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    if not _can_delete(ticket, current_user):
-        raise HTTPException(status_code=403, detail="Only ticket creator or admin can delete tickets")
+    await require_ticket_permission(db, project_id, current_user, ["delete"])
 
     await _delete_ticket_cascade(db, project_id, [ticket_id])
 

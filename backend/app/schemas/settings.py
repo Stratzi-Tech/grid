@@ -14,6 +14,8 @@ class ProjectSettingsUpdate(BaseModel):
     visibility: Optional[str] = Field(None, pattern="^(public|private)$")
     status: Optional[str] = Field(None, pattern="^(active|in_progress|done|archived)$")
     project_deadline: Optional[datetime] = None  # Sacrosanct - only admin can change
+    # Global admin only: lets project admins edit tickets and manage member access.
+    member_access_enabled: Optional[bool] = None
 
 
 class ProjectSettingsOut(BaseModel):
@@ -28,6 +30,7 @@ class ProjectSettingsOut(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     project_deadline: Optional[datetime] = None  # Sacrosanct - only admin can change
+    member_access_enabled: bool = False
 
 
 class ProjectArchiveRequest(BaseModel):
@@ -147,6 +150,16 @@ class ProjectMemberOut(BaseModel):
     # injected at read time (implicit access). Such rows can't be removed or
     # role-edited on a project.
     implicit: bool = False
+    # Effective ticket access (edit / move / delete) for plain members and viewers;
+    # None for admins, who are not configurable here.
+    ticket_access: Optional[dict] = None
+
+
+class MemberTicketAccessUpdate(BaseModel):
+    """Change one member's ticket access. Omitted actions stay as they are."""
+    edit: Optional[bool] = None
+    move: Optional[bool] = None
+    delete: Optional[bool] = None
 
 
 # ========== Notifications Settings ==========

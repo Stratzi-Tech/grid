@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { Plus, Bell, HelpCircle, ChevronDown, X, Trash2 } from 'lucide-react';
+import { API_BASE_URL } from '../lib/api/client';
 import { notificationsAPI, Notification } from '../lib/api/settings';
 import { ButtonCore, useToast } from './ui';
 import { GridLogo } from './GridLogo';
@@ -162,7 +163,6 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
       } catch (error) {
         console.error('Failed to delete notification:', error);
         restoreNotification(notif);
-        toast.error('Could not delete notification.');
       } finally {
         pendingDelete.current.delete(notif.id);
       }
@@ -199,7 +199,6 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
         console.error('Failed to clear notifications:', error);
         setNotifications(snapshot);
         setUnreadCount(prevUnread);
-        toast.error('Could not clear notifications.');
       } finally {
         snapshot.forEach(n => pendingDelete.current.delete(n.id));
       }
@@ -221,7 +220,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
 
   const handleLogout = async () => {
     try {
-      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+      // Bare fetch on purpose: a 401 here just means already logged out, not an expired session.
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
         credentials: 'include',
@@ -329,7 +328,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
             gap: '8px',
             cursor: 'pointer',
             fontFamily: 'var(--font-sans)',
-            fontSize: '14px',
+            fontSize: 'var(--text-body-lg)',
             color: '#172B4D',
             fontWeight: 500,
             transition: 'all 0.15s',
@@ -353,8 +352,8 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '10px',
-                  fontWeight: 700,
+                  fontSize: 'var(--text-caption)',
+                  fontWeight: 600,
                   color: '#FFFFFF',
                 }}
               >
@@ -393,8 +392,8 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
               zIndex: 1001,
             }}
           >
-            {/* Search projects */}
-            <div style={{ padding: '8px', borderBottom: '1px solid #EBECF0' }}>
+            {/* Search projects: sticky, so it stays in view while the list scrolls under it. */}
+            <div style={{ padding: '8px', borderBottom: '1px solid #EBECF0', position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
               <input
                 type="text"
                 autoFocus
@@ -406,7 +405,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                   padding: '6px 8px',
                   border: '1px solid #DFE1E6',
                   borderRadius: '3px',
-                  fontSize: '14px',
+                  fontSize: 'var(--text-body-lg)',
                   fontFamily: 'var(--font-sans)',
                   outline: 'none',
                 }}
@@ -429,7 +428,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                   style={{
                     padding: '16px',
                     textAlign: 'center',
-                    fontSize: '14px',
+                    fontSize: 'var(--text-body-lg)',
                     color: '#5E6C84',
                   }}
                 >
@@ -450,7 +449,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                       gap: '12px',
                       cursor: 'pointer',
                       fontFamily: 'var(--font-sans)',
-                      fontSize: '14px',
+                      fontSize: 'var(--text-body-lg)',
                       color: '#172B4D',
                       textAlign: 'left',
                       transition: 'background-color 0.15s',
@@ -475,8 +474,8 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: '12px',
-                        fontWeight: 700,
+                        fontSize: 'var(--text-small)',
+                        fontWeight: 600,
                         color: '#FFFFFF',
                         flexShrink: 0,
                       }}
@@ -485,7 +484,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 500, marginBottom: '2px' }}>{project.name}</div>
-                      <div style={{ fontSize: '12px', color: '#5E6C84' }}>{project.key}</div>
+                      <div style={{ fontSize: 'var(--text-small)', color: '#5E6C84' }}>{project.key}</div>
                     </div>
                   </button>
                 ))
@@ -510,7 +509,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
               alignItems: 'center',
               borderRadius: '6px',
               textDecoration: 'none',
-              fontSize: '14px',
+              fontSize: 'var(--text-body-lg)',
               fontWeight: isActiveNav(item) ? 600 : 500,
               color: isActiveNav(item) ? '#0C66E4' : '#44546F',
               background: isActiveNav(item) ? '#E9F2FF' : 'transparent',
@@ -583,7 +582,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '11px',
+                fontSize: 'var(--text-caption)',
                 fontWeight: 600,
                 color: '#FFFFFF',
               }}
@@ -621,7 +620,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                 gap: 12,
                 padding: '12px 16px',
                 borderBottom: '1px solid #EBECF0',
-                fontSize: '14px',
+                fontSize: 'var(--text-body-lg)',
                 fontWeight: 600,
                 color: '#172B4D',
               }}
@@ -634,7 +633,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                     background: 'none',
                     border: 'none',
                     padding: 0,
-                    fontSize: '12px',
+                    fontSize: 'var(--text-small)',
                     fontWeight: 600,
                     color: '#0052CC',
                     cursor: 'pointer',
@@ -653,7 +652,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                   style={{
                     padding: '32px 16px',
                     textAlign: 'center',
-                    fontSize: '14px',
+                    fontSize: 'var(--text-body-lg)',
                     color: '#5E6C84',
                   }}
                 >
@@ -697,16 +696,16 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                           }}
                         />
                       )}
-                      <span style={{ fontSize: '14px', fontWeight: notif.read ? 400 : 600, color: '#172B4D' }}>
+                      <span style={{ fontSize: 'var(--text-body-lg)', fontWeight: notif.read ? 400 : 600, color: '#172B4D' }}>
                         {notif.message}
                       </span>
                     </div>
                     {notif.ticket_key && (
-                      <div style={{ fontSize: '12px', color: '#5E6C84', marginBottom: '4px' }}>
+                      <div style={{ fontSize: 'var(--text-small)', color: '#5E6C84', marginBottom: '4px' }}>
                         {notif.ticket_key}
                       </div>
                     )}
-                    <div style={{ fontSize: '11px', color: '#5E6C84' }}>
+                    <div style={{ fontSize: 'var(--text-caption)', color: '#5E6C84' }}>
                       {new Date(notif.created_at).toLocaleString()}
                     </div>
 
@@ -769,7 +768,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                     border: 'none',
                     borderRadius: '3px',
                     background: 'transparent',
-                    fontSize: '12px',
+                    fontSize: 'var(--text-small)',
                     fontWeight: 600,
                     color: '#DE350B',
                     cursor: 'pointer',
@@ -801,7 +800,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            fontSize: '12px',
+            fontSize: 'var(--text-small)',
             fontWeight: 600,
             color: '#FFFFFF',
             transition: 'opacity 0.15s',
@@ -830,10 +829,10 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
             }}
           >
             <div style={{ padding: '12px 16px', borderBottom: '1px solid #EBECF0' }}>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: '#172B4D' }}>
+              <div style={{ fontSize: 'var(--text-body-lg)', fontWeight: 600, color: '#172B4D' }}>
                 {user?.name || 'User'}
               </div>
-              <div style={{ fontSize: '12px', color: '#5E6C84', marginTop: '2px' }}>
+              <div style={{ fontSize: 'var(--text-small)', color: '#5E6C84', marginTop: '2px' }}>
                 {user?.email || 'user@example.com'}
               </div>
               {user?.role === 'admin' && (
@@ -845,7 +844,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                     background: '#DEEBFF',
                     border: '1px solid #0052CC',
                     borderRadius: '3px',
-                    fontSize: '11px',
+                    fontSize: 'var(--text-caption)',
                     fontWeight: 600,
                     color: '#0052CC',
                     textTransform: 'uppercase',
@@ -869,7 +868,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                   display: 'block',
                   textAlign: 'left',
                   textDecoration: 'none',
-                  fontSize: '14px',
+                  fontSize: 'var(--text-body-lg)',
                   color: '#172B4D',
                   cursor: 'pointer',
                   transition: 'background-color 0.15s',
@@ -892,7 +891,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                   display: 'block',
                   textAlign: 'left',
                   textDecoration: 'none',
-                  fontSize: '14px',
+                  fontSize: 'var(--text-body-lg)',
                   color: '#172B4D',
                   cursor: 'pointer',
                   transition: 'background-color 0.15s',
@@ -914,7 +913,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                 <div
                   style={{
                     padding: '8px 16px',
-                    fontSize: '11px',
+                    fontSize: 'var(--text-caption)',
                     fontWeight: 600,
                     color: '#5E6C84',
                     textTransform: 'uppercase',
@@ -946,7 +945,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                       display: 'block',
                       textAlign: 'left',
                       textDecoration: 'none',
-                      fontSize: '14px',
+                      fontSize: 'var(--text-body-lg)',
                       color: '#172B4D',
                       cursor: 'pointer',
                       transition: 'background-color 0.15s',
@@ -969,7 +968,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
                   background: 'transparent',
                   border: 'none',
                   textAlign: 'left',
-                  fontSize: '14px',
+                  fontSize: 'var(--text-body-lg)',
                   color: '#DE350B',
                   cursor: 'pointer',
                   fontFamily: 'var(--font-sans)',

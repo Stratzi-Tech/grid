@@ -9,6 +9,7 @@ from pymongo import ReturnDocument
 from ..db.mongo import get_mongo_db
 from ..schemas.projects import ProjectCreate, ProjectOut, TicketCreate, TicketOut
 from ..core.security import get_current_user, CurrentUser, require_admin
+from ..core.ticket_access import permissions_for
 
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -134,6 +135,7 @@ async def list_projects(
   # admin everywhere (same rule as require_project_admin), so that branch needs no
   # lookup; for everyone else the membership rows fetched below already carry it.
   role_by_pid: dict = {}
+  member_by_pid: dict = {}  # the membership row behind role_by_pid, for ticket access
 
   # Admins see all projects
   if current_user.role == "admin":
@@ -157,6 +159,9 @@ async def list_projects(
       role = m.get("role") or "member"
       if role_by_pid.get(pid) != "admin":
         role_by_pid[pid] = role
+        # First non-admin row wins, matching get_ticket_permissions' rows[0].
+        if role == "admin" or pid not in member_by_pid:
+          member_by_pid[pid] = m
 
     if not accessible_project_ids:
       return []
@@ -296,6 +301,12 @@ async def list_projects(
         or project.get("created_at")
       ),
       "my_role": "admin" if current_user.role == "admin" else role_by_pid.get(project_id, "member"),
+      "ticket_permissions": permissions_for(
+        current_user.role == "admin",
+        role_by_pid.get(project_id, "member"),
+        bool(project.get("member_access_enabled")),
+        member_by_pid.get(project_id),
+      ),
     })
 
   return result

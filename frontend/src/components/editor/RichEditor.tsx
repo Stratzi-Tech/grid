@@ -15,8 +15,8 @@ import { Placeholder } from '@tiptap/extensions';
 import { Color, BackgroundColor } from '@tiptap/extension-text-style';
 import {
   Bold, Italic, Strikethrough, Code, Heading1, Heading2, Heading3, List, ListOrdered,
-  ListChecks, Quote, Link2, Table as TableIcon, Minus, Undo2, Redo2, SquareCode,
-  ExternalLink, Pencil, Unlink,
+  ListChecks, Quote, Link2, Table as TableIcon, Minus, Undo2, Redo2, SquareCode, Check, X,
+  ExternalLink, Pencil, Unlink, Maximize2, Minimize2, MoreHorizontal,
 } from 'lucide-react';
 import { ButtonCore, Input } from '../ui';
 import { tokens } from '../../design-system/tokens';
@@ -26,7 +26,11 @@ import { toEditorHtml } from './richText';
 import { ColoredTextStyle } from './coloredText';
 import { ColorPreview, colorPreviewKey, ColorPreviewState } from './colorPreview';
 import { ColorPicker } from './ColorPicker';
+import { ImagePreview } from './ImagePreview';
+import { EmbeddedImage } from './EmbeddedImage';
+import { dropInlineImages, pasteInlineImages, type InlineImageUpload } from './imagePaste';
 import './rich-editor.css';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 export interface OutlineItem {
   level: number;
@@ -69,6 +73,8 @@ interface RichEditorProps {
   /** How the content is stored: markdown for wiki pages, HTML for tickets and comments. */
   format?: 'markdown' | 'html';
   onChange?: (content: string) => void;
+  /** Store a pasted image once and return its durable (or draft-local) attachment URL. */
+  onImagePaste?: InlineImageUpload;
   /**
    * 'full' is the wiki layout: every tool, docked or sticky toolbar. 'compact' is a framed box
    * with a small toolbar for modals and comments; headings, tables and the rest stay one
@@ -79,6 +85,12 @@ interface RichEditorProps {
   mentionProjectId?: number;
   /** Height of the writing area before it grows with the content. */
   minHeight?: number;
+  /** Let ticket descriptions expand without replacing the editor or its undo history. */
+  expandable?: boolean;
+  /** Shown in the expanded view's header, e.g. the ticket key, so the ticket stays identifiable. */
+  expandedLabel?: string;
+  /** Keep long modal descriptions scrollable without moving the toolbar. */
+  maxHeight?: React.CSSProperties['maxHeight'];
   /**
    * Show the small formatting popup over selected text. On for the wiki; off for the compact
    * editors (descriptions, comments, modals), which have a toolbar and would only be crowded by
@@ -86,10 +98,14 @@ interface RichEditorProps {
    */
   selectionMenu?: boolean;
   frameStyle?: React.CSSProperties;
+  /** No formatting bar (chat-style inputs); shortcuts, "/" and "@" still work. */
+  hideToolbar?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
   /** Ctrl/Cmd+Enter: submit, for editors that live in a form or a comment box. */
   onSubmit?: () => void;
+  /** Plain Enter submits too (Shift+Enter, lists and code blocks still make a new line). */
+  submitOnEnter?: boolean;
   onOutline?: (items: OutlineItem[]) => void;
   placeholder?: string;
   autoFocus?: boolean;
@@ -155,6 +171,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     editable,
     format = 'markdown',
     onChange,
+    onImagePaste,
     onOutline,
     placeholder = "Type '/' for commands…",
     autoFocus,
@@ -162,14 +179,37 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     variant = 'full',
     mentionProjectId,
     minHeight,
+    expandable = false,
+    expandedLabel,
+    maxHeight,
     selectionMenu,
     frameStyle,
+    hideToolbar = false,
     onFocus,
     onBlur,
     onSubmit,
+    submitOnEnter = false,
   },
   ref,
 ) {
+  const pasteEditorRef = useRef<Editor | null>(null);
+  const imagePasteRef = useRef(onImagePaste);
+  imagePasteRef.current = onImagePaste;
+  const [imagePasteError, setImagePasteError] = useState('');
+  const [fullscreen, setFullscreen] = useState(false);
+  // Phones: the compact toolbar keeps to one line; the rarer tools sit behind a "more" button.
+  const isMobile = useIsMobile();
+  const [moreTools, setMoreTools] = useState(false);
+  const moreToolsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreTools) return;
+    const onDown = (event: PointerEvent) => {
+      if (!moreToolsRef.current?.contains(event.target as Node)) setMoreTools(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [moreTools]);
+  const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
   const compact = variant === 'compact';
   const showSelectionMenu = selectionMenu ?? !compact;
   const isHtml = format === 'html';
@@ -180,17 +220,42 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [scrollParent, setScrollParent] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!fullscreen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    rootRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      // The image viewer owns Escape while it is above the canvas.
+      if (document.querySelector('[data-image-preview], [data-link-editor]')) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setFullscreen(false);
+      } else if (event.key === 'Tab' && rootRef.current) {
+        const targets = Array.from(rootRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [contenteditable="true"], input:not(:disabled), [tabindex="0"]')).filter(element => element.getClientRects().length > 0);
+        const first = targets[0], last = targets[targets.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
+    };
+    window.addEventListener('keydown', handleKey, true);
+    return () => {
+      window.removeEventListener('keydown', handleKey, true);
+      document.body.style.overflow = overflow;
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [fullscreen]);
+
 
   const [linkMode, setLinkMode] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   // The words shown for the link. null when the selection spans several blocks: replacing
   // that with one line of text would merge them, so only the address can be set then.
   const [linkText, setLinkText] = useState<string | null>('');
-  // The shared Input does not forward refs, so each field sits in a wrapper we can reach into.
-  const linkTextFieldRef = useRef<HTMLDivElement>(null);
-  const linkUrlFieldRef = useRef<HTMLDivElement>(null);
-  const linkTextInput = () => linkTextFieldRef.current?.querySelector('input') ?? null;
-  const linkUrlInput = () => linkUrlFieldRef.current?.querySelector('input') ?? null;
+  const linkTextInputRef = useRef<HTMLInputElement>(null);
+  const linkUrlInputRef = useRef<HTMLInputElement>(null);
   // Changing an existing link (offers Remove Link) rather than adding one.
   const [linkEditing, setLinkEditing] = useState(false);
   // Shown under the Link field. Checked ~300ms after typing stops; once shown, on every key.
@@ -207,6 +272,11 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   const [bubbleKey] = useState(() => new PluginKey('richEditorBubble'));
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
+  const submitOnEnterRef = useRef(submitOnEnter);
+  submitOnEnterRef.current = submitOnEnter;
+  // An open "/" or "@" menu owns Enter: it picks the highlighted item.
+  const suggestionOpenRef = useRef(false);
+  suggestionOpenRef.current = Boolean(slashMenu.menu || mentionMenu.menu);
 
   const slashExtension = useMemo(() => createSlashCommand(slashMenu.bridge), [slashMenu.bridge]);
   const mentionExtension = useMemo(
@@ -233,7 +303,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         },
       }),
       OrderedListWithLetters,
-      ...(isHtml ? [] : [Markdown]),
+      ...(isHtml ? [EmbeddedImage] : [Markdown]),
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: false } }),
@@ -248,10 +318,38 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     content: isHtml ? toEditorHtml(value) : value,
     ...(isHtml ? {} : { contentType: 'markdown' as const }),
     editorProps: {
-      // A click on a link opens it in a new tab. To change it, hover it and pick Edit, or move
-      // the cursor into it with the arrow keys. Shift+click still extends the selection.
-      handleClick: (_view, _pos, event) => {
+      handlePaste: (_view, event) => {
+        const upload = imagePasteRef.current;
+        const current = pasteEditorRef.current;
+        if (!isHtml || !upload || !current) return false;
+        setImagePasteError('');
+        return pasteInlineImages(current, event, upload, setImagePasteError);
+      },
+      handleDrop: (_view, event) => {
+        const upload = imagePasteRef.current;
+        const current = pasteEditorRef.current;
+        if (!isHtml || !upload || !current) return false;
+        setImagePasteError('');
+        return dropInlineImages(current, event, upload, setImagePasteError);
+      },
+      // While editable, a plain click on a link places the cursor in it; Ctrl (Cmd on a Mac)
+      // + click opens it, as in Google Docs. The hover card also offers Open. Read-only, a plain
+      // click opens it. Shift+click still extends the selection.
+      handleDoubleClick: (_view, _pos, event) => {
+        const image = (event.target as HTMLElement | null)?.closest?.('img');
+        if (!image || image.hasAttribute('data-upload-token')) return false;
+        setPreviewImage({ src: image.src, name: image.alt || 'Screenshot' });
+        return true;
+      },
+      handleClick: (view, _pos, event) => {
+        const image = (event.target as HTMLElement | null)?.closest?.('img');
+        // While editing, a click selects the image (to resize or wrap it); double-click previews.
+        if (image && !view.editable && !image.hasAttribute('data-upload-token')) {
+          setPreviewImage({ src: image.src, name: image.alt || 'Screenshot' });
+          return true;
+        }
         if (event.shiftKey) return false;
+        if (view.editable && !(event.ctrlKey || event.metaKey)) return false;
         const anchor = (event.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
         if (!anchor) return false;
         event.preventDefault();
@@ -259,7 +357,23 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         return true;
       },
       // Ctrl/Cmd+K: add or edit a link. Ctrl/Cmd+Enter: submit, when the editor has somewhere to submit to.
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
+        if (
+          submitOnEnterRef.current && onSubmitRef.current && event.key === 'Enter' && !event.shiftKey &&
+          !event.isComposing && !suggestionOpenRef.current
+        ) {
+          const { $from } = view.state.selection;
+          let inBlock = false;
+          for (let depth = $from.depth; depth > 0; depth--) {
+            if (['listItem', 'taskItem', 'codeBlock'].includes($from.node(depth).type.name)) inBlock = true;
+          }
+          if (!inBlock) {
+            event.preventDefault();
+            event.stopPropagation();
+            onSubmitRef.current();
+            return true;
+          }
+        }
         if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && onSubmitRef.current) {
           event.preventDefault();
           // Only this editor's submit: the ticket window also treats Ctrl+Enter as "save and close".
@@ -285,6 +399,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     onFocus: () => onFocus?.(),
     onBlur: () => onBlur?.(),
   });
+
+  pasteEditorRef.current = editor;
 
   // The parent replaced the content (cleared a form after submitting, restored a version,
   // loaded the server's copy): show it. Anything the editor itself just reported is ignored,
@@ -331,6 +447,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
             quote: ed.isActive('blockquote'),
             codeBlock: ed.isActive('codeBlock'),
             link: ed.isActive('link'),
+            selectionEmpty: ed.state.selection.empty,
             table: ed.isActive('table'),
             // The attributes are "" when unset, so normalise to null for the picker.
             textColor: (ed.getAttributes('textStyle').color as string | undefined) || null,
@@ -426,8 +543,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   // content), and a plain focus scrolled the editor down to it, out of sight of the text.
   useEffect(() => {
     if (!linkMode) return;
-    const label = linkTextInput();
-    (label && !label.value ? label : linkUrlInput())?.focus({ preventScroll: true });
+    const label = linkTextInputRef.current;
+    (label && !label.value ? label : linkUrlInputRef.current)?.focus({ preventScroll: true });
   }, [linkMode]);
 
   // Place the bubble again whenever its size changes (it wraps to fit, or swaps formatting
@@ -450,7 +567,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   // bubble's boundary when it is the bubble's containing block, which an unpositioned
   // container is not. That is what let the bubble open outside the visible area before.
   useEffect(() => {
-    let node: HTMLElement | null = rootRef.current?.parentElement ?? null;
+    let node: HTMLElement | null = fullscreen ? rootRef.current : rootRef.current?.parentElement ?? null;
     while (node) {
       const overflowY = window.getComputedStyle(node).overflowY;
       if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') break;
@@ -458,12 +575,13 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     }
     if (node && window.getComputedStyle(node).position === 'static') node.style.position = 'relative';
     setScrollParent(node);
-  }, [editorReady]);
+  }, [editorReady, fullscreen]);
 
   // Above the text when there is room, below it when there is not. With the toolbar docked
   // above the scrolling area, "no room" is simply the top edge of that area.
   const bubbleOptions = useMemo(
     () => ({
+      strategy: 'fixed' as const,
       placement: 'top' as const,
       offset: 8,
       flip: { padding: 8 },
@@ -544,7 +662,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     const error = linkUrl.trim() ? linkUrlError(linkUrl) : 'Paste or type a link to add';
     if (error) {
       setLinkError(error);
-      linkUrlInput()?.focus({ preventScroll: true });
+      linkUrlInputRef.current?.focus({ preventScroll: true });
       return;
     }
     const href = normalizeUrl(linkUrl);
@@ -577,6 +695,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       }
     }
     setLinkMode(false);
+    linkModeRef.current = false;
   };
 
   const openLink = () => {
@@ -654,7 +773,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
 
   const s = state;
   // The cursor is inside a link with nothing selected: offer Open / Edit / Remove.
-  const linkPreview = !!s?.link && editor.state.selection.empty;
+  const linkPreview = !!s?.link && !!s?.selectionEmpty;
 
   const dockedToolbarStyle: React.CSSProperties = {
     display: 'flex',
@@ -685,9 +804,10 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   const compactToolbar =
     editable && s && compact ? (
       <div
+        className="rich-compact-toolbar"
         style={{
           display: 'flex',
-          flexWrap: 'wrap',
+          flexWrap: isMobile ? 'nowrap' : 'wrap',
           alignItems: 'center',
           gap: 2,
           padding: '4px 6px',
@@ -698,32 +818,89 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       >
         {tool('Bold (Ctrl+B)', <Bold size={15} />, s.bold, () => chain().toggleBold().run())}
         {tool('Italic (Ctrl+I)', <Italic size={15} />, s.italic, () => chain().toggleItalic().run())}
-        {tool('Strikethrough', <Strikethrough size={15} />, s.strike, () => chain().toggleStrike().run())}
-        <ColorPicker
-          textColor={s.textColor}
-          highlightColor={s.highlightColor}
-          disabled={s.code}
-          onTextColor={setTextColor}
-          onHighlightColor={setHighlightColor}
-          onPreview={previewColor}
-        />
+        {/* Phones: strikethrough moves to the "more" menu and text colour is left out, so the bar fits one line. */}
+        {!isMobile && tool('Strikethrough', <Strikethrough size={15} />, s.strike, () => chain().toggleStrike().run())}
+        {!isMobile && (
+          <ColorPicker
+            textColor={s.textColor}
+            highlightColor={s.highlightColor}
+            disabled={s.code}
+            onTextColor={setTextColor}
+            onHighlightColor={setHighlightColor}
+            onPreview={previewColor}
+          />
+        )}
         {divider('c1')}
         {tool('Bulleted list', <List size={15} />, s.bullet, () => chain().toggleBulletList().run())}
         {tool('Numbered list', <ListOrdered size={15} />, s.ordered, () => chain().toggleOrderedList().run())}
-        {tool('Task list', <ListChecks size={15} />, s.task, () => chain().toggleTaskList().run())}
+        {!isMobile && tool('Task list', <ListChecks size={15} />, s.task, () => chain().toggleTaskList().run())}
         {divider('c2')}
         {tool('Link (Ctrl+K)', <Link2 size={15} />, s.link, openLink)}
-        {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
-        {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
-      </div>
-    ) : null;
+        {isMobile ? (
+          <div ref={moreToolsRef} style={{ position: 'relative' }}>
+            <ButtonCore
+              size="sm"
+              variant={moreTools ? 'secondary' : 'ghost'}
+              title="More formatting"
+              aria-label="More formatting"
+              aria-haspopup="true"
+              aria-expanded={moreTools}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setMoreTools((open) => !open)}
+              style={{ width: 28, height: 28, padding: 0 }}
+            >
+              <MoreHorizontal size={15} />
+            </ButtonCore>
+            {moreTools && (
+              <div
+                role="group"
+                aria-label="More formatting"
+                onClick={() => setMoreTools(false)}
+                style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 20, display: 'flex', gap: 2, padding: 4, background: '#fff', border: `1px solid ${tokens.colors.neutral[200]}`, borderRadius: 8, boxShadow: '0 4px 12px rgba(9,30,66,0.15)' }}
+              >
+                {tool('Strikethrough', <Strikethrough size={15} />, s.strike, () => chain().toggleStrike().run())}
+                {tool('Task list', <ListChecks size={15} />, s.task, () => chain().toggleTaskList().run())}
+                {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
+                {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
+                {expandable && !fullscreen && tool('Expand description', <Maximize2 size={15} />, false, () => setFullscreen(true))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+          {expandable && !fullscreen && (
+            <button type="button" className="rich-expand-button" onClick={() => setFullscreen(true)} aria-label="Expand description" title="Expand description">
+              <Maximize2 size={15} />
+            </button>
+          )}
 
-  return (
+          {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
+          {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
+          </>
+        )}
+      </div>
+    ) : fullscreen && compact ? <div className="rich-compact-toolbar" style={{ fontSize: 12, color: '#7a869a' }}>View only</div> : null;
+
+  const content = (
     <div
       ref={rootRef}
-      className={`rich-prose${editable ? ' is-editing' : ''}${compact ? ' is-compact' : ''}`}
+      className={`rich-prose${editable ? ' is-editing' : ''}${compact ? ' is-compact' : ''}${fullscreen ? ' is-fullscreen' : ''}`}
+      role={fullscreen ? 'dialog' : undefined}
+      aria-modal={fullscreen || undefined}
+      aria-label={fullscreen ? 'Expanded description' : undefined}
       style={minHeight ? ({ '--rich-min-height': `${minHeight}px` } as React.CSSProperties) : undefined}
     >
+      {fullscreen && (
+        <header className="rich-fullscreen-header">
+          <strong>{expandedLabel ? `${expandedLabel} · Description` : 'Description'}</strong>
+          <span>Changes stay in your ticket</span>
+          <button type="button" onClick={() => setFullscreen(false)} aria-label="Return to ticket"><Minimize2 size={16} /> Back to ticket</button>
+        </header>
+      )}
+      {expandable && !editable && !fullscreen && (
+        <button type="button" className="rich-expand-button" onClick={() => setFullscreen(true)} aria-label="Expand description" title="Expand description"><Maximize2 size={15} /></button>
+      )}
+      {imagePasteError && <p role="alert" style={{ padding: '8px 12px', color: '#bf2600', fontSize: 12 }}>{imagePasteError}</p>}
       {editable && s && !compact && wrapToolbar(
         <div style={toolbarContainer ? dockedToolbarStyle : inlineToolbarStyle}>
           {tool('Undo', <Undo2 size={15} />, false, () => chain().undo().run(), !s.canUndo)}
@@ -788,6 +965,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
           editor={editor}
           pluginKey={bubbleKey}
           options={bubbleOptions}
+          appendTo={() => document.body}
+          style={{ zIndex: 100050 }}
           shouldShow={({ editor: ed, state: pmState }) => {
             if (!ed.isEditable) return false;
             if (linkModeRef.current) return true; // typing a link address
@@ -812,6 +991,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
           >
             {linkMode ? (
               <div
+                data-link-editor
                 role="group"
                 aria-label={linkEditing ? 'Edit link' : 'Add link'}
                 style={{
@@ -826,30 +1006,28 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
                 }}
               >
                 {linkText !== null && (
-                  <div ref={linkTextFieldRef}>
-                    <Input
-                      label="Text"
-                      value={linkText}
-                      placeholder="Text to show"
-                      onChange={(event) => setLinkText(event.target.value)}
-                      onKeyDown={onLinkInputKeyDown}
-                    />
-                  </div>
-                )}
-                <div ref={linkUrlFieldRef}>
                   <Input
-                    label="Link"
-                    type="url"
-                    inputMode="url"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={linkUrl}
-                    placeholder="Paste or type a link"
-                    error={linkError ?? undefined}
-                    onChange={(event) => onLinkUrlChange(event.target.value)}
+                    ref={linkTextInputRef}
+                    label="Text"
+                    value={linkText}
+                    placeholder="Text to show"
+                    onChange={(event) => setLinkText(event.target.value)}
                     onKeyDown={onLinkInputKeyDown}
                   />
-                </div>
+                )}
+                <Input
+                  ref={linkUrlInputRef}
+                  label="Link"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={linkUrl}
+                  placeholder="Paste or type a link"
+                  error={linkError ?? undefined}
+                  onChange={(event) => onLinkUrlChange(event.target.value)}
+                  onKeyDown={onLinkInputKeyDown}
+                />
                 {/* One primary action on the right; Remove (editing only) sits apart on the left.
                     Wraps in a narrow editor column instead of cutting a button off. */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spacing[2] }}>
@@ -910,10 +1088,10 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         </BubbleMenu>
       )}
 
-      {compact && editable ? (
-        <div className="rich-frame" style={frameStyle}>
-          {compactToolbar}
-          <div style={{ padding: '8px 12px' }}>
+      {compact && (editable || expandable) ? (
+        <div className="rich-frame" style={fullscreen ? { ...frameStyle, border: 0, borderRadius: 0 } : frameStyle}>
+          {!hideToolbar && compactToolbar}
+          <div className={maxHeight ? 'rich-editor-scroll' : undefined} style={{ padding: '8px 12px', maxHeight, overflowY: maxHeight ? 'auto' : undefined, overscrollBehaviorY: 'auto', scrollbarGutter: maxHeight ? 'stable' : undefined }}>
             <EditorContent editor={editor} />
           </div>
         </div>
@@ -921,6 +1099,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         <EditorContent editor={editor} />
       )}
 
+      {previewImage && <ImagePreview src={previewImage.src} name={previewImage.name} onClose={() => setPreviewImage(null)} />}
       {hoverLink && !linkMode && hoverLink.isConnected && typeof document !== 'undefined' &&
         createPortal(
           // On the page body, like the "/" menu: fixed positions inside a transformed window
@@ -993,4 +1172,13 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       )}
     </div>
   );
+  // The TipTap editor instance lives above this portal switch, preserving
+  // document state and undo history while escaping the modal's clipping box.
+  return fullscreen ? createPortal(
+    <div className="rich-expanded-overlay" onMouseDown={event => {
+      if (event.target === event.currentTarget) setFullscreen(false);
+    }}>
+      {content}
+    </div>, document.body,
+  ) : content;
 });

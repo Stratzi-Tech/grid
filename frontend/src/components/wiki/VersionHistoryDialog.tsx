@@ -25,10 +25,12 @@ interface VersionHistoryDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onRestored: (page: WikiPage) => void;
+  /** False for members who may read the page but not change it. */
+  canRestore?: boolean;
 }
 
 /** Browse a page's earlier versions, preview one, and restore it. */
-export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored }: VersionHistoryDialogProps) {
+export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored, canRestore = true }: VersionHistoryDialogProps) {
   const toast = useToast();
   const [mounted, setMounted] = useState(false);
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
@@ -55,7 +57,6 @@ export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored }: Ve
       .catch(() => {
         if (!cancelled) {
           setVersions([]);
-          toast.error('Could not load the version history');
         }
       });
     return () => {
@@ -73,7 +74,7 @@ export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored }: Ve
         if (!cancelled) setDetail(loaded);
       })
       .catch(() => {
-        if (!cancelled) toast.error('Could not load that version');
+        // Already reported by the global API error toast.
       })
       .finally(() => {
         if (!cancelled) setLoadingDetail(false);
@@ -104,8 +105,8 @@ export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored }: Ve
       toast.success('Version restored');
       onRestored(page);
       onClose();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not restore that version');
+    } catch {
+      // Already reported by the global API error toast.
     } finally {
       setRestoring(false);
     }
@@ -215,9 +216,11 @@ export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored }: Ve
 
           <div style={{ padding: '12px 20px', borderTop: `1px solid ${tokens.colors.neutral[200]}`, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <ButtonCore variant="secondary" onClick={onClose} disabled={restoring}>Close</ButtonCore>
-            <ButtonCore variant="primary" onClick={() => setConfirmRestore(true)} disabled={!detail || isLatest || restoring}>
-              Restore this version
-            </ButtonCore>
+            {canRestore && (
+              <ButtonCore variant="primary" onClick={() => setConfirmRestore(true)} disabled={!detail || isLatest || restoring}>
+                Restore this version
+              </ButtonCore>
+            )}
           </div>
         </div>
       </div>

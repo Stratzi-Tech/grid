@@ -236,6 +236,77 @@ async def test_subtasks_are_not_cards_but_are_counted_on_their_parent(api, mongo
     assert column["items"][0]["subtasks_completed"] == 1
 
 
+async def test_subtasks_become_cards_in_their_own_column_when_asked_for(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1)
+    await add_ticket(mongo_db, 2, parent_id=1, status_id=DONE)
+    await add_ticket(mongo_db, 3, parent_id=1)
+
+    body = await board(api, include_subtasks="true")
+
+    assert columns(body) == {str(BACKLOG): [3, 1], str(DONE): [2]}
+    assert totals(body) == {str(BACKLOG): 2, str(DONE): 1}
+    cards = {t["id"]: t for c in body["columns"] for t in c["items"]}
+    assert cards[2]["parent_id"] == 1 and cards[2]["parent_key"] == "WEB-1"
+    assert cards[1]["parent_key"] is None
+    # The parent's rollup is still there alongside its subtasks' own cards.
+    assert cards[1]["subtasks_count"] == 2
+
+
+async def test_filters_and_search_apply_to_subtask_cards(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1, title="Checkout page")
+    await add_ticket(mongo_db, 2, parent_id=1, title="Checkout button", assignee_email=ALICE["email"])
+    await add_ticket(mongo_db, 3, parent_id=1, title="Login form", priority="high")
+
+    assert columns(await board(api, include_subtasks="true", q="checkout")) == {str(BACKLOG): [2, 1]}
+    assert columns(await board(api, include_subtasks="true", priority="high")) == {str(BACKLOG): [3]}
+    assert columns(await board(api, include_subtasks="true", assignee_id=ALICE["user_number"])) == {str(BACKLOG): [2]}
+
+
+async def test_subtasks_and_archived_combine(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1)
+    await add_ticket(mongo_db, 2, parent_id=1)
+    await add_ticket(mongo_db, 3, parent_id=1, archived=True)
+
+    assert columns(await board(api, include_subtasks="true")) == {str(BACKLOG): [2, 1]}
+    assert columns(await board(api, include_subtasks="true", include_archived="true")) == {str(BACKLOG): [3, 2, 1]}
+
+
+async def test_a_subtask_column_continues_through_the_ticket_list(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1)
+    for n in range(2, 6):
+        await add_ticket(mongo_db, n, parent_id=1)
+
+    [column] = (await board(api, include_subtasks="true", column_limit=2))["columns"]
+    assert [t["id"] for t in column["items"]] == [5, 4]
+    assert column["total"] == 5
+
+    resp = await api.get(f"/projects/{PROJECT}/tickets", params={
+        "status_id": BACKLOG, "include_subtasks": "true", "limit": 2, "cursor": column["next_cursor"],
+    })
+    assert resp.status_code == 200, resp.text
+    page = resp.json()
+    assert [t["id"] for t in page["items"]] == [3, 2]
+    assert all(t["parent_key"] == "WEB-1" for t in page["items"])
+
+
+async def test_parents_keep_their_rollup_when_the_list_includes_subtasks(api, mongo_db):
+    await seed(mongo_db)
+    await add_ticket(mongo_db, 1)
+    await add_ticket(mongo_db, 2, parent_id=1, status_id=DONE)
+    await add_ticket(mongo_db, 3, parent_id=1, status_id=IN_PROGRESS)
+
+    resp = await api.get(f"/projects/{PROJECT}/tickets", params={
+        "status_id": BACKLOG, "include_subtasks": "true", "limit": 10,
+    })
+    assert resp.status_code == 200, resp.text
+    [parent] = resp.json()["items"]
+    assert (parent["subtasks_count"], parent["subtasks_completed"]) == (2, 1)
+
+
 async def test_archived_cards_are_hidden_unless_asked_for(api, mongo_db):
     await seed(mongo_db)
     await add_ticket(mongo_db, 1)

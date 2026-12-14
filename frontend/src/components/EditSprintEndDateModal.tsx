@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Calendar } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
+import { apiErrorMessage } from '@/lib/api/client';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface EditEndDateSprint {
   id: number;
@@ -82,7 +84,7 @@ export default function EditSprintEndDateModal({
       onClose();
     } catch (err) {
       console.error('Failed to update sprint end date:', err);
-      setError(err instanceof Error ? err.message : 'Failed to update the end date. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to update the end date. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -122,7 +124,7 @@ export default function EditSprintEndDateModal({
           maxWidth: 460,
           zIndex: 9999,
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-          fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          fontFamily: 'var(--font-sans)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -188,14 +190,15 @@ export default function EditSprintEndDateModal({
               <Calendar size={14} />
               End Date <span style={{ color: '#DE350B' }}>*</span>
             </label>
-            <input
+            <DatePicker
               id="edit-sprint-end-date"
-              type="date"
               value={endDate}
               min={minEnd}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(v) => setEndDate(v)}
               disabled={isSubmitting}
               required
+              clearable={false}
+              hint="relative"
               autoFocus
               style={{
                 width: '100%',

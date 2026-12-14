@@ -13,6 +13,7 @@ from pymongo import ReturnDocument
 from ..db.mongo import get_mongo_db
 from ..db.queries import NOT_ARCHIVED
 from ..core.security import get_current_user, CurrentUser
+from ..core.ticket_access import changed_actions, require_ticket_permission
 from ..schemas.subtasks import SubtaskCreate, SubtaskUpdate, SubtaskOut
 from ..utils.date_rules import not_in_past_error
 from ..routes.tickets import (
@@ -122,6 +123,12 @@ async def create_subtask(
     # Generate ticket key
     ticket_key = await generate_ticket_key(db, project_id)
 
+    # Omitted assignee defaults to the reporter; an explicit null means "Unassigned".
+    if "assignee_email" in subtask_in.model_fields_set:
+        assignee_email = subtask_in.assignee_email
+    else:
+        assignee_email = current_user.email
+
     # Create subtask document (it's still a ticket, but with parent_id set)
     subtask_doc = {
         "ticket_number": ticket_number,
@@ -132,7 +139,7 @@ async def create_subtask(
         "type": "subtask",  # Force type to subtask
         "status_id": status_id,
         "priority": subtask_in.priority or "medium",  # Default to medium when unset
-        "assignee_email": subtask_in.assignee_email,
+        "assignee_email": assignee_email,
         "reporter_email": current_user.email,
         "parent_id": issue_id,  # Link to parent issue
         "epic_id": parent.get("epic_id"),  # Inherit epic from parent
@@ -168,7 +175,7 @@ async def create_subtask(
     })
 
     # Get assignee and reporter info
-    assignee = await get_user_info_by_email(db, subtask_in.assignee_email)
+    assignee = await get_user_info_by_email(db, assignee_email)
     reporter = await get_user_info_by_email(db, current_user.email)
 
     # Get status name + visual (colour/category)
@@ -316,6 +323,16 @@ async def update_subtask(
     if not subtask:
         raise HTTPException(status_code=404, detail="Subtask not found")
 
+    # Permission gate: status / completion needs "move", other changed fields "edit".
+    requested = {
+        k: v for k, v in subtask_update.model_dump(exclude_unset=True).items()
+        if k != "completed" and (v is not None or k == "assignee_email")
+    }
+    needed = changed_actions(subtask, requested)
+    if subtask_update.completed is not None:
+        needed.add("move")
+    await require_ticket_permission(db, project_id, current_user, needed)
+
     # Build update dict
     update_data = {}
     # Tracks whether this update moves the subtask INTO a Done status, so we can gate it.
@@ -458,6 +475,7 @@ async def update_subtask(
         message=f"Subtask updated: {updated_subtask.get('key')}",
         actor_user_id=current_user.id,
         mention_text=subtask_update.description,
+        previous_mention_text=subtask.get("description"),
     )
 
     return {
@@ -504,15 +522,7 @@ async def delete_subtask(
     if not subtask:
         raise HTTPException(status_code=404, detail="Subtask not found")
 
-    # Only creator or admin can delete (prefer reporter_email, fall back to legacy reporter_id)
-    reporter_email = subtask.get("reporter_email")
-    is_reporter = (
-        reporter_email == current_user.email
-        if reporter_email
-        else subtask.get("reporter_id") == current_user.id
-    )
-    if current_user.role != "admin" and not is_reporter:
-        raise HTTPException(status_code=403, detail="Only subtask creator or admin can delete subtasks")
+    await require_ticket_permission(db, project_id, current_user, ["delete"])
 
     # Record on the parent before the row is gone. The subtask's own history is
     # deleted with it, so the parent is the only place this can be seen afterwards.

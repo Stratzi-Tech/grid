@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ticketsAPI } from '@/lib/api/tickets';
+import { apiErrorMessage } from '@/lib/api/client';
 import { tokens } from '@/design-system/tokens';
 
 interface Ticket {
@@ -101,7 +102,7 @@ export const AddTicketsToEpicModal: React.FC<AddTicketsToEpicModalProps> = ({
         setNextCursor(page.next_cursor);
         setTotalMatches(page.total);
       } catch (err: any) {
-        if (!cancelled) setError(err.message || 'Failed to load tickets');
+        if (!cancelled) setError(apiErrorMessage(err, 'Failed to load tickets'));
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -141,7 +142,7 @@ export const AddTicketsToEpicModal: React.FC<AddTicketsToEpicModalProps> = ({
       ]);
       setNextCursor(page.next_cursor);
     } catch (err: any) {
-      setError(err.message || 'Failed to load more tickets');
+      setError(apiErrorMessage(err, 'Failed to load more tickets'));
     } finally {
       setIsLoadingMore(false);
     }
@@ -180,7 +181,7 @@ export const AddTicketsToEpicModal: React.FC<AddTicketsToEpicModalProps> = ({
       onClose();
     } catch (err: any) {
       console.error('Failed to add tickets to epic:', err);
-      setError(err.message || 'Failed to add tickets to epic');
+      setError(apiErrorMessage(err, 'Failed to add tickets to epic'));
     } finally {
       setIsSaving(false);
     }

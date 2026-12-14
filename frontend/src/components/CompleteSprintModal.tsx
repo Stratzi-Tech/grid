@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { X, CheckCircle2 } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
 import { Sprint } from '../lib/api/sprints';
+import { apiErrorMessage } from '../lib/api/client';
 
 interface CompleteSprintModalProps {
   isOpen: boolean;
@@ -54,7 +55,7 @@ export default function CompleteSprintModal({
       onClose();
     } catch (err) {
       console.error('Failed to complete sprint:', err);
-      setError('Failed to complete sprint. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to complete sprint. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -106,7 +107,7 @@ export default function CompleteSprintModal({
           maxWidth: 520,
           zIndex: 9999,
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-          fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          fontFamily: 'var(--font-sans)',
         }}
         onClick={(e) => e.stopPropagation()}
       >

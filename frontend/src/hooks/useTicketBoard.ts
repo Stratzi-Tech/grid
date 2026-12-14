@@ -6,6 +6,7 @@ import { ticketsAPI } from '../lib/api/tickets';
 import { canMoveTo, transitionBlockReason } from '../lib/statusFlow';
 import { EVIDENCE_REQUIRED_STATUS_NAMES } from '../components/DoneEvidenceModal';
 import { useToast } from '../components/ui';
+import { useTicketPermissions } from './useProjectContext';
 
 export interface DoneEvidenceCtx {
   ticketId: number;
@@ -54,11 +55,19 @@ export function useTicketBoard({
   const [dragOverStatusId, setDragOverStatusId] = useState<number | null>(null);
   const [doneEvidenceCtx, setDoneEvidenceCtx] = useState<DoneEvidenceCtx | null>(null);
 
+  // Dragging a card changes its status, which needs "move" permission.
+  const { move: canMove } = useTicketPermissions(projectId);
+
   const handleDragStart = useCallback((e: React.DragEvent, issue: IssueCardData) => {
+    if (!canMove) {
+      e.preventDefault();
+      toast.toast("You don't have permission to move tickets in this project");
+      return;
+    }
     setDraggedIssue(issue);
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', issue.id.toString());
-  }, []);
+  }, [canMove, toast]);
 
   const handleDragEnd = useCallback(() => {
     setDraggedIssue(null);

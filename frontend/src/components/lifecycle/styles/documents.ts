@@ -134,26 +134,6 @@ export const documentsCss = `
       .lc-date.is-late { background: ${C.dangerSoft}; color: ${C.danger}; }
       .lc-station.is-current .lc-date { background: rgba(255, 255, 255, 0.75); }
 
-      /* How far a module has got, and the way into the work behind it. */
-      .lc-progress {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        padding: 3px 8px;
-        border: 1px solid transparent;
-        border-radius: ${RADIUS.pill}px;
-        background: transparent;
-        font: inherit;
-        font-size: 12px;
-        font-weight: 700;
-        cursor: pointer;
-        font-variant-numeric: tabular-nums;
-        transition: background-color ${MOTION.fast}, border-color ${MOTION.fast};
-      }
-      .lc-progress .lc-meter { width: 56px; }
-      .lc-progress:hover { background: ${C.surface}; border-color: ${C.border}; }
-      .lc-progress:focus-visible { outline: none; box-shadow: 0 0 0 2px ${C.focus}; }
-
       .lc-tally {
         display: inline-flex;
         align-items: center;
@@ -183,7 +163,7 @@ export const documentsCss = `
       @media (prefers-reduced-motion: reduce) {
         .lc-enter, .lc-stage, .lc-node { animation: none; }
         .lc-node.is-current::after, .lc-road-lane.is-active, .lc-node.is-milestone.is-done, .lc-flag-cloth, .lc-seg.is-current::after { animation: none; }
-        .lc-seg, .lc-meter span, .lc-ghost-btn, .lc-state-opt, .lc-check { transition: none; }
+        .lc-seg, .lc-ghost-btn, .lc-state-opt, .lc-check { transition: none; }
         .lc-stage, .lc-row, .lc-btn, .lc-icon-btn, .lc-road-fill, .lc-ring { transition: none; }
         .lc-menu, .lc-advance, .lc-next-btn, .lc-state-trigger, .lc-advance-arrow, .lc-dock, .lc-tab { animation: none; transition: none; }
         .lc-next-btn:hover:not(:disabled) { transform: none; }

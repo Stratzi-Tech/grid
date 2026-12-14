@@ -1,12 +1,14 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useTicketsChanged } from '@/lib/ticketEvents';
+import { apiErrorMessage } from '@/lib/api/client';
 import { sprintsAPI, Sprint, SprintCapacity, SprintState } from '../../../../../lib/api/sprints';
 import { ticketsAPI } from '../../../../../lib/api/tickets';
-import { workflowAPI, WorkflowStatus } from '../../../../../lib/api/settings';
+import { workflowAPI, WorkflowStatus, labelsAPI, Label } from '../../../../../lib/api/settings';
 import { membersAPI, ProjectMember } from '../../../../../lib/api/settings';
 import { IssueCardData } from '../../../../../components/board/IssueCard';
 import { toIssueCardData } from '../../../../../lib/boardCard';
+import { applyLabelStyles } from '../../../../../lib/labelColors';
 import { useTicketBoard } from '../../../../../hooks/useTicketBoard';
 import { useAuth } from '../../../../../hooks/useAuth';
 import { IssueCard, GroupBy } from './types';
@@ -24,10 +26,13 @@ export function useSprintPage() {
   const [activeSprints, setActiveSprints] = useState<Sprint[]>([]);
   const [activeSprint, setActiveSprint] = useState<Sprint | null>(null);
   const activeSprintIdRef = useRef<number | null>(null);
+  const hasLoadedRef = useRef(false);
   const [futureSprints, setFutureSprints] = useState<Sprint[]>([]);
   const [capacity, setCapacity] = useState<SprintCapacity | null>(null);
   const [statuses, setStatuses] = useState<WorkflowStatus[]>([]);
-  const [issues, setIssues] = useState<IssueCardData[]>([]);
+  const [rawIssues, setIssues] = useState<IssueCardData[]>([]);
+  const [projectLabels, setProjectLabels] = useState<Label[]>([]);
+  const issues = useMemo(() => applyLabelStyles(rawIssues, projectLabels), [rawIssues, projectLabels]);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [epics, setEpics] = useState<IssueCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +40,7 @@ export function useSprintPage() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [assigneeFilter, setAssigneeFilter] = useState<number | 'all'>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<(number | 'unassigned')[]>([]);
   const [typeFilter, setTypeFilter] = useState<IssueCard['type'] | 'all'>('all');
   const [epicFilter, setEpicFilter] = useState<number | 'all'>('all');
   const [priorityFilter, setPriorityFilter] = useState<IssueCard['priority'] | 'all'>('all');
@@ -97,7 +102,9 @@ export function useSprintPage() {
     }
 
     try {
-      setLoading(true);
+      // Only the first load blanks the page. Later refreshes (ticket events,
+      // drags, label edits) update in place so open modals keep their state.
+      if (!hasLoadedRef.current) setLoading(true);
       setError(null);
 
       // Fetch active sprints, future sprints, statuses, and members
@@ -108,6 +115,7 @@ export function useSprintPage() {
         membersAPI.getMembers(projectId),
       ]);
 
+      labelsAPI.getLabels(projectId).then(setProjectLabels).catch(() => {});
       setActiveSprints(fetchedActiveSprints);
       setFutureSprints(fetchedFutureSprints);
       setStatuses(fetchedStatuses);
@@ -161,8 +169,9 @@ export function useSprintPage() {
       }
     } catch (err) {
       console.error('Failed to fetch sprint data:', err);
-      setError('Failed to load sprint data. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to load sprint data. Please try again.'));
     } finally {
+      hasLoadedRef.current = true;
       setLoading(false);
     }
   }, [projectId, searchParams]);
@@ -269,7 +278,6 @@ export function useSprintPage() {
       setActiveSprint({ ...activeSprint, goal });
     } catch (err) {
       console.error('Failed to update sprint goal:', err);
-      alert('Failed to update sprint goal');
     }
   };
 
@@ -285,7 +293,10 @@ export function useSprintPage() {
       }
       return true;
     })
-    .filter((issue) => assigneeFilter === 'all' || issue.assignee?.id === assigneeFilter)
+    .filter((issue) =>
+      assigneeFilter.length === 0 ||
+      assigneeFilter.some((a) => (a === 'unassigned' ? !issue.assignee : issue.assignee?.id === a))
+    )
     .filter((issue) => typeFilter === 'all' || issue.type === typeFilter)
     .filter((issue) => epicFilter === 'all' || issue.epicId === epicFilter)
     .filter((issue) => priorityFilter === 'all' || issue.priority === priorityFilter);

@@ -39,12 +39,12 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
     setShowEpicDropdown, setShowLabelsDropdown, setShowSprintDropdown,
   } = props;
   return (
-          <div style={{ marginBottom: 24, position: 'relative' }} ref={parentDropdownRef}>
+          <div style={{ marginBottom: 18, position: 'relative' }} ref={parentDropdownRef}>
             <label
               style={{
                 display: 'block',
                 marginBottom: 8,
-                fontSize: 14,
+                fontSize: 'var(--text-small)',
                 fontWeight: 600,
                 color: '#0a0a0a',
                 fontFamily: tokens.fontFamily.sans,
@@ -66,7 +66,7 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
               }}
               style={{
                 width: '100%',
-                padding: '12px 16px',
+                padding: '9px 10px',
                 backgroundColor: 'white',
                 border: '1px solid rgba(0,0,0,0.1)',
                 borderRadius: 8,
@@ -74,7 +74,7 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 cursor: 'pointer',
-                fontSize: 16,
+                fontSize: 'var(--text-body)',
                 fontFamily: tokens.fontFamily.sans,
                 color: parentId ? tokens.colors.semantic.text.primary : tokens.colors.semantic.text.tertiary,
               }}
@@ -114,7 +114,7 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
                       padding: '10px 32px 10px 14px',
                       border: 'none',
                       borderBottom: '1px solid rgba(0,0,0,0.1)',
-                      fontSize: 14,
+                      fontSize: 'var(--text-small)',
                       fontFamily: tokens.fontFamily.sans,
                       outline: 'none',
                     }}
@@ -136,7 +136,7 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
                         border: 'none',
                         padding: 4,
                         cursor: 'pointer',
-                        fontSize: 13,
+                        fontSize: 'var(--text-body)',
                         lineHeight: 1,
                         color: tokens.colors.semantic.text.tertiary,
                       }}
@@ -146,12 +146,12 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
                   )}
                 </div>
                 {loadingParents && (
-                  <div style={{ padding: '10px 14px', fontSize: 13, color: tokens.colors.semantic.text.tertiary }}>
+                  <div style={{ padding: '10px 14px', fontSize: 'var(--text-body)', color: tokens.colors.semantic.text.tertiary }}>
                     Searching...
                   </div>
                 )}
                 {!loadingParents && parentIssues.length === 0 && (
-                  <div style={{ padding: '10px 14px', fontSize: 13, color: tokens.colors.semantic.text.tertiary }}>
+                  <div style={{ padding: '10px 14px', fontSize: 'var(--text-body)', color: tokens.colors.semantic.text.tertiary }}>
                     {parentSearch ? 'No issues match that search' : 'No issues available'}
                   </div>
                 )}
@@ -168,7 +168,7 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
                     }}
                     style={{
                       width: '100%',
-                      padding: '12px 16px',
+                      padding: '9px 10px',
                       backgroundColor: parentId === issue.id ? 'rgba(248,250,252,0.8)' : 'white',
                       border: 'none',
                       borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -176,7 +176,7 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
                       alignItems: 'flex-start',
                       gap: 12,
                       cursor: 'pointer',
-                      fontSize: 14,
+                      fontSize: 'var(--text-small)',
                       fontFamily: tokens.fontFamily.sans,
                       color: '#0a0a0a',
                       textAlign: 'left',
@@ -195,7 +195,7 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
                     {parentId === issue.id && <Check size={16} style={{ marginTop: 2 }} />}
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600, marginBottom: 4 }}>{issue.key}</div>
-                      <div style={{ fontSize: 13, color: tokens.colors.neutral[600] }}>{issue.title}</div>
+                      <div style={{ fontSize: 'var(--text-body)', color: tokens.colors.neutral[600] }}>{issue.title}</div>
                     </div>
                   </button>
                 ))}
@@ -211,7 +211,7 @@ export function ParentIssueSection(props: ParentIssueSectionProps) {
                       background: 'white',
                       border: 'none',
                       borderTop: '1px solid rgba(0,0,0,0.08)',
-                      fontSize: 13,
+                      fontSize: 'var(--text-body)',
                       fontWeight: 600,
                       color: tokens.colors.semantic.text.secondary,
                       cursor: loadingMoreParents ? 'default' : 'pointer',

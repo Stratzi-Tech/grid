@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiGet } from '../../../../lib/api/client';
+import { apiGet, apiErrorMessage } from '../../../../lib/api/client';
 import { lifecycleAPI } from '../../../../lib/api/lifecycle';
 import { settingsAPI } from '../../../../lib/api/settings';
 import { tokens } from '../../../../design-system/tokens';
@@ -19,6 +19,7 @@ import {
   type Urgency,
 } from './countdown';
 import { ProjectBreakdownModal } from './ProjectBreakdownModal';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface Owner {
   id: number;
@@ -175,8 +176,8 @@ function DueDateEditor({
       await settingsAPI.updateProjectSettings(project.id, { project_deadline: iso });
       onSaved(iso);
       setOpen(false);
-    } catch {
-      setError('Could not save. Try again.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not save. Try again.'));
     } finally {
       setSaving(false);
     }
@@ -239,14 +240,13 @@ function DueDateEditor({
           <div style={{ fontSize: 11, fontWeight: 700, color: tokens.colors.semantic.text.secondary, letterSpacing: '0.02em' }}>
             {hasDeadline ? 'EDIT DUE DATE' : 'SET DUE DATE'}
           </div>
-          <input
-            type="date"
+          <DatePicker
             value={value}
             min={today}
             autoFocus
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => {
-              setValue(e.target.value);
+            hint="due"
+            onChange={(v) => {
+              setValue(v);
               setError(null);
             }}
             style={{
@@ -591,7 +591,7 @@ export default function ProjectTimelinePage() {
         setProjects(data);
       } catch (err) {
         console.error('Failed to fetch projects:', err);
-        setError('Could not load projects. Please try again.');
+        setError(apiErrorMessage(err, 'Could not load projects. Please try again.'));
       } finally {
         setLoading(false);
       }

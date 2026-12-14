@@ -60,6 +60,24 @@ async def test_allowed_extension_is_accepted(api, seeded):
     assert storage_mod.get_storage().exists("tickets", stored["file_path"])
 
 
+async def test_html_file_is_accepted(api, seeded):
+    resp = await api.post(
+        URL, files=[("files", ("page.html", b"<!doctype html><p>hi</p>", "text/html"))]
+    )
+    assert resp.status_code == 200, resp.text
+    stored = await seeded.ticket_files.find_one({"ticket_id": TICKET})
+    assert stored["filename"] == "page.html"
+
+
+async def test_html_named_file_with_binary_contents_is_rejected(api, seeded):
+    # A PNG renamed to .html must still fail the content-signature check.
+    resp = await api.post(
+        URL, files=[("files", ("fake.html", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, "text/html"))]
+    )
+    assert resp.status_code == 400
+    assert await seeded.ticket_files.count_documents({"ticket_id": TICKET}) == 0
+
+
 async def test_disallowed_extension_rejected_even_with_faked_content_type(api, seeded):
     # .exe is not on the allowlist; the image/png content_type must not save it.
     resp = await api.post(

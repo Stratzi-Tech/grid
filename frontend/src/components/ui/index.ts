@@ -13,7 +13,21 @@ export type { BadgeProps } from './Badge';
 export { Select } from './Select';
 export type { SelectProps, SelectOption } from './Select';
 
+export { FilterSelect } from './FilterSelect';
+export type {
+  FilterSelectProps,
+  FilterSelectSingleProps,
+  FilterSelectMultiProps,
+  FilterSelectOption,
+} from './FilterSelect';
+
 export { ConfirmDialog } from './ConfirmDialog';
 export type { ConfirmDialogProps } from './ConfirmDialog';
 
 export { ToastProvider, useToast } from './Toast';
+
+export { DatePicker } from './DatePicker';
+export type { DatePickerProps, DatePickerHandle } from './DatePicker';
+
+export { Tooltip } from './Tooltip';
+export type { TooltipProps } from './Tooltip';
