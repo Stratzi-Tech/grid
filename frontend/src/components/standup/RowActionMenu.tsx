@@ -63,8 +63,26 @@ export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: s
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
-    // A menu anchored to a row must not float away from it once the page scrolls.
-    const onScroll = () => setOpen(false);
+    // A menu anchored to a row must not float away from it once something scrolls.
+    // Columns scroll internally, and the browser can scroll the kebab into view right
+    // after the click, so closing on any scroll made the menu un-openable in long
+    // columns. Re-anchor instead, and close only when the kebab leaves the screen.
+    const onScroll = (event: Event) => {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      const anchor = buttonRef.current?.getBoundingClientRect();
+      if (!anchor || anchor.bottom < 0 || anchor.top > window.innerHeight) {
+        setOpen(false);
+        return;
+      }
+      const estMenuHeight = items.length * 36 + 8;
+      const spaceBelow = window.innerHeight - anchor.bottom;
+      const openUp = spaceBelow < estMenuHeight + 8 && anchor.top > spaceBelow;
+      setCoords({
+        top: openUp ? undefined : anchor.bottom + 4,
+        bottom: openUp ? window.innerHeight - anchor.top + 4 : undefined,
+        right: window.innerWidth - anchor.right,
+      });
+    };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);
@@ -73,7 +91,7 @@ export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: s
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [open]);
+  }, [open, items.length]);
 
   if (items.length === 0) return null;
 
