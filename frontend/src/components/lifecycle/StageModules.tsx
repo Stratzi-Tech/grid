@@ -22,6 +22,7 @@ interface Props {
   onSearchTickets: (query: string, signal: AbortSignal) => Promise<StageModuleTicket[]>;
   onLinkTicket: (module: StageModule, ticketId: number) => Promise<boolean>;
   onUnlinkTicket: (module: StageModule, ticketId: number) => void;
+  onOpenTicket: (ticketId: number) => void;
 }
 
 export const STATUS: Record<TeamStatus, { label: string; bg: string; fg: string }> = {
@@ -40,7 +41,7 @@ const TAG: React.CSSProperties = {
  * can also have modules of its own. Each has a status for the stage's team and its
  * own due date. Only people on that team may change them; everyone else reads.
  */
-export function StageModules({ data, loading, saving, onRestore, onCreate, onStatus, onRename, onDeadline, onRemove, onSearchTickets, onLinkTicket, onUnlinkTicket }: Props) {
+export function StageModules({ data, loading, saving, onRestore, onCreate, onStatus, onRename, onDeadline, onRemove, onSearchTickets, onLinkTicket, onUnlinkTicket, onOpenTicket }: Props) {
   const [mode, setMode] = useState<'restore' | 'create' | null>(null);
   const [name, setName] = useState('');
   // A stage-only module can be renamed in place; a global one is renamed in the global list.
@@ -242,15 +243,24 @@ export function StageModules({ data, loading, saving, onRestore, onCreate, onSta
                           style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 28, padding: '2px 4px 2px 8px', borderRadius: RADIUS.md, background: C.surfaceSunken }}
                         >
                           <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: style?.dot ?? C.textMuted, flexShrink: 0 }} />
-                          <span style={{ fontWeight: 700, fontSize: 12, color: C.textSubtle, flexShrink: 0 }}>{ticket.key}</span>
-                          <span
-                            style={{
-                              flex: 1, minWidth: 0, fontSize: 13, color: ticket.done ? C.textMuted : C.text, overflow: 'hidden', textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap', textDecoration: ticket.done ? 'line-through' : 'none',
-                            }}
+                          <button
+                            type="button"
+                            className="lc-rename"
+                            title={`Open ${ticket.key}`}
+                            aria-label={`Open ${ticket.key}: ${ticket.title}`}
+                            onClick={() => onOpenTicket(ticket.id)}
+                            style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', cursor: 'pointer' }}
                           >
-                            {ticket.title}
-                          </span>
+                            <span style={{ fontWeight: 700, fontSize: 12, color: C.textSubtle, flexShrink: 0 }}>{ticket.key}</span>
+                            <span
+                              style={{
+                                flex: 1, minWidth: 0, fontSize: 13, color: ticket.done ? C.textMuted : C.text, overflow: 'hidden', textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap', textDecoration: ticket.done ? 'line-through' : 'none',
+                              }}
+                            >
+                              {ticket.title}
+                            </span>
+                          </button>
                           <span style={{ fontSize: 11, fontWeight: 600, color: style?.fg ?? C.textSubtle, flexShrink: 0 }}>{ticket.status}</span>
                           {canEdit && (
                             <button

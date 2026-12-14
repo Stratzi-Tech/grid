@@ -26,6 +26,7 @@ import {
 import { ActivityTrail } from '@/components/lifecycle/ActivityTrail';
 import { FlowEditor } from '@/components/lifecycle/FlowEditor';
 import { LifecycleStyles } from '@/components/lifecycle/LifecycleStyles';
+import TicketDetailModal from '@/components/TicketDetailModal';
 import { ModuleChecklist } from '@/components/lifecycle/ModuleChecklist';
 import { CodeTag, JourneyTrack, StateChip } from '@/components/lifecycle/JourneyTrack';
 import { StageDrawer } from '@/components/lifecycle/StageDrawer';
@@ -77,6 +78,8 @@ export default function ProjectLifecyclePage() {
   const [detail, setDetail] = useState<StageDetailData | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [viewing, setViewing] = useState<StageAttachment | null>(null);
+  // The linked ticket open in its own modal, over the sidebar.
+  const [openTicketId, setOpenTicketId] = useState<number | null>(null);
   const [dockTab, setDockTab] = useState<'overview' | 'modules'>('overview');
   const [stageModules, setStageModules] = useState<StageModulesData | null>(null);
   const [stageModulesLoading, setStageModulesLoading] = useState(false);
@@ -415,7 +418,8 @@ export default function ProjectLifecyclePage() {
                 {selected.team && <span style={{ fontSize: 11, color: C.textMuted }}>{selected.team}</span>}
               </span>
             }
-            onClose={() => setDockOpen(false)}
+            // Escape belongs to a ticket open over the sidebar first.
+            onClose={() => !openTicketId && setDockOpen(false)}
           >
             <div role="tablist" aria-label="Stage sections" style={{ display: 'flex', gap: space(2), borderBottom: `1px solid ${C.border}`, marginBottom: space(2.5) }}>
               {([['overview', 'Overview'], ['modules', 'Modules']] as const).map(([id, label]) => (
@@ -446,6 +450,7 @@ export default function ProjectLifecyclePage() {
                 onStatus={(module: StageModule, status: TeamStatus) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, { status }), "Couldn't update that status. Try again.")}
                 onRename={(module: StageModule, name: string) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, { name }), "Couldn't rename that module. Try again.")}
                 onDeadline={(module: StageModule, deadline: string | null) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, deadline ? { deadline } : { clear: ['deadline'] }), "Couldn't set the due date. Try again.")}
+                onOpenTicket={setOpenTicketId}
                 onSearchTickets={(query, signal) => lifecycleAPI.searchTicketsToLink(projectId, query, signal)}
                 onLinkTicket={(module: StageModule, ticketId: number) => runStageModules(() => lifecycleAPI.linkTicket(projectId, selected.key, module.ref, ticketId), "Couldn't add that ticket. Try again.")}
                 onUnlinkTicket={(module: StageModule, ticketId: number) => runStageModules(() => lifecycleAPI.unlinkTicket(projectId, selected.key, module.ref, ticketId), "Couldn't remove that ticket. Try again.")}
@@ -479,6 +484,17 @@ export default function ProjectLifecyclePage() {
             )}
           </StageDrawer>
         )}
+
+      {openTicketId && (
+        <TicketDetailModal
+          isOpen
+          onClose={() => setOpenTicketId(null)}
+          projectId={projectId}
+          ticketId={openTicketId}
+          // A status or title changed in the ticket shows on the module again.
+          onTicketUpdated={() => selectedKey && loadStageModules(selectedKey)}
+        />
+      )}
 
       <DocumentViewer
         attachment={viewing}
