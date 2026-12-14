@@ -3,6 +3,7 @@ import { tokens } from '../../design-system/tokens';
 import { Avatar } from '../../design-system/components';
 import { Select } from '../ui';
 import { todayLocal } from '../../lib/date';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { ProjectMember, Label } from '../../lib/api/settings';
 import { EpicListItem } from '../../lib/api/epics';
 import { Sprint } from '../../lib/api/sprints';
@@ -237,18 +238,19 @@ export function DetailsRail({
                   {/* Anyone with edit access can set or change the due date. */}
                   <DetailRow label="Due date">
                     {canEdit ? (
-                      <input
-                        type="date"
+                      <DatePicker
                         value={editDueDate ? editDueDate.slice(0, 10) : ''}
                         min={todayLocal()}
                         aria-label="Due date"
-                        onChange={(event) =>
-                          setEditDueDate(
-                            event.target.value ? `${event.target.value}T00:00:00Z` : '',
-                          )
-                        }
-                        onBlur={() => {
-                          if (editDueDate) saveFieldDirectly({ due_date: editDueDate });
+                        placeholder="Add due date"
+                        hint="due"
+                        // An empty due date is never saved, so don't offer Clear.
+                        clearable={false}
+                        // Picking a date saves it straight away (once); the old input saved on blur.
+                        onChange={(v) => {
+                          const next = v ? `${v}T00:00:00Z` : '';
+                          setEditDueDate(next);
+                          if (next) saveFieldDirectly({ due_date: next });
                         }}
                         style={{
                           width: '100%',
@@ -257,8 +259,7 @@ export function DetailsRail({
                           border: `1px solid ${tokens.colors.neutral[300]}`,
                           borderRadius: 4,
                           fontSize: 'var(--text-body)',
-                          fontFamily: 'inherit',
-                          outline: 'none',
+                          background: '#fff',
                         }}
                       />
                     ) : (

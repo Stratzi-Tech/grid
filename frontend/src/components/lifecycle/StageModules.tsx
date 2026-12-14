@@ -8,6 +8,7 @@ import type { StageModule, StageModuleTicket, StageModules as StageModulesData, 
 import { ButtonCore, Select } from '@/components/ui';
 import { ModuleTicketPicker } from './ModuleTicketPicker';
 import { C, CATEGORY_STYLE, RADIUS, space } from './tokens';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface Props {
   data: StageModulesData | null;
@@ -273,12 +274,12 @@ export function StageModules({ data, loading, saving, onRestore, onCreate, onSta
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: space(1) }}>
                 {canEdit ? (
-                  <input
-                    type="date"
+                  <DatePicker
                     value={module.deadline ?? ''}
+                    hint={module.is_overdue ? undefined : 'due'}
                     disabled={saving}
                     aria-label={`Due date for ${module.name}`}
-                    onChange={(event) => onDeadline(module, event.target.value || null)}
+                    onChange={(v) => onDeadline(module, v || null)}
                     style={{
                       height: 28, padding: '0 6px', font: 'inherit', fontSize: 12, borderRadius: RADIUS.md,
                       border: `1px solid ${module.is_overdue ? C.dangerDot : C.border}`,

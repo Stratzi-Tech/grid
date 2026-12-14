@@ -7,6 +7,7 @@ import { apiErrorMessage } from '@/lib/api/client';
 import { epicsApi, EpicListItem } from '@/lib/api/epics';
 import { X, Search } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface CreateReleaseModalProps {
   isOpen: boolean;
@@ -534,15 +535,12 @@ export const CreateReleaseModal: React.FC<CreateReleaseModalProps> = ({
                 <label style={labelStyle}>
                   Release date
                 </label>
-                <input
-                  type="date"
+                <DatePicker
                   value={formData.release_date || ''}
                   min={todayStr}
-                  onChange={(e) => setFormData({ ...formData, release_date: e.target.value })}
+                  onChange={(v) => setFormData({ ...formData, release_date: v })}
                   disabled={isSubmitting}
                   style={inputBaseStyle}
-                  onFocus={handleInputFocus}
-                  onBlur={handleInputBlur}
                 />
               </div>
 

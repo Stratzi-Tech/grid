@@ -13,6 +13,7 @@ import {
   handleInputFocus,
   handleInputBlur,
 } from './styles';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface OverviewTabProps {
   release: Release;
@@ -182,13 +183,10 @@ export function OverviewTab({
           }}>
             <div style={sectionLabelStyle}>Release date</div>
             {isEditMode ? (
-              <input
-                type="date"
+              <DatePicker
                 value={editFormData.release_date}
-                onChange={(e) => setEditFormData({ ...editFormData, release_date: e.target.value })}
+                onChange={(v) => setEditFormData({ ...editFormData, release_date: v })}
                 style={inputBaseStyle}
-                onFocus={handleInputFocus}
-                onBlur={handleInputBlur}
               />
             ) : (
               <div style={{

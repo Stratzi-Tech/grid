@@ -21,6 +21,7 @@ import { DateRangeRow } from './createIssue/DateRangeRow';
 import { ProjectTile } from './createIssue/ProjectTile';
 import s from './createIssue/CreateIssueModal.module.css';
 import { hasPendingImages, standaloneAttachments } from './editor/imagePaste';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface CreateIssueModalProps {
   isOpen: boolean;
@@ -395,13 +396,13 @@ export default function CreateIssueModal({
                   <span className={s.hint}>Optional</span>
                 )}
               </label>
-              <input
+              <DatePicker
                 id="create-issue-due"
                 className={s.dateInput}
-                type="date"
+                hint="due"
                 value={dueDate}
                 min={startDate || todayLocal()}
-                onChange={(event) => setDueDate(event.target.value)}
+                onChange={(v) => setDueDate(v)}
               />
             </div>
             <PriorityAssigneeRow

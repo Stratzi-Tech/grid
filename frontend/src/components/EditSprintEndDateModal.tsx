@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X, Calendar } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
 import { apiErrorMessage } from '@/lib/api/client';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface EditEndDateSprint {
   id: number;
@@ -189,14 +190,15 @@ export default function EditSprintEndDateModal({
               <Calendar size={14} />
               End Date <span style={{ color: '#DE350B' }}>*</span>
             </label>
-            <input
+            <DatePicker
               id="edit-sprint-end-date"
-              type="date"
               value={endDate}
               min={minEnd}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(v) => setEndDate(v)}
               disabled={isSubmitting}
               required
+              clearable={false}
+              hint="relative"
               autoFocus
               style={{
                 width: '100%',

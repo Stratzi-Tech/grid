@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useId, useState } from 'react';
-import { CalendarDays } from 'lucide-react';
 import type { LifecycleStage, StagePatch } from '@/lib/api/lifecycle';
 import { AssigneePicker, type MemberOption } from './AssigneePicker';
 import { C, RADIUS, STATE_ORDER, STATE_STYLE, dayCount, space } from './tokens';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 export type { MemberOption };
 
@@ -91,25 +91,20 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
           <div>
             <label htmlFor={targetId} style={FIELD_LABEL}>Target date</label>
             <div style={{ position: 'relative' }}>
-              <CalendarDays
-                size={15}
-                aria-hidden
-                style={{ position: 'absolute', left: 11, top: '50%', marginTop: -7, color: stage.is_overdue ? C.danger : C.textMuted, pointerEvents: 'none' }}
-              />
-              <input
+              <DatePicker
                 id={targetId}
                 className="lc-input"
-                type="date"
                 value={stage.target_date ?? ''}
                 disabled={saving}
                 aria-describedby={stage.is_overdue ? `${targetId}-late` : undefined}
+                hint={stage.is_overdue ? undefined : 'due'}
                 style={{
-                  paddingLeft: 34,
+                  width: '100%',
                   borderColor: stage.is_overdue ? C.dangerDot : undefined,
                   background: stage.is_overdue ? C.dangerSoft : undefined,
                   color: stage.is_overdue ? C.danger : undefined,
                 }}
-                onChange={(event) => onChange(event.target.value ? { target_date: event.target.value } : { clear: ['target_date'] })}
+                onChange={(v) => onChange(v ? { target_date: v } : { clear: ['target_date'] })}
               />
             </div>
             {stage.is_overdue && (
@@ -230,16 +225,15 @@ function DatePoint({
       <label htmlFor={id} style={{ display: 'block', fontSize: 12, fontWeight: 600, color: C.textSubtle }}>
         {label}
       </label>
-      <input
+      <DatePicker
         id={id}
-        type="date"
         className="lc-inline-date"
         value={value ? value.slice(0, 10) : ''}
         // These record what happened, so a date after today is not offered.
         max={today}
         disabled={saving}
         aria-label={`${label} date for ${stageName}`}
-        onChange={(event) => onChange(event.target.value || null)}
+        onChange={(v) => onChange(v || null)}
       />
     </div>
   );

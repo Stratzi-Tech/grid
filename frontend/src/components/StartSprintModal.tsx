@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X, Calendar, Rocket } from 'lucide-react';
 import { apiErrorMessage } from '@/lib/api/client';
 import { ButtonCore } from '@/components/ui';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface StartSprintSprint {
   id: number;
@@ -275,14 +276,15 @@ export default function StartSprintModal({
                 <Calendar size={14} />
                 End Date <span style={{ color: '#DE350B' }}>*</span>
               </label>
-              <input
+              <DatePicker
                 id="start-sprint-end-date"
-                type="date"
                 value={endDate}
-                onChange={(e) => onEndDateChange(e.target.value)}
+                onChange={(v) => onEndDateChange(v)}
                 min={addDays(today, 1)}
                 disabled={isSubmitting}
                 required
+                clearable={false}
+                hint="relative"
                 style={{
                   width: '100%',
                   padding: '8px 12px',

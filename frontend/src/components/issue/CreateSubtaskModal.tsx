@@ -15,6 +15,7 @@ import fields from '../createIssue/CreateIssueFields.module.css';
 import { PRIORITY_OPTIONS, priorityColor } from '../../lib/priority';
 import { todayLocal } from '../../lib/date';
 import { useAuth } from '../../hooks/useAuth';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface CreateSubtaskModalProps {
   isOpen: boolean;
@@ -165,7 +166,7 @@ export default function CreateSubtaskModal({
           <div className={inlineStyles.properties}>
             <label>Priority<Select ariaLabel="Subtask priority" size="sm" value={priority} onChange={value => setPriority(value || 'medium')} options={PRIORITY_OPTIONS.map(option => ({ ...option, color: priorityColor(option.value) }))} searchable={false} disabled={creating} /></label>
             <label>Assignee<Select<number> ariaLabel="Subtask assignee" size="sm" value={assigneeId} onChange={setAssigneeId} options={members.map(member => ({ value: member.user_id, label: member.name, hint: member.role }))} placeholder="Unassigned" clearable clearLabel="Unassigned" searchable searchPlaceholder="Find a teammate…" disabled={creating} /></label>
-            <label>Due date · optional<input className={s.dateInput} type="date" min={todayLocal()} value={dueDate} onChange={event => setDueDate(event.target.value)} disabled={creating} /></label>
+            <label>Due date · optional<DatePicker aria-label="Due date" className={s.dateInput} hint="due" min={todayLocal()} value={dueDate} onChange={(v) => setDueDate(v)} disabled={creating} /></label>
           </div>
           <section data-description-field>
             <span className={s.fieldLabel}>Description</span>
@@ -207,7 +208,7 @@ export default function CreateSubtaskModal({
               <div className={s.propertyHeading}><span>Properties</span><span className={s.hint}>Optional</span></div>
               <div className={s.dueField}>
                 <label className={s.fieldLabel} htmlFor="subtask-due-date">Due date</label>
-                <input id="subtask-due-date" className={s.dateInput} type="date" min={todayLocal()} value={dueDate} onChange={event => setDueDate(event.target.value)} />
+                <DatePicker id="subtask-due-date" className={s.dateInput} hint="due" min={todayLocal()} value={dueDate} onChange={(v) => setDueDate(v)} />
                 <p className={s.hint}>Optional for subtasks</p>
               </div>
               <div className={s.dueField}>

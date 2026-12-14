@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { apiErrorMessage } from '@/lib/api/client';
 import { parseTimeToSeconds, formatSecondsForInput } from '@/lib/timeUtils';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface WorklogModalProps {
   isOpen: boolean;
@@ -124,13 +125,13 @@ export default function WorklogModal({ isOpen, onClose, onSubmit, issueKey }: Wo
             <label htmlFor="date" className="block text-sm font-medium text-gray-700 mb-1">
               Date Worked
             </label>
-            <input
-              type="date"
+            <DatePicker
               id="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(v) => setDate(v)}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required
+              clearable={false}
             />
           </div>
 

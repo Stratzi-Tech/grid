@@ -6,6 +6,7 @@ import { Card } from '@/design-system/components/Card';
 import { ButtonCore } from '@/components/ui';
 import { Input } from '@/design-system/components/Input';
 import { colors } from '@/design-system/tokens';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { membersAPI, AvailableUser } from '@/lib/api/settings';
 import { useRouter } from 'next/navigation';
 import { apiPost, apiErrorMessage } from '@/lib/api/client';
@@ -213,24 +214,27 @@ export const BlankProjectForm: React.FC<BlankProjectFormProps> = ({ onBack }) =>
         </div>
 
         <div>
-          <Input
-            label="Deadline"
-            type="date"
+          <label
+            htmlFor="blank-project-deadline"
+            style={{ display: 'block', fontSize: '14px', fontWeight: 500, color: colors.semantic.text.primary, marginBottom: '6px' }}
+          >
+            Deadline
+          </label>
+          <DatePicker
+            id="blank-project-deadline"
             value={deadline}
-            onChange={(e) => setDeadline(e.target.value)}
-            // Open the native date picker when clicking anywhere in the field, not
-            // just the calendar icon. Guarded: showPicker throws if not supported
-            // or already open.
-            onClick={(e) => {
-              try {
-                (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
-              } catch {
-                /* ignore — fall back to the native icon */
-              }
-            }}
+            onChange={setDeadline}
             disabled={isCreating}
-            helperText="Optional target completion date for the project"
+            hint="relative"
+            aria-describedby="blank-project-deadline-help"
+            style={{ height: 40 }}
           />
+          <p
+            id="blank-project-deadline-help"
+            style={{ fontSize: '12px', color: colors.semantic.text.tertiary, margin: '6px 0 0' }}
+          >
+            Optional target completion date for the project
+          </p>
         </div>
       </Card>
 

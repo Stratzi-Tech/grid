@@ -7,6 +7,7 @@ import { ticketsAPI } from '../../lib/api/tickets';
 import type { ProjectMember } from '../../lib/api/settings';
 import { PRIORITY_OPTIONS, priorityColor, type Priority } from '../../lib/priority';
 import { todayLocal } from '../../lib/date';
+import { DatePicker, type DatePickerHandle } from '../ui/DatePicker';
 import { useToast } from '../ui';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useAuth } from '../../hooks/useAuth';
@@ -120,6 +121,7 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
     const formRef = React.useRef<HTMLDivElement>(null);
     const addButtonRef = React.useRef<HTMLButtonElement>(null);
     const fieldRefs = React.useRef<Record<Field, HTMLElement | null>>({ title: null, assignee: null, due: null, priority: null });
+    const duePickerRef = React.useRef<DatePickerHandle>(null);
     const saveRef = React.useRef<HTMLButtonElement>(null);
     const errorId = React.useId();
 
@@ -136,10 +138,8 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
       requestAnimationFrame(() => {
         const el = field === 'save' ? saveRef.current : fieldRefs.current[field];
         el?.focus();
-        // Phones: open the native date picker straight away, since focus alone shows nothing.
-        if (isMobile && field === 'due' && el instanceof HTMLInputElement) {
-          try { el.showPicker(); } catch { /* not allowed without a fresh tap; tapping the row opens it */ }
-        }
+        // Reaching the due date opens the calendar straight away: there is nothing to type.
+        if (field === 'due') duePickerRef.current?.open();
         // On phones keep the form clear of the on-screen keyboard.
         formRef.current?.scrollIntoView({ block: isMobile ? 'center' : 'nearest', behavior: 'smooth' });
       });
@@ -295,13 +295,6 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
         const member = filteredMembers[highlight];
         if (active === 'assignee' && member) pickMember(member);
         else commit('assignee');
-      }
-    };
-
-    const onDueKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) {
-        event.preventDefault();
-        commit('due');
       }
     };
 
@@ -485,7 +478,6 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
             to { opacity: 1; max-height: 360px; transform: none; overflow: hidden; }
           }
           @keyframes inlineCreateIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-          .inline-create-date::-webkit-calendar-picker-indicator { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
           .inline-create-row:hover { background: ${HOVER}; }
           .inline-create-save:focus-visible { outline: 2px solid ${BLUE}; outline-offset: 2px; }
         `}</style>
@@ -629,49 +621,46 @@ export const InlineCreateIssue = React.forwardRef<InlineCreateIssueHandle, Inlin
         {/* Due date */}
         <div className="inline-create-row" style={rowStyle('due')}>
           <CalendarDays size={18} color={MUTED} aria-hidden />
-          <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-            <input
-              ref={(el) => { fieldRefs.current.due = el; }}
-              type="date"
-              className="inline-create-date"
-              aria-label="Due date (DD/MM/YYYY)"
+          <div
+            style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex' }}
+            onFocus={() => setActive('due')}
+            onBlur={() => setActive(null)}
+          >
+            <DatePicker
+              triggerRef={(el) => { fieldRefs.current.due = el; }}
+              pickerRef={duePickerRef}
+              aria-label="Due date"
               aria-invalid={error?.field === 'due'}
               aria-describedby={error?.field === 'due' ? errorId : undefined}
               min={todayLocal()}
               value={draft.due}
-              onFocus={() => setActive('due')}
-              onBlur={() => setActive(null)}
-              onChange={(e) => {
-                const next = { ...draft, due: e.target.value };
-                update({ due: e.target.value }, 'due');
-                // Phones pick from a native wheel with no Enter key: a valid pick moves on.
-                if (isMobile && !validate('due', next)) commit('due', next);
+              clearable={false}
+              // Enter on a filled field moves on, like the other rows; on an empty one it opens the calendar.
+              onTriggerKeyDown={(e) => {
+                if (e.key === 'Enter' && draft.due && !e.metaKey && !e.ctrlKey) {
+                  e.preventDefault();
+                  commit('due');
+                }
               }}
-              onKeyDown={onDueKey}
+              onChange={(v) => {
+                const next = { ...draft, due: v };
+                update({ due: v }, 'due');
+                // A valid pick moves on to the next empty field.
+                if (!validate('due', next)) commit('due', next);
+              }}
+              renderTrigger={() => (
+                <span style={{ fontSize: isMobile ? 16 : 'var(--text-small)', color: draft.due ? TEXT : MUTED }}>
+                  {draft.due ? `Due ${formatDue(draft.due)}` : 'Add due date'}
+                </span>
+              )}
               style={{
                 ...rowInput,
                 width: '100%',
-                position: 'relative',
-                // The native control shows while editing; otherwise a readable label sits over it.
-                color: active === 'due' ? TEXT : 'transparent',
+                background: 'transparent',
+                border: 'none',
+                padding: 0,
               }}
             />
-            {active !== 'due' && (
-              <span
-                aria-hidden
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  pointerEvents: 'none',
-                  fontSize: isMobile ? 16 : 'var(--text-small)',
-                  color: draft.due ? TEXT : MUTED,
-                }}
-              >
-                {draft.due ? `Due ${formatDue(draft.due)}` : 'Add due date'}
-              </span>
-            )}
           </div>
         </div>
 

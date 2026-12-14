@@ -19,6 +19,7 @@ import {
   type Urgency,
 } from './countdown';
 import { ProjectBreakdownModal } from './ProjectBreakdownModal';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface Owner {
   id: number;
@@ -239,14 +240,13 @@ function DueDateEditor({
           <div style={{ fontSize: 11, fontWeight: 700, color: tokens.colors.semantic.text.secondary, letterSpacing: '0.02em' }}>
             {hasDeadline ? 'EDIT DUE DATE' : 'SET DUE DATE'}
           </div>
-          <input
-            type="date"
+          <DatePicker
             value={value}
             min={today}
             autoFocus
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => {
-              setValue(e.target.value);
+            hint="due"
+            onChange={(v) => {
+              setValue(v);
               setError(null);
             }}
             style={{

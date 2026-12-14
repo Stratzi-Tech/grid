@@ -26,5 +26,8 @@ export type { ConfirmDialogProps } from './ConfirmDialog';
 
 export { ToastProvider, useToast } from './Toast';
 
+export { DatePicker } from './DatePicker';
+export type { DatePickerProps, DatePickerHandle } from './DatePicker';
+
 export { Tooltip } from './Tooltip';
 export type { TooltipProps } from './Tooltip';

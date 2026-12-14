@@ -15,6 +15,7 @@ import {
   SpreadsheetParseResponse,
   SpreadsheetRow,
 } from '@/lib/api/project-import';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface SpreadsheetImportProps {
   onBack: () => void;
@@ -374,10 +375,9 @@ export const SpreadsheetImport: React.FC<SpreadsheetImportProps> = ({ onBack }) 
                       <Select size="sm" fullWidth clearable clearLabel="None" placeholder="—" ariaLabel="Priority" value={row.priority} options={priorityOptions} onChange={(v) => updateRow(row.ref, { priority: (v as string) ?? null })} />
                     </td>
                     <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
-                      <Input
-                        type="date"
+                      <DatePicker
                         value={row.due_date ? row.due_date.slice(0, 10) : ''}
-                        onChange={(e) => updateRow(row.ref, { due_date: e.target.value ? new Date(e.target.value).toISOString() : null })}
+                        onChange={(v) => updateRow(row.ref, { due_date: v ? new Date(v).toISOString() : null })}
                       />
                     </td>
                   </tr>

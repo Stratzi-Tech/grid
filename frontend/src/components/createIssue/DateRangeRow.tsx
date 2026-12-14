@@ -1,5 +1,6 @@
 import React from 'react';
 import { tokens } from '../../design-system/tokens';
+import { DatePicker } from '@/components/ui/DatePicker';
 
 interface DateRangeRowProps {
   startDate: string;
@@ -27,10 +28,9 @@ export function DateRangeRow({ startDate, setStartDate, storyPoints, setStoryPoi
             >
               Start Date
             </label>
-            <input
-              type="date"
+            <DatePicker
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(v) => setStartDate(v)}
               style={{
                 width: '100%',
                 padding: '9px 10px',
@@ -43,14 +43,6 @@ export function DateRangeRow({ startDate, setStartDate, storyPoints, setStoryPoi
                 outline: 'none',
                 boxSizing: 'border-box',
                 transition: 'all 150ms ease',
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = tokens.colors.primary[500];
-                e.currentTarget.style.boxShadow = `0 0 0 3px ${tokens.colors.primary[500]}20`;
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'rgba(0,0,0,0.1)';
-                e.currentTarget.style.boxShadow = 'none';
               }}
             />
           </div>
