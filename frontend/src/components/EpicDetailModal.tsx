@@ -5,6 +5,7 @@ import { EpicIcon } from './icons/EpicIcon';
 import { AddTicketsToEpicModal } from './AddTicketsToEpicModal';
 import TicketDetailModal from './TicketDetailModal';
 import { X } from 'lucide-react';
+import { CopyLinkButton } from './CopyLinkButton';
 import { useEpicDetail } from './epicDetail/useEpicDetail';
 import { EpicOverview } from './epicDetail/EpicOverview';
 import { EpicTicketsList } from './epicDetail/EpicTicketsList';
@@ -149,6 +150,7 @@ export const EpicDetailModal: React.FC<EpicDetailModalProps> = ({
               {epic?.title || 'Loading...'}
             </h2>
           </div>
+          <CopyLinkButton path={`/projects/${projectId}/epics?epicId=${epicId}`} noun="epic" />
           <button
             onClick={onClose}
             style={{

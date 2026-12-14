@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useParams } from 'next/navigation';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useParams, useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { epicsApi, EpicListItem } from '@/lib/api/epics';
 import { membersAPI, ProjectMember } from '@/lib/api/settings';
 import { ViewMode, SortField, SortDirection, statusOptions, sortOptions } from './constants';
@@ -11,8 +11,9 @@ export function useEpicsPage() {
   const [epics, setEpics] = useState<EpicListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-  const [selectedEpicId, setSelectedEpicId] = useState<number | null>(null);
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
 
   // Filters and search
   const [searchQuery, setSearchQuery] = useState('');
@@ -52,15 +53,34 @@ export function useEpicsPage() {
       .catch((err) => console.error('Failed to load members:', err));
   }, [projectId]);
 
-  const handleEpicClick = (epicId: number) => {
-    setSelectedEpicId(epicId);
-    setIsDetailModalOpen(true);
-  };
+  // The open epic modal is driven by the ?epicId= query param, like tickets (?ticketId=) and
+  // releases (?releaseId=), so an epic is deep-linkable: opening pushes the id into the URL,
+  // closing removes it, and the browser Back button closes the modal. The URL is the only source of truth.
+  const selectedEpicId = useMemo(() => {
+    const raw = searchParams.get('epicId');
+    if (!raw) return null;
+    const n = parseInt(raw, 10);
+    return Number.isNaN(n) ? null : n;
+  }, [searchParams]);
+  const isDetailModalOpen = selectedEpicId !== null;
 
-  const handleCloseDetailModal = () => {
-    setIsDetailModalOpen(false);
-    setSelectedEpicId(null);
-  };
+  const handleEpicClick = useCallback(
+    (epicId: number) => {
+      const next = new URLSearchParams(searchParams.toString());
+      next.set('epicId', String(epicId));
+      // push (not replace) so Back closes the modal.
+      router.push(`${pathname}?${next.toString()}`, { scroll: false });
+    },
+    [router, pathname, searchParams],
+  );
+
+  const handleCloseDetailModal = useCallback(() => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete('epicId');
+    const query = next.toString();
+    // replace so closing doesn't leave a forward entry that would reopen it.
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [router, pathname, searchParams]);
 
   useEffect(() => {
     loadEpics();

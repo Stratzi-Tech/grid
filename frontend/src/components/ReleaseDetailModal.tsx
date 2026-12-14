@@ -4,6 +4,8 @@ import React from 'react';
 import { ReleaseIcon } from './icons/ReleaseIcon';
 import TicketDetailModal from './TicketDetailModal';
 import { X, Rocket, FileText, Code, BarChart3, ClipboardList } from 'lucide-react';
+import { useToast } from './ui';
+import { CopyLinkButton } from './CopyLinkButton';
 import { Tab } from './releaseDetail/constants';
 import { inputBaseStyle, handleInputFocus, handleInputBlur } from './releaseDetail/styles';
 import { useReleaseDetail } from './releaseDetail/useReleaseDetail';
@@ -13,6 +15,7 @@ import { ChangelogTab } from './releaseDetail/ChangelogTab';
 import { CommitsTab } from './releaseDetail/CommitsTab';
 import { MetricsTab } from './releaseDetail/MetricsTab';
 import { DeploymentModal } from './releaseDetail/DeploymentModal';
+import { AddTicketsDialog } from './releaseDetail/AddTicketsDialog';
 
 interface ReleaseDetailModalProps {
   isOpen: boolean;
@@ -43,6 +46,12 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
     selectedTicketId,
     isTicketDetailModalOpen,
     isEditMode,
+    isAddTicketsOpen,
+    setIsAddTicketsOpen,
+    openAddTickets,
+    releaseTicketIds,
+    handleAddTickets,
+    handleRemoveTicket,
     activeTab,
     setActiveTab,
     isDeploymentModalOpen,
@@ -63,6 +72,7 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
     handleDelete,
     handleDeploymentSubmit,
   } = useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdated, onClose });
+  const toast = useToast();
 
   if (!isOpen) return null;
 
@@ -204,6 +214,7 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
                 </h2>
               )}
             </div>
+            <CopyLinkButton path={`/projects/${projectId}/releases?releaseId=${releaseId}`} noun="release" />
             <button
               onClick={onClose}
               style={{
@@ -343,6 +354,12 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
                     setTicketSearchQuery={setTicketSearchQuery}
                     filteredTickets={filteredTickets}
                     handleTicketClick={handleTicketClick}
+                    onAddTickets={openAddTickets}
+                    onRemoveTicket={(ticketId) =>
+                      handleRemoveTicket(ticketId).catch((err) =>
+                        toast.error(err instanceof Error ? err.message : 'Could not remove the ticket'),
+                      )
+                    }
                   />
                 )}
 
@@ -372,6 +389,15 @@ export const ReleaseDetailModal: React.FC<ReleaseDetailModalProps> = ({
           handleDeploymentSubmit={handleDeploymentSubmit}
           isDeploying={isDeploying}
           onClose={() => setIsDeploymentModalOpen(false)}
+        />
+      )}
+
+      {isAddTicketsOpen && (
+        <AddTicketsDialog
+          projectId={projectId}
+          existingTicketIds={releaseTicketIds}
+          onClose={() => setIsAddTicketsOpen(false)}
+          onAdd={handleAddTickets}
         />
       )}
 

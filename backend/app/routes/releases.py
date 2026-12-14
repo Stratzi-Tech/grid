@@ -7,14 +7,20 @@ from pymongo import ReturnDocument
 
 from ..db.mongo import get_mongo_db
 from ..schemas.release import (
-    ReleaseCreate, ReleaseOut, ReleaseUpdate, DeploymentCreate,
+    ReleaseCreate, ReleaseOut, ReleaseUpdate, ReleaseTicketsAdd, DeploymentCreate,
     DeploymentRecord, ReleaseMetrics, ChangelogItem, GitCommit
 )
 from ..core.security import get_current_user, CurrentUser
 from ..routes.projects import verify_project_access
+from .tickets._shared import _add_history
 
 
 router = APIRouter(prefix="/projects/{project_id}/releases", tags=["releases"])
+
+
+def _release_label(release: dict) -> str:
+    """How a release reads in a ticket's history: "Name (v1.2)"."""
+    return f"{release.get('name')} (v{release.get('version')})"
 
 
 def calculate_release_metrics(release_doc: dict, tickets_collection, release_tickets_collection) -> dict:
@@ -272,6 +278,9 @@ async def create_release(
                 "added_by_email": current_user.email
             }
             await release_tickets_collection.insert_one(release_ticket_doc)
+            await _add_history(
+                db, project_id, ticket_id, "release", None, _release_label(release_doc), current_user.id
+            )
 
     # Get the created release with all enriched data
     created_release = await releases_collection.find_one({"release_number": release_number})
@@ -565,6 +574,128 @@ async def get_release_tickets(
         })
 
     return result
+
+
+@router.post("/{release_id}/tickets", response_model=ReleaseOut)
+async def add_release_tickets(
+    project_id: int,
+    release_id: int,
+    payload: ReleaseTicketsAdd,
+    db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    """Add tickets to a release that already exists.
+
+    Adds only; tickets already in the release are left as they are, so two people
+    adding at once never undo each other (unlike replacing the whole list).
+    """
+    has_access = await verify_project_access(
+        project_id=project_id,
+        user_id=current_user.id,
+        db=db,
+        user_role=current_user.role,
+        user_email=current_user.email,
+    )
+    if not has_access:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You don't have access to this project"
+        )
+
+    release = await db["releases"].find_one({"release_number": release_id, "project_id": project_id})
+    if not release:
+        raise HTTPException(status_code=404, detail="Release not found")
+
+    release_tickets_collection = db["release_tickets"]
+    tickets_collection = db["tickets"]
+
+    wanted = list(dict.fromkeys(payload.ticket_ids))
+    real = {
+        row["ticket_number"]
+        async for row in tickets_collection.find(
+            {"project_id": project_id, "ticket_number": {"$in": wanted}}, {"ticket_number": 1}
+        )
+    }
+    if len(real) != len(wanted):
+        raise HTTPException(status_code=404, detail="Some of those tickets were not found in this project")
+
+    already = {
+        row["ticket_id"]
+        async for row in release_tickets_collection.find(
+            {"release_id": release_id, "project_id": project_id, "ticket_id": {"$in": wanted}}, {"ticket_id": 1}
+        )
+    }
+    now = datetime.now(timezone.utc)
+    fresh = [
+        {
+            "release_id": release_id,
+            "project_id": project_id,
+            "ticket_id": ticket_id,
+            "added_at": now,
+            "added_by_email": current_user.email,
+        }
+        for ticket_id in wanted
+        if ticket_id not in already
+    ]
+    if fresh:
+        await release_tickets_collection.insert_many(fresh)
+        for row in fresh:
+            await _add_history(
+                db, project_id, row["ticket_id"], "release", None, _release_label(release), current_user.id
+            )
+        await db["releases"].update_one(
+            {"release_number": release_id, "project_id": project_id}, {"$set": {"updated_at": now}}
+        )
+
+    return await get_release_dict(
+        release, project_id, release_tickets_collection,
+        tickets_collection, db["ticket_statuses"], db["users"]
+    )
+
+
+@router.delete("/{release_id}/tickets/{ticket_id}", response_model=ReleaseOut)
+async def remove_release_ticket(
+    project_id: int,
+    release_id: int,
+    ticket_id: int,
+    db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    """Take one ticket out of a release. The ticket itself is untouched."""
+    has_access = await verify_project_access(
+        project_id=project_id,
+        user_id=current_user.id,
+        db=db,
+        user_role=current_user.role,
+        user_email=current_user.email,
+    )
+    if not has_access:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You don't have access to this project"
+        )
+
+    release = await db["releases"].find_one({"release_number": release_id, "project_id": project_id})
+    if not release:
+        raise HTTPException(status_code=404, detail="Release not found")
+
+    release_tickets_collection = db["release_tickets"]
+    removed = await release_tickets_collection.delete_many(
+        {"release_id": release_id, "project_id": project_id, "ticket_id": ticket_id}
+    )
+    if removed.deleted_count:
+        await db["releases"].update_one(
+            {"release_number": release_id, "project_id": project_id},
+            {"$set": {"updated_at": datetime.now(timezone.utc)}},
+        )
+        await _add_history(
+            db, project_id, ticket_id, "release", _release_label(release), None, current_user.id
+        )
+
+    return await get_release_dict(
+        release, project_id, release_tickets_collection,
+        db["tickets"], db["ticket_statuses"], db["users"]
+    )
 
 
 @router.post("/{release_id}/deployments", response_model=ReleaseOut, status_code=status.HTTP_201_CREATED)

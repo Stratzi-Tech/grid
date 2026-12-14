@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getRelease, getReleaseTickets, updateRelease, deleteRelease, createDeployment, Release, ReleaseTicket, DeploymentCreateData } from '@/lib/api/releases';
+import { getRelease, getReleaseTickets, addReleaseTickets, removeReleaseTicket, updateRelease, deleteRelease, createDeployment, Release, ReleaseTicket, DeploymentCreateData } from '@/lib/api/releases';
 import { Tab } from './constants';
 
 interface UseReleaseDetailParams {
@@ -24,6 +24,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
   const [selectedTicketId, setSelectedTicketId] = useState<number | null>(null);
   const [isTicketDetailModalOpen, setIsTicketDetailModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isAddTicketsOpen, setIsAddTicketsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [isDeploymentModalOpen, setIsDeploymentModalOpen] = useState(false);
   const [deploymentFormData, setDeploymentFormData] = useState<DeploymentCreateData>({
@@ -46,7 +47,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isEditMode && !isDeploymentModalOpen) {
+      if (e.key === 'Escape' && !isEditMode && !isDeploymentModalOpen && !isAddTicketsOpen) {
         onClose();
       }
     };
@@ -57,7 +58,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
         document.removeEventListener('keydown', handleEscape);
       };
     }
-  }, [isOpen, isEditMode, isDeploymentModalOpen, onClose]);
+  }, [isOpen, isEditMode, isDeploymentModalOpen, isAddTicketsOpen, onClose]);
 
   useEffect(() => {
     if (isOpen && releaseId) {
@@ -141,6 +142,36 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
       loadTickets();
     }
     onReleaseUpdated?.();
+  };
+
+  // After the set of tickets changes: the count, and the list if it is on screen.
+  const refreshAfterTicketChange = async () => {
+    await loadRelease();
+    if (showTickets) await loadTickets();
+    onReleaseUpdated?.();
+  };
+
+  // Throws on failure so the dialog can show the reason beside the picker; setting `error`
+  // here would replace the whole modal with the message.
+  const handleAddTickets = async (ticketIds: number[]) => {
+    await addReleaseTickets(projectId, releaseId, ticketIds);
+    // Show what was just added rather than leaving the list collapsed.
+    if (!showTickets) setShowTickets(true);
+    await loadRelease();
+    await loadTickets();
+    onReleaseUpdated?.();
+  };
+
+  // The picker hides tickets already in the release, so it needs that list even when collapsed.
+  const openAddTickets = () => {
+    void loadTickets();
+    setIsAddTicketsOpen(true);
+  };
+  const releaseTicketIds = new Set(tickets.map((ticket) => ticket.id));
+
+  const handleRemoveTicket = async (ticketId: number) => {
+    await removeReleaseTicket(projectId, releaseId, ticketId);
+    await refreshAfterTicketChange();
   };
 
   const handleStatusChange = async (newStatus: string) => {
@@ -275,6 +306,12 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
     selectedTicketId,
     isTicketDetailModalOpen,
     isEditMode,
+    isAddTicketsOpen,
+    setIsAddTicketsOpen,
+    openAddTickets,
+    releaseTicketIds,
+    handleAddTickets,
+    handleRemoveTicket,
     activeTab,
     setActiveTab,
     isDeploymentModalOpen,

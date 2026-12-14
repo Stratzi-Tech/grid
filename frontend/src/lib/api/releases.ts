@@ -154,6 +154,19 @@ export async function getReleaseTickets(projectId: number, releaseId: number): P
   return apiGet<ReleaseTicket[]>(`/projects/${projectId}/releases/${releaseId}/tickets`);
 }
 
+/** Adds to the release; tickets already in it are left alone. */
+export async function addReleaseTickets(projectId: number, releaseId: number, ticketIds: number[]): Promise<Release> {
+  return apiPost<{ ticket_ids: number[] }, Release>(
+    `/projects/${projectId}/releases/${releaseId}/tickets`,
+    { ticket_ids: ticketIds }
+  );
+}
+
+/** Takes the ticket out of the release only; the ticket itself is untouched. */
+export async function removeReleaseTicket(projectId: number, releaseId: number, ticketId: number): Promise<void> {
+  return apiDelete(`/projects/${projectId}/releases/${releaseId}/tickets/${ticketId}`);
+}
+
 export async function createDeployment(
   projectId: number,
   releaseId: number,
