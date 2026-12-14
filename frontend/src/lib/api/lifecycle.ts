@@ -34,6 +34,11 @@ export interface LifecycleStage {
   /** So a card can show there is something to read without loading it. */
   remark_count: number;
   attachment_count: number;
+  /** Where the stage's modules stand. The stage's own state is read off these. */
+  modules_total: number;
+  modules_in_progress: number;
+  modules_done: number;
+  modules_blocked: number;
 }
 
 export interface StageRemark {
@@ -174,6 +179,10 @@ export interface StageDraft {
 
 /** Fields left out are unchanged; `clear` empties a field. */
 export interface StagePatch {
+  /**
+   * Only 'blocked' and 'skipped' are set by hand. 'not_started' releases one of those
+   * back to its modules; 'in_progress' and 'done' follow the modules and are refused.
+   */
   state?: StageState;
   /** The whole list, not a delta: send what the stage should end up with. */
   assignees?: string[];
@@ -239,10 +248,6 @@ export const lifecycleAPI = {
 
   updateStage: (projectId: number, stageKey: string, patch: StagePatch) =>
     apiPatch<StagePatch, Lifecycle>(`${base(projectId)}/stages/${encodeURIComponent(stageKey)}`, patch, { signal: withTimeout() }),
-
-  /** Finishes `stageKey` and starts the next stage still to be done, in one write. */
-  advance: (projectId: number, stageKey: string) =>
-    apiPost<{ stage_key: string }, Lifecycle>(`${base(projectId)}/advance`, { stage_key: stageKey }, { signal: withTimeout() }),
 
   replaceFlow: (projectId: number, stages: StageDraft[]) =>
     apiPut<{ stages: StageDraft[] }, Lifecycle>(`${base(projectId)}/flow`, { stages }, { signal: withTimeout() }),

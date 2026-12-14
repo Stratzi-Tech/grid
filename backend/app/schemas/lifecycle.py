@@ -66,6 +66,11 @@ class StageOut(BaseModel):
     # So a card can show there is something to read without loading it.
     remark_count: int = 0
     attachment_count: int = 0
+    # Where the stage's modules stand. The stage's own state is read off these.
+    modules_total: int = 0
+    modules_in_progress: int = 0
+    modules_done: int = 0
+    modules_blocked: int = 0
 
 
 TeamStatus = Literal["not_started", "in_progress", "done", "blocked"]

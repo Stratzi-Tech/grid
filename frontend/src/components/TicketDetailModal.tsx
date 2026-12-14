@@ -169,6 +169,7 @@ export default function TicketDetailModal({
     statusMenuRef,
     statuses,
     subtaskRefreshKey,
+    commentsRefreshKey,
     ticket,
     toast,
     uploading,
@@ -441,6 +442,7 @@ export default function TicketDetailModal({
                   projectId={projectId}
                   ticketId={ticketId}
                   history={history}
+                  commentsRefreshKey={commentsRefreshKey}
                 />
               </div>
 

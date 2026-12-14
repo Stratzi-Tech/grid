@@ -139,6 +139,9 @@ export function useTicketDetail({
   // Bumped whenever a nested subtask modal reports a change, so SubtaskList (which
   // owns its own fetched state) re-fetches and reflects edits made inside that modal.
   const [subtaskRefreshKey, setSubtaskRefreshKey] = useState(0);
+  // Bumped when a comment is added outside TicketComments (the evidence prompt on a status
+  // move), so the comments panel — which owns its own fetched list — re-fetches and shows it.
+  const [commentsRefreshKey, setCommentsRefreshKey] = useState(0);
   const [parentTicket, setParentTicket] = useState<Ticket | null>(null);
 
   // Refs for dropdown click-outside handling
@@ -509,6 +512,7 @@ export function useTicketDetail({
       // Add the comment first so it counts as evidence when the status update runs.
       if (extra?.comment?.trim()) {
         await ticketsAPI.addComment(projectId, ticketId, extra.comment.trim());
+        setCommentsRefreshKey((k) => k + 1);
       }
       const updates: TicketUpdateData = { status_id: newStatusId };
       if (extra?.mergeRequestUrl?.trim()) {
@@ -1053,6 +1057,7 @@ export function useTicketDetail({
     statusMenuRef,
     statuses,
     subtaskRefreshKey,
+    commentsRefreshKey,
     ticket,
     toast,
     uploading,

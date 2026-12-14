@@ -27,7 +27,7 @@ from ...schemas.lifecycle import (
     StageModuleUpdate,
     normalize_team,
 )
-from ...services.project_lifecycle import MODULES, STAGE_MODULES, get_or_create, record_event
+from ...services.project_lifecycle import MODULES, STAGE_MODULES, get_or_create, record_event, sync_stage_states
 from ...services.standup_time import ist_today
 from ...services.status_category import categorize_status
 
@@ -82,6 +82,9 @@ def _ticket_out(ticket: dict, statuses: Dict[int, str]) -> StageModuleTicketOut:
 
 
 async def _listing(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, user: CurrentUser) -> StageModulesOut:
+    # Every change to a module comes back through here, so this is where the stages
+    # follow it: a stage's state is read off its modules, and the change is credited to who made it.
+    await sync_stage_states(db, project_id, user.email)
     stages = await _stages(db, project_id)
     stage = next((item for item in stages if item["key"] == stage_key), None)
     label = stage_team(stage) if stage else None

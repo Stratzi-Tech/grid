@@ -252,19 +252,9 @@ export default function ProjectLifecyclePage() {
 
   const changeStage = (stage: LifecycleStage, patch: StagePatch) =>
     run(() => lifecycleAPI.updateStage(projectId, stage.key, patch), {
-      success: patch.state ? `${stage.name} is now ${patch.state.replace('_', ' ')}` : undefined,
+      success: patch.state === 'blocked' || patch.state === 'skipped' ? `${stage.name} is now ${patch.state}` : patch.state === 'not_started' ? `${stage.name} released` : undefined,
       failure: `Couldn't update ${stage.name}. Try again.`,
     });
-
-  /** Finish the stage in hand and start the next one, in a single request. */
-  const advance = (stage: LifecycleStage) => {
-    const following = stages.slice(stages.findIndex((item) => item.key === stage.key) + 1)
-      .find((item) => item.state !== 'done' && item.state !== 'skipped');
-    return run(() => lifecycleAPI.advance(projectId, stage.key), {
-      success: following ? `${stage.name} done. ${following.name} is now in progress.` : `${stage.name} done. Every stage is complete.`,
-      failure: `Couldn't move on from ${stage.name}. Try again.`,
-    });
-  };
 
   /**
    * The record calls answer with the stage's remaining remarks and documents, so
@@ -370,8 +360,6 @@ export default function ProjectLifecyclePage() {
           momentum={momentum}
           selectedKey={selected?.key ?? null}
           onSelectStage={(stage) => setSelectedKey(stage.key)}
-          onAdvance={advance}
-          onStart={(stage) => changeStage(stage, { state: 'in_progress' })}
           onEditFlow={() => setFlowOpen(true)}
           disabled={saving}
         />
@@ -387,8 +375,6 @@ export default function ProjectLifecyclePage() {
               members={members}
               onSelect={openStage}
               onAssign={(stage, emails) => changeStage(stage, emails.length ? { assignees: emails } : { clear: ['assignees'] })}
-              onStateChange={(stage, state) => changeStage(stage, { state })}
-              onAdvance={advance}
             />
           </div>
 

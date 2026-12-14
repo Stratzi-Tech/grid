@@ -13,10 +13,12 @@ interface ActivityTabsProps {
   projectId: number;
   ticketId: number;
   history: TicketHistory[];
+  /** Bumped when a comment is added outside the comments panel, so it re-fetches. */
+  commentsRefreshKey?: number;
 }
 
 /** The ticket's Activity area: tab bar plus the Comments and History panels. */
-export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, history }: ActivityTabsProps) {
+export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, history, commentsRefreshKey }: ActivityTabsProps) {
   return (
                 <div>
                   <h4
@@ -89,6 +91,7 @@ export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, his
                     <TicketComments
                       projectId={projectId}
                       ticketId={ticketId}
+                      refreshKey={commentsRefreshKey}
                     />
                   )}
 

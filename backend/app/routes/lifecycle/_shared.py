@@ -62,10 +62,14 @@ from ...services.project_lifecycle import (
     REMARKS,
     STAGE_MODULES,
     apply_state,
+    counts_for,
     days_in_stage,
+    derived_state,
     get_or_create,
     new_stage,
     record_event,
+    stage_module_counts,
+    sync_stage_states,
 )
 from ...services.standup_time import ist_today, to_ist_date
 from ..tickets import verify_project_access
@@ -218,10 +222,16 @@ def _stage_out(
     today: date,
     remarks: Optional[Dict[str, int]] = None,
     attachments: Optional[Dict[str, int]] = None,
+    module_counts: Optional[Dict[str, Dict[str, int]]] = None,
 ) -> StageOut:
     target = _as_date(stage.get("target_date"))
     people = stage_assignees(stage)
+    tally = counts_for(module_counts, stage["key"]) if module_counts else {}
     return StageOut(
+        modules_total=tally.get("total", 0),
+        modules_in_progress=tally.get("in_progress", 0),
+        modules_done=tally.get("done", 0),
+        modules_blocked=tally.get("blocked", 0),
         remark_count=(remarks or {}).get(stage["key"], 0),
         attachment_count=(attachments or {}).get(stage["key"], 0),
         key=stage["key"],
@@ -374,8 +384,12 @@ def _summary(stages: List[dict], modules: List[ModuleOut]) -> LifecycleSummary:
     )
 
 
-async def _lifecycle_response(db: AsyncIOMotorDatabase, project_id: int, project: dict) -> LifecycleOut:
+async def _lifecycle_response(db: AsyncIOMotorDatabase, project_id: int, project: dict, actor: Optional[str] = None) -> LifecycleOut:
     lifecycle = await get_or_create(db, project_id)
+    # Stage states follow their modules; settle them before anything is read back.
+    if await sync_stage_states(db, project_id, actor or "system"):
+        lifecycle = await get_or_create(db, project_id)
+    module_counts = await stage_module_counts(db, project_id)
     stages = sorted(lifecycle.get("stages") or [], key=lambda stage: stage.get("position", 0))
     modules = await db[MODULES].find({"project_id": project_id}).sort([("position", 1), ("module_number", 1)]).to_list(length=None)
 
@@ -404,7 +418,7 @@ async def _lifecycle_response(db: AsyncIOMotorDatabase, project_id: int, project
         project_id=project_id,
         project_name=project.get("name") or "",
         project_key=project.get("key") or "",
-        stages=[_stage_out(stage, names, today, remark_counts, attachment_counts) for stage in stages],
+        stages=[_stage_out(stage, names, today, remark_counts, attachment_counts, module_counts) for stage in stages],
         current_stage=current,
         modules=shown,
         summary=_summary(stages, shown),
@@ -600,6 +614,10 @@ __all__ = [
     "_module_out",
     "_rollup",
     "stage_team",
+    "counts_for",
+    "derived_state",
+    "stage_module_counts",
+    "sync_stage_states",
     "_team_progress",
     "can_edit_team_modules",
     "_summary",

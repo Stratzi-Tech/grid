@@ -4,7 +4,8 @@ import React, { useEffect, useId, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import type { LifecycleStage, StagePatch } from '@/lib/api/lifecycle';
 import { AssigneePicker, type MemberOption } from './AssigneePicker';
-import { C, RADIUS, STATE_ORDER, STATE_STYLE, dayCount, space } from './tokens';
+import { StateChip } from './JourneyTrack';
+import { C, RADIUS, STATE_STYLE, dayCount, space } from './tokens';
 
 export type { MemberOption };
 
@@ -32,6 +33,7 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
   // A different stage (or someone else's edit) replaces what's in the box.
   useEffect(() => setNote(stage.note ?? ''), [stage.key, stage.note]);
 
+  const manual = stage.state === 'blocked' || stage.state === 'skipped';
   const noteChanged = note.trim() !== (stage.note ?? '').trim();
 
   return (
@@ -43,8 +45,21 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
 
         <div>
           <span style={FIELD_LABEL}>Where it stands</span>
-          <div className="lc-states" role="group" aria-label={`Stage of ${stage.name}`}>
-            {STATE_ORDER.map((state) => {
+          <div style={{ display: 'flex', alignItems: 'center', gap: space(1.5), flexWrap: 'wrap' }}>
+            <StateChip state={stage.state} />
+            <span style={{ fontSize: 13, color: C.textSubtle, fontVariantNumeric: 'tabular-nums' }}>
+              {stage.modules_total === 0
+                ? 'No modules in this stage'
+                : `${stage.modules_done}/${stage.modules_total} modules done`}
+            </span>
+          </div>
+          <p style={{ margin: `${space(1)}px 0`, fontSize: 12, color: C.textMuted, lineHeight: 1.5 }}>
+            {manual
+              ? 'Set by hand. Release it to let its modules decide again.'
+              : 'Starts when its first module starts, and finishes when every module is done.'}
+          </p>
+          <div className="lc-states" role="group" aria-label={`Flag ${stage.name}`}>
+            {(['blocked', 'skipped'] as const).map((state) => {
               const style = STATE_STYLE[state];
               const active = stage.state === state;
               return (
@@ -54,7 +69,8 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
                   className="lc-state-opt"
                   aria-pressed={active}
                   disabled={saving}
-                  onClick={() => !active && onChange({ state })}
+                  title={active ? `Release ${stage.name} from ${style.label.toLowerCase()}` : `Mark ${stage.name} ${style.label.toLowerCase()}`}
+                  onClick={() => onChange({ state: active ? 'not_started' : state })}
                 >
                   <span className="lc-state-swatch" style={{ background: style.dot }} aria-hidden />
                   {style.label}

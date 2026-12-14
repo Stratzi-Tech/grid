@@ -14,9 +14,11 @@ interface TicketCommentsProps {
   projectId: number;
   ticketId: number;
   onCommentAdded?: () => void;
+  /** Bump to re-fetch when a comment was added from outside this component (e.g. the status-move evidence prompt). */
+  refreshKey?: number;
 }
 
-export default function TicketComments({ projectId, ticketId, onCommentAdded }: TicketCommentsProps) {
+export default function TicketComments({ projectId, ticketId, onCommentAdded, refreshKey = 0 }: TicketCommentsProps) {
   const { user } = useAuth();
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [newComment, setNewComment] = useState('');
@@ -27,12 +29,13 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded }: 
   const [editContent, setEditContent] = useState('');
 
   useEffect(() => {
-    loadComments();
-  }, [projectId, ticketId]);
+    // The first load shows the spinner; refreshKey-driven reloads are silent so the list doesn't flash.
+    loadComments(refreshKey === 0);
+  }, [projectId, ticketId, refreshKey]);
 
-  const loadComments = async () => {
+  const loadComments = async (showSpinner = true) => {
     try {
-      setLoading(true);
+      if (showSpinner) setLoading(true);
       setError(null);
       const fetchedComments = await ticketsAPI.getComments(projectId, ticketId);
       setComments(fetchedComments);
