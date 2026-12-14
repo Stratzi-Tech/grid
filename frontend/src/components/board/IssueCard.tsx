@@ -1,5 +1,6 @@
 'use client';
 
+import { readableTextColor } from '../../lib/labelColors';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -496,7 +497,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               key={label.id}
               style={{
                 backgroundColor: label.color || '#E4E6EA',
-                color: '#172B4D',
+                color: readableTextColor(label.color),
                 fontSize: '11px',
                 fontWeight: 600,
                 padding: '2px 8px',

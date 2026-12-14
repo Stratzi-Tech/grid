@@ -10,7 +10,6 @@ import { useProjectContext } from '../../../../../hooks/useProjectContext';
 const tabs = [
   { id: 'general', label: 'General' },
   { id: 'workflow', label: 'Workflow' },
-  { id: 'labels', label: 'Labels' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'reports', label: 'Reports' },
 ];

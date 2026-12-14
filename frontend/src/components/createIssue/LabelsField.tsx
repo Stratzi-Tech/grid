@@ -1,35 +1,30 @@
+import { readableTextColor } from '../../lib/labelColors';
 import React from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
-import { ButtonCore } from '../ui';
+import { LabelMenu } from '../labels/LabelMenu';
 import { Label } from '../../lib/api/settings';
 
 interface LabelsFieldProps {
   labels: Label[];
   selectedLabelIds: number[];
   setSelectedLabelIds: React.Dispatch<React.SetStateAction<number[]>>;
-  creatingNewLabel: boolean;
-  setCreatingNewLabel: React.Dispatch<React.SetStateAction<boolean>>;
-  newLabelName: string;
-  setNewLabelName: React.Dispatch<React.SetStateAction<string>>;
-  newLabelColor: string;
-  setNewLabelColor: React.Dispatch<React.SetStateAction<string>>;
+  projectId: number;
+  setLabels: React.Dispatch<React.SetStateAction<Label[]>>;
   showLabelsDropdown: boolean;
   setShowLabelsDropdown: React.Dispatch<React.SetStateAction<boolean>>;
   labelsDropdownRef: React.RefObject<HTMLDivElement | null>;
-  handleCreateLabel: () => void;
   setShowTypeDropdown: React.Dispatch<React.SetStateAction<boolean>>;
   setShowPriorityDropdown: React.Dispatch<React.SetStateAction<boolean>>;
   setShowAssigneeDropdown: React.Dispatch<React.SetStateAction<boolean>>;
   setShowEpicDropdown: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
-/** Labels multi-select for the create-issue form, with inline "create label". */
+/** Labels multi-select for the create-issue form, with search, create-on-the-fly and inline edit/delete. */
 export function LabelsField({
   labels, selectedLabelIds, setSelectedLabelIds,
-  creatingNewLabel, setCreatingNewLabel, newLabelName, setNewLabelName,
-  newLabelColor, setNewLabelColor, showLabelsDropdown, setShowLabelsDropdown,
-  labelsDropdownRef, handleCreateLabel,
+  projectId, setLabels, showLabelsDropdown, setShowLabelsDropdown,
+  labelsDropdownRef,
   setShowTypeDropdown, setShowPriorityDropdown, setShowAssigneeDropdown, setShowEpicDropdown,
 }: LabelsFieldProps) {
   return (
@@ -98,7 +93,7 @@ export function LabelsField({
                           border: '1px solid rgba(0,0,0,0.06)',
                           backgroundColor: label.color || '#f3f4f6',
                           fontSize: 12,
-                          color: '#0a0a0a',
+                          color: readableTextColor(label.color),
                           maxWidth: '100%',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -130,189 +125,24 @@ export function LabelsField({
                   overflowY: 'auto',
                 }}
               >
-                {labels.map((label) => {
-                  const isSelected = selectedLabelIds.includes(label.id);
-                  return (
-                    <button
-                      key={label.id}
-                      onClick={() => {
-                        setSelectedLabelIds((prev) =>
-                          isSelected
-                            ? prev.filter((id) => id !== label.id)
-                            : [...prev, label.id],
-                        );
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '10px 12px',
-                        backgroundColor: isSelected ? 'rgba(248,250,252,0.8)' : 'white',
-                        border: 'none',
-                        borderBottom: '1px solid rgba(0,0,0,0.04)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        cursor: 'pointer',
-                        fontSize: 14,
-                        fontFamily: tokens.fontFamily.sans,
-                        color: '#0a0a0a',
-                        textAlign: 'left',
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isSelected) {
-                          e.currentTarget.style.backgroundColor = 'rgba(248,250,252,0.6)';
-                        }
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!isSelected) {
-                          e.currentTarget.style.backgroundColor = 'white';
-                        }
-                      }}
-                    >
-                      {isSelected && <Check size={14} />}
-                      <span
-                        style={{
-                          width: 10,
-                          height: 10,
-                          borderRadius: '50%',
-                          backgroundColor: label.color || '#6b7280',
-                          flexShrink: 0,
-                        }}
-                      />
-                      <span>{label.name}</span>
-                    </button>
-                  );
-                })}
-
-                {/* Create New Label Section */}
-                {!creatingNewLabel && (
-                  <button
-                    onClick={() => setCreatingNewLabel(true)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      backgroundColor: 'white',
-                      border: 'none',
-                      borderTop: labels.length > 0 ? '1px solid rgba(0,0,0,0.06)' : 'none',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      cursor: 'pointer',
-                      fontSize: 14,
-                      fontFamily: tokens.fontFamily.sans,
-                      color: tokens.colors.primary[600],
-                      textAlign: 'left',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = 'rgba(248,250,252,0.6)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'white';
-                    }}
-                  >
-                    <span style={{ fontSize: 18, lineHeight: 1 }}>+</span>
-                    <span>Create new label</span>
-                  </button>
-                )}
-
-                {creatingNewLabel && (
-                  <div
-                    style={{
-                      padding: 12,
-                      borderTop: labels.length > 0 ? '1px solid rgba(0,0,0,0.06)' : 'none',
-                      backgroundColor: '#f9fafb',
-                    }}
-                  >
-                    <div style={{ marginBottom: 8 }}>
-                      <input
-                        type="text"
-                        placeholder="Label name"
-                        value={newLabelName}
-                        onChange={(e) => setNewLabelName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            handleCreateLabel();
-                          } else if (e.key === 'Escape') {
-                            setCreatingNewLabel(false);
-                            setNewLabelName('');
-                            setNewLabelColor('#3b82f6');
-                          }
-                        }}
-                        autoFocus
-                        style={{
-                          width: '100%',
-                          padding: '8px 10px',
-                          border: '1px solid rgba(0,0,0,0.1)',
-                          borderRadius: 6,
-                          fontSize: 14,
-                          fontFamily: tokens.fontFamily.sans,
-                          outline: 'none',
-                        }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <label
-                        style={{
-                          fontSize: 13,
-                          color: tokens.colors.neutral[600],
-                          fontFamily: tokens.fontFamily.sans,
-                        }}
-                      >
-                        Color:
-                      </label>
-                      <input
-                        type="color"
-                        value={newLabelColor}
-                        onChange={(e) => setNewLabelColor(e.target.value)}
-                        style={{
-                          width: 40,
-                          height: 28,
-                          border: '1px solid rgba(0,0,0,0.1)',
-                          borderRadius: 4,
-                          cursor: 'pointer',
-                        }}
-                      />
-                      <div
-                        style={{
-                          flex: 1,
-                          height: 28,
-                          backgroundColor: newLabelColor,
-                          borderRadius: 4,
-                          border: '1px solid rgba(0,0,0,0.1)',
-                        }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <ButtonCore variant="primary" size="sm" onClick={handleCreateLabel} disabled={!newLabelName.trim()} style={{ flex: 1 }}>
-                        Create
-                      </ButtonCore>
-                      <ButtonCore
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => {
-                          setCreatingNewLabel(false);
-                          setNewLabelName('');
-                          setNewLabelColor('#3b82f6');
-                        }}
-                        style={{ flex: 1 }}
-                      >
-                        Cancel
-                      </ButtonCore>
-                    </div>
-                  </div>
-                )}
-
-                {labels.length === 0 && !creatingNewLabel && (
-                  <div
-                    style={{
-                      padding: '10px 12px',
-                      fontSize: 13,
-                      color: tokens.colors.semantic.text.tertiary,
-                      textAlign: 'center',
-                    }}
-                  >
-                    No labels yet.
-                  </div>
-                )}
+                <LabelMenu
+                  projectId={projectId}
+                  labels={labels}
+                  selectedIds={selectedLabelIds}
+                  onToggle={(id) =>
+                    setSelectedLabelIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+                  }
+                  onDone={() => setShowLabelsDropdown(false)}
+                  onCreated={(label) => {
+                    setLabels((prev) => [...prev, label]);
+                    setSelectedLabelIds((prev) => [...prev, label.id]);
+                  }}
+                  onUpdated={(label) => setLabels((prev) => prev.map((l) => (l.id === label.id ? label : l)))}
+                  onDeleted={(id) => {
+                    setLabels((prev) => prev.filter((l) => l.id !== id));
+                    setSelectedLabelIds((prev) => prev.filter((x) => x !== id));
+                  }}
+                />
               </div>
             )}
           </div>

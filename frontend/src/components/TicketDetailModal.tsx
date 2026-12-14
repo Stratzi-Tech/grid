@@ -103,6 +103,7 @@ export default function TicketDetailModal({
     isMember,
     issueLinks,
     labels,
+    setLabels,
     linkSearchLoading,
     linkSearchQuery,
     linkSearchResults,
@@ -455,6 +456,7 @@ export default function TicketDetailModal({
                   user={user}
                   members={members}
                   labels={labels}
+                  setLabels={setLabels}
                   epics={epics}
                   sprints={sprints}
                   editAssigneeId={editAssigneeId}

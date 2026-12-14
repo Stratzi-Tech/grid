@@ -66,7 +66,6 @@ export default function CreateIssueModal({
     assigneeSearchTerm,
     availableSkills,
     chosenParent,
-    creatingNewLabel,
     description,
     detailsSummary,
     dueDate,
@@ -78,7 +77,6 @@ export default function CreateIssueModal({
     files,
     filteredMembers,
     getFileIcon,
-    handleCreateLabel,
     handleFileSelect,
     handleProjectChange,
     handleSubmit,
@@ -90,8 +88,6 @@ export default function CreateIssueModal({
     loadingParents,
     loadingRecommendations,
     members,
-    newLabelColor,
-    newLabelName,
     parentCursor,
     parentDropdownRef,
     parentId,
@@ -114,18 +110,16 @@ export default function CreateIssueModal({
     setAssigneeId,
     setAssigneeSearchTerm,
     setChosenParent,
-    setCreatingNewLabel,
     setDescription,
     setDueDate,
     setEpicId,
     setFiles,
-    setNewLabelColor,
-    setNewLabelName,
     setParentId,
     setParentSearch,
     setPriority,
     setRelatedTicketId,
     setSelectedDisciplines,
+    setLabels,
     setSelectedLabelIds,
     setSelectedSkillFilters,
     setShowAssigneeDropdown,
@@ -395,6 +389,7 @@ export default function CreateIssueModal({
           </label>
           <input
             type="text"
+            autoFocus
             placeholder="Brief description of the issue"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -507,12 +502,6 @@ export default function CreateIssueModal({
           labels={labels}
           selectedLabelIds={selectedLabelIds}
           setSelectedLabelIds={setSelectedLabelIds}
-          creatingNewLabel={creatingNewLabel}
-          setCreatingNewLabel={setCreatingNewLabel}
-          newLabelName={newLabelName}
-          setNewLabelName={setNewLabelName}
-          newLabelColor={newLabelColor}
-          setNewLabelColor={setNewLabelColor}
           showPriorityDropdown={showPriorityDropdown}
           setShowPriorityDropdown={setShowPriorityDropdown}
           showAssigneeDropdown={showAssigneeDropdown}
@@ -534,7 +523,8 @@ export default function CreateIssueModal({
           assigneeDropdownRef={assigneeDropdownRef}
           epicDropdownRef={epicDropdownRef}
           labelsDropdownRef={labelsDropdownRef}
-          handleCreateLabel={handleCreateLabel}
+          projectId={activeProjectId}
+          setLabels={setLabels}
           setShowTypeDropdown={setShowTypeDropdown}
           setShowParentDropdown={setShowParentDropdown}
           setShowSprintDropdown={setShowSprintDropdown}

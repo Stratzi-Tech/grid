@@ -6,6 +6,23 @@ from typing import Any, Optional
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 
+def _as_dt(value: Any) -> Optional[datetime]:
+    """Coerce a stored date (datetime or ISO string) to an aware UTC datetime."""
+    if not value:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                value = datetime.strptime(value.strip()[:10], "%Y-%m-%d")
+            except ValueError:
+                return None
+    if not isinstance(value, datetime):
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 async def get_project_report(db: AsyncIOMotorDatabase, project_id: int) -> dict[str, Any]:
     """Compute all metrics for a project and return a structured report."""
     now = datetime.now(timezone.utc)
@@ -16,6 +33,9 @@ async def get_project_report(db: AsyncIOMotorDatabase, project_id: int) -> dict[
     # Raw ticket data
     # -----------------------------------------------------------------------
     all_tickets = await db["tickets"].find({"project_id": project_id}).to_list(length=None)
+    for _t in all_tickets:
+        for _k in ("created_at", "updated_at", "due_date"):
+            _t[_k] = _as_dt(_t.get(_k))
     statuses = await db["ticket_statuses"].find({"project_id": project_id}).to_list(length=None)
     members = await db["project_members"].find({"project_id": project_id, "active": True}).to_list(length=None)
 

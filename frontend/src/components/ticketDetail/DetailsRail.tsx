@@ -23,6 +23,7 @@ interface DetailsRailProps {
   user: { id: number } | null;
   members: ProjectMember[];
   labels: Label[];
+  setLabels: React.Dispatch<React.SetStateAction<Label[]>>;
   epics: EpicListItem[];
   sprints: Sprint[];
   editAssigneeId: number | null;
@@ -47,7 +48,7 @@ interface DetailsRailProps {
  *  merge-request field, each editable in place. */
 export function DetailsRail({
   ticket, projectId, ticketId, isAdmin, isMember, user,
-  members, labels, epics, sprints,
+  members, labels, setLabels, epics, sprints,
   editAssigneeId, setEditAssigneeId, editLabelIds, setEditLabelIds,
   editEpicId, setEditEpicId, editSprintId, setEditSprintId,
   editDueDate, setEditDueDate, editMergeRequestUrl, setEditMergeRequestUrl,
@@ -188,12 +189,14 @@ export function DetailsRail({
                   <DetailRow label="Labels" align="flex-start">
                     {(isAdmin || isMember) ? (
                       <LabelPicker
+                        projectId={projectId}
                         labels={labels}
+                        onLabelsChange={setLabels}
                         selectedIds={editLabelIds}
-                        onChange={(next) => {
+                        onChange={(next, knownLabels = labels) => {
                           setEditLabelIds(next);
                           const labelNames = next
-                            .map((id) => labels.find((l) => l.id === id)?.name)
+                            .map((id) => knownLabels.find((l) => l.id === id)?.name)
                             .filter((n): n is string => n !== undefined);
                           saveFieldDirectly({ labels: labelNames });
                         }}

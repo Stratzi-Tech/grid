@@ -111,9 +111,6 @@ export function useCreateIssue({
   const [chosenParent, setChosenParent] = useState<{ id: number; key: string } | null>(null);
   const [labels, setLabels] = useState<Label[]>([]);
   const [selectedLabelIds, setSelectedLabelIds] = useState<number[]>([]);
-  const [creatingNewLabel, setCreatingNewLabel] = useState(false);
-  const [newLabelName, setNewLabelName] = useState('');
-  const [newLabelColor, setNewLabelColor] = useState('#3b82f6');
 
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
   const [showPriorityDropdown, setShowPriorityDropdown] = useState(false);
@@ -565,46 +562,6 @@ export function useCreateIssue({
     return <File size={16} />;
   };
 
-  // Handle creating a new label
-  const handleCreateLabel = async () => {
-    const trimmedName = newLabelName.trim();
-
-    // Validate: name must not be empty
-    if (!trimmedName) {
-      setError('Label name cannot be empty');
-      return;
-    }
-
-    // Validate: check for duplicates (case-insensitive)
-    const isDuplicate = labels.some(
-      label => label.name.toLowerCase() === trimmedName.toLowerCase()
-    );
-    if (isDuplicate) {
-      setError('A label with this name already exists');
-      return;
-    }
-
-    try {
-      const newLabel = await labelsAPI.createLabel(activeProjectId, {
-        name: trimmedName,
-        color: newLabelColor,
-      });
-
-      // Add new label to the list and select it
-      setLabels(prev => [...prev, newLabel]);
-      setSelectedLabelIds(prev => [...prev, newLabel.id]);
-
-      // Reset form
-      setNewLabelName('');
-      setNewLabelColor('#3b82f6');
-      setCreatingNewLabel(false);
-      setError(null); // Clear any previous errors
-    } catch (err) {
-      console.error('Failed to create label:', err);
-      setError('Failed to create label. Please try again.');
-    }
-  };
-
   // Fetch developer recommendations based on title and description
   const fetchRecommendations = async () => {
     if (!title.trim() || title.trim().length < 5) {
@@ -872,7 +829,6 @@ export function useCreateIssue({
     assigneeSearchTerm,
     availableSkills,
     chosenParent,
-    creatingNewLabel,
     description,
     detailsSummary,
     dueDate,
@@ -884,7 +840,6 @@ export function useCreateIssue({
     files,
     filteredMembers,
     getFileIcon,
-    handleCreateLabel,
     handleFileSelect,
     handleProjectChange,
     handleSubmit,
@@ -896,8 +851,6 @@ export function useCreateIssue({
     loadingParents,
     loadingRecommendations,
     members,
-    newLabelColor,
-    newLabelName,
     parentCursor,
     parentDropdownRef,
     parentId,
@@ -920,18 +873,16 @@ export function useCreateIssue({
     setAssigneeId,
     setAssigneeSearchTerm,
     setChosenParent,
-    setCreatingNewLabel,
     setDescription,
     setDueDate,
     setEpicId,
     setFiles,
-    setNewLabelColor,
-    setNewLabelName,
     setParentId,
     setParentSearch,
     setPriority,
     setRelatedTicketId,
     setSelectedDisciplines,
+    setLabels,
     setSelectedLabelIds,
     setSelectedSkillFilters,
     setShowAssigneeDropdown,

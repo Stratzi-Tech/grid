@@ -1,20 +1,27 @@
 'use client';
 
+import { readableTextColor } from '../../lib/labelColors';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { Label } from '../../lib/api/settings';
+import { LabelMenu } from '../labels/LabelMenu';
 
 export function LabelPicker({
+  projectId,
   labels,
+  onLabelsChange,
   selectedIds,
   onChange,
   disabled,
 }: {
+  projectId: number;
   labels: Label[];
+  onLabelsChange: React.Dispatch<React.SetStateAction<Label[]>>;
   selectedIds: number[];
-  onChange: (next: number[]) => void;
+  /** `knownLabels` is the up-to-date list, for callers whose own copy lags a just-created label. */
+  onChange: (next: number[], knownLabels?: Label[]) => void;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -88,7 +95,7 @@ export function LabelPicker({
                   padding: '2px 8px',
                   borderRadius: 10,
                   background: label.color || tokens.colors.neutral[200],
-                  color: tokens.colors.neutral[900],
+                  color: readableTextColor(label.color),
                 }}
               >
                 {label.name}
@@ -107,7 +114,7 @@ export function LabelPicker({
             top: menuRect.top,
             left: menuRect.left,
             minWidth: menuRect.width,
-            maxHeight: 240,
+            maxHeight: 300,
             overflowY: 'auto',
             background: '#FFFFFF',
             border: `1px solid ${tokens.colors.neutral[200]}`,
@@ -116,36 +123,22 @@ export function LabelPicker({
             zIndex: 100010,
           }}
         >
-          {labels.length === 0 && (
-            <div style={{ padding: 12, fontSize: 13, color: tokens.colors.neutral[500] }}>
-              No labels in this project
-            </div>
-          )}
-          {labels.map((label) => (
-            <div
-              key={label.id}
-              onClick={() => toggle(label.id)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '8px 10px',
-                fontSize: 13,
-                cursor: 'pointer',
-              }}
-            >
-              <input type="checkbox" readOnly checked={selectedIds.includes(label.id)} />
-              <span
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 3,
-                  background: label.color || tokens.colors.neutral[300],
-                }}
-              />
-              {label.name}
-            </div>
-          ))}
+          <LabelMenu
+            projectId={projectId}
+            labels={labels}
+            selectedIds={selectedIds}
+            onToggle={toggle}
+            onDone={() => setOpen(false)}
+            onCreated={(label) => {
+              onLabelsChange((prev) => [...prev, label]);
+              onChange([...selectedIds, label.id], [...labels, label]);
+            }}
+            onUpdated={(label) => onLabelsChange((prev) => prev.map((l) => (l.id === label.id ? label : l)))}
+            onDeleted={(id) => {
+              onLabelsChange((prev) => prev.filter((l) => l.id !== id));
+              if (selectedIds.includes(id)) onChange(selectedIds.filter((x) => x !== id));
+            }}
+          />
         </div>,
         document.body
       )}

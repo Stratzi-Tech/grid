@@ -9,6 +9,7 @@ import { sprintsAPI, Sprint } from '../../../../../lib/api/sprints';
 import { epicsApi, EpicListItem } from '../../../../../lib/api/epics';
 import { IssueCardData } from '../../../../../components/board/IssueCard';
 import { toIssueCardData } from '../../../../../lib/boardCard';
+import { applyLabelStyles } from '../../../../../lib/labelColors';
 import { useTicketBoard } from '../../../../../hooks/useTicketBoard';
 import { useToast } from '../../../../../components/ui';
 import {
@@ -38,7 +39,7 @@ export function useBoardPage() {
 
   // State
   const [statuses, setStatuses] = useState<WorkflowStatus[]>([]);
-  const [tickets, setTickets] = useState<IssueCardData[]>([]);
+  const [rawTickets, setTickets] = useState<IssueCardData[]>([]);
   // Per column: how many cards it holds, and where to resume it. The cards
   // themselves stay in the flat `tickets` list above, which the drag handlers,
   // bulk actions and the shared board hook all work from - grouping them for
@@ -49,6 +50,8 @@ export function useBoardPage() {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [epics, setEpics] = useState<EpicListItem[]>([]);
   const [labels, setLabels] = useState<Label[]>([]);
+  // Cards only carry label names; overlay the project's label colours.
+  const tickets = useMemo(() => applyLabelStyles(rawTickets, labels), [rawTickets, labels]);
   const [boardSprints, setBoardSprints] = useState<Sprint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -589,7 +592,12 @@ export function useBoardPage() {
 
   const handleIssueCreated = async () => {
     // Refresh the epics list too: a new epic must appear in the Epic menu at once.
-    await Promise.all([refreshBoard(), refreshEpics()]);
+    await Promise.all([
+      refreshBoard(),
+      refreshEpics(),
+      // Labels can be created, renamed or deleted from any picker.
+      labelsAPI.getLabels(projectId).then(setLabels).catch(() => {}),
+    ]);
   };
 
   // Issues can be created from the top bar (quick add, bulk import), which lives

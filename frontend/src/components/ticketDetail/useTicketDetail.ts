@@ -935,6 +935,7 @@ export function useTicketDetail({
     isMember,
     issueLinks,
     labels,
+    setLabels,
     linkSearchLoading,
     linkSearchQuery,
     linkSearchResults,

@@ -2,6 +2,7 @@
  * Settings API client for backend integration
  */
 
+import { emitTicketsChanged } from '../ticketEvents';
 import { SharedResource } from './sharedCache';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -208,6 +209,16 @@ export const workflowAPI = {
 
 // ========== Labels API ==========
 
+/**
+ * Labels are edited from pickers on any page. Drop the cache again (a read that
+ * started mid-write could have re-stored the old list) and tell open boards to
+ * reload - renames and deletes also change the labels on their cards.
+ */
+function labelsChanged(projectId: number) {
+  labelsCache.invalidate(projectId);
+  emitTicketsChanged(projectId);
+}
+
 export const labelsAPI = {
   // Get all labels
   getLabels: async (projectId: number): Promise<Label[]> => {
@@ -220,10 +231,12 @@ export const labelsAPI = {
     data: { name: string; color?: string; description?: string }
   ): Promise<Label> => {
     labelsCache.invalidate(projectId);
-    return fetchAPI<Label>(`/projects/${projectId}/labels`, {
+    const created = await fetchAPI<Label>(`/projects/${projectId}/labels`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
+    labelsChanged(projectId);
+    return created;
   },
 
   // Update label
@@ -233,18 +246,21 @@ export const labelsAPI = {
     data: { name?: string; color?: string; description?: string }
   ): Promise<Label> => {
     labelsCache.invalidate(projectId);
-    return fetchAPI<Label>(`/projects/${projectId}/labels/${labelId}`, {
+    const updated = await fetchAPI<Label>(`/projects/${projectId}/labels/${labelId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
+    labelsChanged(projectId);
+    return updated;
   },
 
   // Delete label
   deleteLabel: async (projectId: number, labelId: number): Promise<void> => {
     labelsCache.invalidate(projectId);
-    return fetchAPI<void>(`/projects/${projectId}/labels/${labelId}`, {
+    await fetchAPI<void>(`/projects/${projectId}/labels/${labelId}`, {
       method: 'DELETE',
     });
+    labelsChanged(projectId);
   },
 };
 

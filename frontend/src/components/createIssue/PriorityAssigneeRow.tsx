@@ -24,12 +24,6 @@ interface PriorityAssigneeRowProps {
   labels: Label[];
   selectedLabelIds: number[];
   setSelectedLabelIds: Dispatch<number[]>;
-  creatingNewLabel: boolean;
-  setCreatingNewLabel: Dispatch<boolean>;
-  newLabelName: string;
-  setNewLabelName: Dispatch<string>;
-  newLabelColor: string;
-  setNewLabelColor: Dispatch<string>;
   showPriorityDropdown: boolean;
   setShowPriorityDropdown: Dispatch<boolean>;
   showAssigneeDropdown: boolean;
@@ -51,7 +45,8 @@ interface PriorityAssigneeRowProps {
   assigneeDropdownRef: DivRef;
   epicDropdownRef: DivRef;
   labelsDropdownRef: DivRef;
-  handleCreateLabel: () => void;
+  projectId: number;
+  setLabels: Dispatch<Label[]>;
   setShowTypeDropdown: Dispatch<boolean>;
   setShowParentDropdown: Dispatch<boolean>;
   setShowSprintDropdown: Dispatch<boolean>;
@@ -66,12 +61,11 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
   const {
     type, priority, setPriority, assigneeId, setAssigneeId, epicId, setEpicId,
     members, epics, labels, selectedLabelIds, setSelectedLabelIds,
-    creatingNewLabel, setCreatingNewLabel, newLabelName, setNewLabelName, newLabelColor, setNewLabelColor,
     showPriorityDropdown, setShowPriorityDropdown, showAssigneeDropdown, setShowAssigneeDropdown,
     showEpicDropdown, setShowEpicDropdown, showLabelsDropdown, setShowLabelsDropdown,
     showRecommendations, setShowRecommendations, assigneeSearchTerm, setAssigneeSearchTerm,
     recommendations, loadingRecommendations, availableSkills, selectedSkillFilters, setSelectedSkillFilters,
-    priorityDropdownRef, assigneeDropdownRef, epicDropdownRef, labelsDropdownRef, handleCreateLabel,
+    priorityDropdownRef, assigneeDropdownRef, epicDropdownRef, labelsDropdownRef, projectId, setLabels,
     setShowTypeDropdown, setShowParentDropdown, setShowSprintDropdown,
     selectedPriority, selectedAssignee, filteredMembers,
   } = props;
@@ -725,16 +719,11 @@ export function PriorityAssigneeRow(props: PriorityAssigneeRowProps) {
             labels={labels}
             selectedLabelIds={selectedLabelIds}
             setSelectedLabelIds={setSelectedLabelIds}
-            creatingNewLabel={creatingNewLabel}
-            setCreatingNewLabel={setCreatingNewLabel}
-            newLabelName={newLabelName}
-            setNewLabelName={setNewLabelName}
-            newLabelColor={newLabelColor}
-            setNewLabelColor={setNewLabelColor}
             showLabelsDropdown={showLabelsDropdown}
             setShowLabelsDropdown={setShowLabelsDropdown}
             labelsDropdownRef={labelsDropdownRef}
-            handleCreateLabel={handleCreateLabel}
+            projectId={projectId}
+            setLabels={setLabels}
             setShowTypeDropdown={setShowTypeDropdown}
             setShowPriorityDropdown={setShowPriorityDropdown}
             setShowAssigneeDropdown={setShowAssigneeDropdown}

@@ -1,12 +1,13 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useTicketsChanged } from '@/lib/ticketEvents';
 import { sprintsAPI, Sprint, SprintCapacity, SprintState } from '../../../../../lib/api/sprints';
 import { ticketsAPI } from '../../../../../lib/api/tickets';
-import { workflowAPI, WorkflowStatus } from '../../../../../lib/api/settings';
+import { workflowAPI, WorkflowStatus, labelsAPI, Label } from '../../../../../lib/api/settings';
 import { membersAPI, ProjectMember } from '../../../../../lib/api/settings';
 import { IssueCardData } from '../../../../../components/board/IssueCard';
 import { toIssueCardData } from '../../../../../lib/boardCard';
+import { applyLabelStyles } from '../../../../../lib/labelColors';
 import { useTicketBoard } from '../../../../../hooks/useTicketBoard';
 import { useAuth } from '../../../../../hooks/useAuth';
 import { IssueCard, GroupBy } from './types';
@@ -27,7 +28,9 @@ export function useSprintPage() {
   const [futureSprints, setFutureSprints] = useState<Sprint[]>([]);
   const [capacity, setCapacity] = useState<SprintCapacity | null>(null);
   const [statuses, setStatuses] = useState<WorkflowStatus[]>([]);
-  const [issues, setIssues] = useState<IssueCardData[]>([]);
+  const [rawIssues, setIssues] = useState<IssueCardData[]>([]);
+  const [projectLabels, setProjectLabels] = useState<Label[]>([]);
+  const issues = useMemo(() => applyLabelStyles(rawIssues, projectLabels), [rawIssues, projectLabels]);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [epics, setEpics] = useState<IssueCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,6 +111,7 @@ export function useSprintPage() {
         membersAPI.getMembers(projectId),
       ]);
 
+      labelsAPI.getLabels(projectId).then(setProjectLabels).catch(() => {});
       setActiveSprints(fetchedActiveSprints);
       setFutureSprints(fetchedFutureSprints);
       setStatuses(fetchedStatuses);

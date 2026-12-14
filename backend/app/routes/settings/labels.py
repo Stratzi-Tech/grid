@@ -138,6 +138,11 @@ async def update_label(
 
     update_data["updated_at"] = datetime.now(timezone.utc)
 
+    # Tickets reference labels by name, so capture the old name for cascading
+    previous = await labels_collection.find_one({"label_number": label_id, "project_id": project_id})
+    if not previous:
+        raise HTTPException(status_code=404, detail="Label not found")
+
     # Update label
     updated_label = await labels_collection.find_one_and_update(
         {"label_number": label_id, "project_id": project_id},
@@ -147,6 +152,15 @@ async def update_label(
 
     if not updated_label:
         raise HTTPException(status_code=404, detail="Label not found")
+
+    old_name = previous.get("name")
+    new_name = updated_label.get("name")
+    if old_name != new_name:
+        await db["tickets"].update_many(
+            {"project_id": project_id, "labels": old_name},
+            {"$set": {"labels.$[e]": new_name}},
+            array_filters=[{"e": old_name}],
+        )
 
     return {
         "id": label_id,
@@ -169,10 +183,16 @@ async def delete_label(
     labels_collection = db["labels"]
 
     # Delete label
-    result = await labels_collection.delete_one({"label_number": label_id, "project_id": project_id})
+    label = await labels_collection.find_one_and_delete({"label_number": label_id, "project_id": project_id})
 
-    if result.deleted_count == 0:
+    if not label:
         raise HTTPException(status_code=404, detail="Label not found")
+
+    # Remove the deleted label from any tickets that carried it
+    await db["tickets"].update_many(
+        {"project_id": project_id, "labels": label.get("name")},
+        {"$pull": {"labels": label.get("name")}},
+    )
 
 
 # ========== Active Users for Member Picker ==========
