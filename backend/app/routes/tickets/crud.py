@@ -51,6 +51,7 @@ from ...utils.date_rules import (
 
 from ._shared import *  # noqa: F401,F403
 from ._notifications import *  # noqa: F401,F403
+from .files import store_inline_images
 
 @router.get("/{project_id}/tickets", response_model=Union[TicketPage, List[TicketOut]])
 async def list_tickets(
@@ -376,6 +377,14 @@ async def _create_ticket(
 
     await tickets_collection.insert_one(ticket_doc)
 
+    # Base64 images become ticket files; the ticket has to exist first to own them.
+    description = await store_inline_images(
+        db, project_id, ticket_number, ticket_doc.get("description"), current_user.email
+    )
+    if description != ticket_doc.get("description"):
+        ticket_doc["description"] = description
+        await tickets_collection.update_one({"_id": ticket_doc["_id"]}, {"$set": {"description": description}})
+
     # Record initial history entry for ticket creation
     history_collection = db["ticket_history"]
     counter = await counters_collection.find_one_and_update(
@@ -430,7 +439,7 @@ async def _create_ticket(
         "project_id": project_id,
         "key": ticket_key,
         "title": ticket_in.title,
-        "description": ticket_in.description,
+        "description": ticket_doc["description"],
         "type": ticket_in.type,
         "status_id": ticket_in.status_id,
         "status_name": status_name,
@@ -541,11 +550,20 @@ async def get_ticket_history(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    # Fetch history
-    history_entries = await history_collection.find({
-        "ticket_id": ticket_id,
-        "project_id": project_id
-    }).sort("changed_at", -1).to_list(length=None)
+    # Fetch history. Older description entries hold the whole text before and after each
+    # save (images included), which could be megabytes per entry; leave those bodies in the
+    # database and send only the changed lines that newer entries keep in ``diff``.
+    is_description = {"$eq": ["$field_name", "description"]}
+    history_entries = await history_collection.aggregate([
+        {"$match": {"ticket_id": ticket_id, "project_id": project_id}},
+        {"$sort": {"changed_at": -1}},
+        {"$project": {
+            "history_number": 1, "field_name": 1, "changed_by": 1, "changed_at": 1,
+            "created_at": 1, "diff": 1,
+            "old_value": {"$cond": [is_description, None, "$old_value"]},
+            "new_value": {"$cond": [is_description, None, "$new_value"]},
+        }},
+    ]).to_list(length=None)
 
     # Enrich with changed_by info
     result = []
@@ -572,6 +590,7 @@ async def get_ticket_history(
             "field": entry.get("field_name") or "unknown",
             "old_value": old_value,
             "new_value": new_value,
+            "diff": entry.get("diff"),
             "changed_by": changed_by or {"id": 0, "name": "System", "email": "", "initials": "SYS"},
             "created_at": changed_at,
         })

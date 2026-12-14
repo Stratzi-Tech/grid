@@ -47,6 +47,10 @@ export const EmbeddedImage = Node.create({
       dom.className = 'rich-image-frame';
       const img = document.createElement('img');
       img.draggable = false;
+      // A long description can hold dozens of screenshots: fetch each only as it nears the
+      // screen, and decode off the main thread so the text shows first.
+      img.loading = 'lazy';
+      img.decoding = 'async';
       const handle = document.createElement('span');
       handle.className = 'rich-image-handle';
       handle.title = 'Drag to resize';

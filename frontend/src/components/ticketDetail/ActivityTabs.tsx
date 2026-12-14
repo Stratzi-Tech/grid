@@ -14,12 +14,15 @@ interface ActivityTabsProps {
   projectId: number;
   ticketId: number;
   history: TicketHistory[];
+  historyLoading: boolean;
+  historyError: string | null;
+  onRetryHistory: () => void;
   /** Bumped when a comment is added outside the comments panel, so it re-fetches. */
   commentsRefreshKey?: number;
 }
 
 /** The ticket's Activity area: tab bar plus the Comments and History panels. */
-export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, history, commentsRefreshKey }: ActivityTabsProps) {
+export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, history, historyLoading, historyError, onRetryHistory, commentsRefreshKey }: ActivityTabsProps) {
   const isMobile = useIsMobile();
   return (
                 <div>
@@ -98,7 +101,9 @@ export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, his
                     />
                   )}
 
-                  {activeTab === 'history' && <HistoryPanel history={history} />}
+                  {activeTab === 'history' && (
+                    <HistoryPanel history={history} loading={historyLoading} error={historyError} onRetry={onRetryHistory} />
+                  )}
 
                   {/* HIDDEN (open-source launch): Work Log tab panel
                   {activeTab === 'worklogs' && (

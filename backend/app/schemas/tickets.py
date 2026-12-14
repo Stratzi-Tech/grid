@@ -225,6 +225,12 @@ class TicketFileOut(BaseModel):
 
 # ========== Ticket History Schemas ==========
 
+class TicketHistoryDiffLine(BaseModel):
+    """One line of a description change: ``op`` is "removed" or "added"."""
+    op: str
+    text: str
+
+
 class TicketHistoryOut(BaseModel):
     """Response schema for ticket history entry."""
     id: int
@@ -232,6 +238,9 @@ class TicketHistoryOut(BaseModel):
     field: str
     old_value: Optional[str] = None
     new_value: Optional[str] = None
+    # Description changes only: the lines that changed (old_value/new_value stay empty).
+    # None on entries saved before diffs were kept.
+    diff: Optional[List[TicketHistoryDiffLine]] = None
     changed_by: dict
     created_at: datetime
 

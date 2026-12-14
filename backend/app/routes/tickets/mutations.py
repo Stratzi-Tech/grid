@@ -55,6 +55,8 @@ from ...utils.date_rules import (
 
 from ._shared import *  # noqa: F401,F403
 from ._notifications import *  # noqa: F401,F403
+from .files import store_inline_images
+from ...services.description_diff import description_diff
 
 @router.put("/{project_id}/tickets/{ticket_id}", response_model=TicketOut)
 async def update_ticket(
@@ -107,6 +109,12 @@ async def update_ticket(
         err = not_in_past_error(changed_due)
         if err:
             raise HTTPException(status_code=400, detail=err)
+
+    # Base64 images become ticket files before anything compares or stores the text.
+    if ticket_update.description is not None:
+        ticket_update.description = await store_inline_images(
+            db, project_id, ticket_id, ticket_update.description, current_user.email
+        )
 
     # Build update dict
     update_data = {}
@@ -292,10 +300,12 @@ async def update_ticket(
             "new_value": ticket_update.title
         })
     if ticket_update.description is not None and ticket.get("description") != ticket_update.description:
+        # Only the lines that changed: full copies on every autosave made history huge.
         changes_to_record.append({
             "field": "description",
-            "old_value": ticket.get("description") or "",
-            "new_value": ticket_update.description or ""
+            "old_value": None,
+            "new_value": None,
+            "diff": description_diff(ticket.get("description") or "", ticket_update.description or ""),
         })
     if ticket_update.status_id is not None and ticket.get("status_id") != ticket_update.status_id:
         # Record status_id change for history (used by status reports)
@@ -361,6 +371,7 @@ async def update_ticket(
             "field_name": change["field"],  # Use field_name to match status.py
             "old_value": change["old_value"],
             "new_value": change["new_value"],
+            **({"diff": change["diff"]} if "diff" in change else {}),
             "changed_by": current_user.id,  # Use changed_by to match status.py
             "changed_at": datetime.now(timezone.utc),  # Use changed_at to match status.py
         })

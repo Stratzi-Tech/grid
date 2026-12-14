@@ -156,6 +156,11 @@ export function useTicketDetail({
   const [newLinkType, setNewLinkType] = useState<'blocks' | 'is_blocked_by' | 'relates_to' | 'duplicates'>('relates_to');
   const [selectedLinkTarget, setSelectedLinkTarget] = useState<{ id: number; key: string; title: string } | null>(null);
   const [activeTab, setActiveTab] = useState<'comments' | 'history' | 'worklogs'>('comments');
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const historyRequest = useRef(0);
   const [selectedSubtaskId, setSelectedSubtaskId] = useState<number | null>(null);
   // Bumped whenever a nested subtask modal reports a change, so SubtaskList (which
   // owns its own fetched state) re-fetches and reflects edits made inside that modal.
@@ -333,6 +338,31 @@ export function useTicketDetail({
   }, [isOpen, ticketId, projectId]);
 
   /**
+   * The History tab fetches its own list when it is shown, so opening a ticket doesn't wait
+   * for a long change log. Only the newest request may land: switching tickets or tabs
+   * quickly must not show another ticket's history.
+   */
+  const loadHistory = useCallback(async () => {
+    const request = ++historyRequest.current;
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      // Silent: the panel shows its own error with a retry.
+      const data = await apiGet<TicketHistory[]>(`/projects/${projectId}/tickets/${ticketId}/history`, { silent: true });
+      if (request === historyRequest.current) setHistory(data);
+    } catch (err) {
+      if (request === historyRequest.current) setHistoryError(apiErrorMessage(err, 'Could not load the history.'));
+    } finally {
+      if (request === historyRequest.current) setHistoryLoading(false);
+    }
+  }, [projectId, ticketId]);
+
+  useEffect(() => {
+    setHistory([]);
+    if (isOpen && ticketId && activeTab === 'history') void loadHistory();
+  }, [isOpen, ticketId, activeTab, loadHistory]);
+
+  /**
    * `silent` refreshes the data without blanking the modal. An inline edit —
    * changing status, archiving — used to flip the global loading flag, so a
    * one-field change replaced the whole modal with a spinner while it refetched
@@ -351,7 +381,6 @@ export function useTicketDetail({
         labelsData,
         epicsData,
         sprintsData,
-        historyData,
         watchersData,
         linksData,
         worklogsData,
@@ -363,7 +392,6 @@ export function useTicketDetail({
         labelsAPI.getLabels(projectId),
         epicsApi.listEpics(projectId).catch(() => []),
         sprintsAPI.getSprints(projectId).catch(() => []),
-        ticketsAPI.getHistory(projectId, ticketId).catch(() => []),
         // Optional panel data: a failure here must not block the modal, so it is silent.
         apiGet<NonNullable<Ticket['watchers']>>(`/projects/${projectId}/issues/${ticketId}/watchers`, { silent: true })
           .catch(() => []),
@@ -385,7 +413,8 @@ export function useTicketDetail({
       setLabels(labelsData);
       setEpics(epicsData);
       setSprints(sprintsData);
-      setHistory(historyData);
+      // History loads with its tab, not with the ticket; an open tab catches up after a change.
+      if (options?.silent && activeTabRef.current === 'history') void loadHistory();
       setIssueLinks(linksData);
       setWorklogs(worklogsData);
 
@@ -991,6 +1020,9 @@ export function useTicketDetail({
   return {
     addInlineImage,
     history,
+    historyLoading,
+    historyError,
+    loadHistory,
     activeTab,
     authLoading,
     canDelete,

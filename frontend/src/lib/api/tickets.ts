@@ -544,8 +544,10 @@ export interface TicketHistory {
   id: number;
   ticket_id: number;
   field: string;
-  old_value?: string;
-  new_value?: string;
+  old_value?: string | null;
+  new_value?: string | null;
+  /** Description changes: the lines removed and added. Missing on entries saved before diffs. */
+  diff?: { op: 'removed' | 'added'; text: string }[] | null;
   changed_by: {
     id: number;
     name: string;
