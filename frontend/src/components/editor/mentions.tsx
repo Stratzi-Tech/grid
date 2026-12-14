@@ -5,6 +5,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { apiGet } from '../../lib/api/client';
+import { membersAPI } from '../../lib/api/settings';
 import { createSuggestionCommand, SlashItem, SuggestionBridge } from './suggestionCommand';
 
 export interface MentionUser {
@@ -41,16 +42,15 @@ export function useMentionUsers(projectId: number | undefined): React.MutableRef
           }
         }
       };
-      try {
-        add(await apiGet<MemberRow[]>(`/projects/${projectId}/members`));
-      } catch {
-        return; // no people to suggest; the editor still works
-      }
-      try {
-        add(await apiGet<MemberRow[]>(`/projects/${projectId}/members/available`));
-      } catch {
-        // optional
-      }
+      // Members come from the shared project cache (the ticket modal already loaded them);
+      // both lists are fetched together rather than one after the other.
+      const [members, available] = await Promise.all([
+        membersAPI.getMembers(projectId).catch(() => null),
+        apiGet<MemberRow[]>(`/projects/${projectId}/members/available`).catch(() => []),
+      ]);
+      if (!members) return; // no people to suggest; the editor still works
+      add(members);
+      add(available);
       if (cancelled) return;
       users.sort((a, b) => a.name.localeCompare(b.name));
       usersRef.current = users;

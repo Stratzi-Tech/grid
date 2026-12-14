@@ -162,6 +162,9 @@ export function useTicketDetail({
   // move), so the comments panel — which owns its own fetched list — re-fetches and shows it.
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0);
   const [parentTicket, setParentTicket] = useState<Ticket | null>(null);
+  // The parent fetch isn't awaited, so a late answer must not land on a different ticket.
+  const ticketIdRef = useRef(ticketId);
+  ticketIdRef.current = ticketId;
 
   // Refs for dropdown click-outside handling
   const statusDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -183,6 +186,8 @@ export function useTicketDetail({
   // Close modal on Escape key and handle paste events + keyboard shortcuts
   useEffect(() => {
     const handleKeyboard = (e: KeyboardEvent) => {
+      // A nested subtask modal is on top and owns the keyboard (Escape closes only it).
+      if (selectedSubtaskId !== null) return;
       // Inline field/dialog editors own their Escape and Enter interactions.
       if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('[data-ticket-field-editor], [data-link-editor]')) return;
       // Escape to close
@@ -229,7 +234,7 @@ export function useTicketDetail({
     };
 
     const handlePaste = async (e: ClipboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || selectedSubtaskId !== null) return;
       // Only allow paste if user has permissions
       if (!isAdmin && !isMember) return;
 
@@ -303,7 +308,22 @@ export function useTicketDetail({
       };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, onClose, isAdmin, isMember, projectId, ticketId, user]);
+  }, [isOpen, onClose, isAdmin, isMember, projectId, ticketId, user, selectedSubtaskId]);
+
+  // Keep ?ticketId= (when the page uses it) pointing at the ticket on top: the nested
+  // subtask while it is open, this ticket again once it closes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get('ticketId');
+    const next = String(selectedSubtaskId ?? ticketId);
+    if (current === null || current === next) return;
+    url.searchParams.set('ticketId', next);
+    // The native method, not window.history.replaceState: Next patches that one to sync
+    // useSearchParams, which re-rendered the whole board (~0.5s) and retargeted its root
+    // modal. Keep history.state so Next's back/forward data survives.
+    History.prototype.replaceState.call(window.history, window.history.state, '', url.toString());
+  }, [isOpen, selectedSubtaskId, ticketId]);
 
   useEffect(() => {
     if (isOpen && ticketId) {
@@ -373,15 +393,16 @@ export function useTicketDetail({
       setIssueLinks(linksData);
       setWorklogs(worklogsData);
 
-      // Fetch parent ticket if this is a subtask
+      // Fetch parent ticket if this is a subtask. Not awaited: only the breadcrumb needs it,
+      // so it must not hold the whole modal on its spinner for another round trip.
       if (ticketData.parent_id) {
-        try {
-          const parentData = await ticketsAPI.getTicket(projectId, ticketData.parent_id);
-          setParentTicket(parentData);
-        } catch (err) {
-          console.error('Failed to load parent ticket:', err);
-          setParentTicket(null);
-        }
+        const forTicket = ticketId;
+        ticketsAPI.getTicket(projectId, ticketData.parent_id)
+          .then((parent) => { if (ticketIdRef.current === forTicket) setParentTicket(parent); })
+          .catch((err) => {
+            console.error('Failed to load parent ticket:', err);
+            if (ticketIdRef.current === forTicket) setParentTicket(null);
+          });
       } else {
         setParentTicket(null);
       }
