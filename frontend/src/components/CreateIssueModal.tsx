@@ -66,6 +66,7 @@ export default function CreateIssueModal({
     error,
     fileInputRef,
     files,
+    listedFiles,
     filteredMembers,
     getFileIcon,
     handleFileSelect,
@@ -187,7 +188,7 @@ export default function CreateIssueModal({
   if (!isOpen) return null;
   const project = projects.find((value) => value.id === activeProjectId);
   const pendingImages = hasPendingImages(description);
-  const attachmentCount = standaloneAttachments(description, files, file => file.preview).length;
+  const attachmentCount = standaloneAttachments(description, listedFiles, file => file.preview).length;
   const missing = pendingImages ? 'Adding screenshots…' : !title.trim()
     ? 'Add a title to continue'
     : !dueDate && type !== 'epic'
@@ -304,7 +305,7 @@ export default function CreateIssueModal({
             <div ref={attachments}>
             <FileAttachmentsField
               description={description}
-              files={files}
+              files={listedFiles}
               setFiles={setFiles}
               fileInputRef={fileInputRef}
               acceptAttachments={acceptAttachments}

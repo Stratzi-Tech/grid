@@ -585,7 +585,9 @@ export function useCreateIssue({
     draftImageURLs.current.delete(id);
   };
   // A pasted image that is deleted from the description is dropped from the attachments too.
-  trackInlineImage = useInlineImageCleanup(description, removeFile);
+  const inlineImages = useInlineImageCleanup(description, removeFile);
+  trackInlineImage = inlineImages.track;
+  const listedFiles = files.filter(file => !inlineImages.isInline(file.id));
 
   const getFileIcon = (file: File | Blob) => {
     if (file.type.startsWith('image/')) {
@@ -886,6 +888,7 @@ export function useCreateIssue({
     error,
     fileInputRef,
     files,
+    listedFiles,
     filteredMembers,
     getFileIcon,
     handleFileSelect,

@@ -787,7 +787,8 @@ export function useTicketDetail({
   };
 
   // A pasted image that is deleted from the description is deleted as an attachment too.
-  trackInlineImage = useInlineImageCleanup(editDescription, id => { void handleDeleteFile(Number(id)); });
+  const inlineImages = useInlineImageCleanup(editDescription, id => { void handleDeleteFile(Number(id)); });
+  trackInlineImage = inlineImages.track;
 
   const handleRemoveLink = async (linkId: number) => {
     try {
@@ -999,7 +1000,7 @@ export function useTicketDetail({
     epics,
     error,
     fileInputRef,
-    files,
+    files: files.filter(file => !inlineImages.isInline(String(file.id))),
     handleAddLink,
     handleDelete,
     handleDeleteFile,

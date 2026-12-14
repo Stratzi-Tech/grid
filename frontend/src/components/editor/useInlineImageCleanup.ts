@@ -11,9 +11,14 @@ function attachmentIdsIn(html: string): Set<string> {
 /**
  * Files uploaded by pasting into the description exist only to be shown there. When the user
  * removes one from the text, `onOrphan` is told so the file does not turn up under Attachments.
- * Only files uploaded through the returned `track` are ever reported, never older attachments.
+ * Only files uploaded through the returned `track` are ever reported, never older attachments,
+ * and `isInline` lets the Attachments list hide them so they never appear there at all.
  */
-export function useInlineImageCleanup(description: string, onOrphan: (attachmentId: string) => void): (attachmentId: string) => void {
+export function useInlineImageCleanup(description: string, onOrphan: (attachmentId: string) => void): {
+  track: (attachmentId: string) => void;
+  /** True for a file uploaded by pasting into the description; those never belong in the Attachments list. */
+  isInline: (attachmentId: string) => boolean;
+} {
   const tracked = useRef(new Set<string>());
   const seen = useRef(new Set<string>());
   const orphan = useRef(onOrphan);
@@ -29,5 +34,8 @@ export function useInlineImageCleanup(description: string, onOrphan: (attachment
     }, CLEANUP_DELAY_MS);
     return () => clearTimeout(timer);
   }, [description]);
-  return (attachmentId: string) => { tracked.current.add(attachmentId); };
+  return {
+    track: attachmentId => { tracked.current.add(attachmentId); },
+    isInline: attachmentId => tracked.current.has(attachmentId),
+  };
 }
