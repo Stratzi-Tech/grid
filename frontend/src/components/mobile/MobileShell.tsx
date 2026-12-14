@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarCheck, LayoutGrid, LogOut, Monitor, Plus } from 'lucide-react';
+import { CalendarCheck, ChevronDown, LayoutGrid, LogOut, Monitor, Plus } from 'lucide-react';
 import { apiFetch } from '@/lib/api/client';
 import { boardPath, isMobileAllowedPath, isMobileLandingPath } from '@/lib/mobileRoutes';
 import { useProjectContext } from '@/hooks/useProjectContext';
@@ -89,6 +89,14 @@ export function MobileShell({ user, onCreate, children }: Props) {
               onChange={(value) => value !== null && router.push(boardPath(value))}
               options={projects.map((project) => ({ value: project.id, label: project.name, hint: project.key }))}
               style={{ fontSize: 16, fontWeight: 600, color: INK }}
+              // A caret right after the name, always visible (touch has no hover), says it can be changed.
+              hideChevron
+              renderTrigger={(option) => (
+                <>
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{option?.label ?? 'Select project'}</span>
+                  <ChevronDown size={18} aria-hidden style={{ flexShrink: 0, marginLeft: 4, color: '#626F86' }} />
+                </>
+              )}
             />
           </div>
         ) : onStandup ? (

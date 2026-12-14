@@ -10,6 +10,7 @@ import { RichEditor } from './editor/RichEditor';
 import { RichContent } from './editor/RichContent';
 import { isRichEmpty } from './editor/richText';
 import { ButtonCore } from './ui';
+import { useIsMobile } from '../hooks/useIsMobile';
 
 interface TicketCommentsProps {
   projectId: number;
@@ -21,6 +22,7 @@ interface TicketCommentsProps {
 
 export default function TicketComments({ projectId, ticketId, onCommentAdded, refreshKey = 0 }: TicketCommentsProps) {
   const { user } = useAuth();
+  const isMobile = useIsMobile();
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [newComment, setNewComment] = useState('');
   const [loading, setLoading] = useState(true);
@@ -135,8 +137,8 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
 
   return (
     <div style={{ fontFamily: tokens.fontFamily.sans }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: tokens.spacing[2], marginBottom: tokens.spacing[4] }}>
+      {/* Header (phones: the Comments tab above already says it) */}
+      {!isMobile && <div style={{ display: 'flex', alignItems: 'center', gap: tokens.spacing[2], marginBottom: tokens.spacing[4] }}>
         <MessageSquare size={20} color={tokens.colors.semantic.text.primary} />
         <h3 style={{
           margin: 0,
@@ -146,7 +148,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
         }}>
           Comments ({comments.length})
         </h3>
-      </div>
+      </div>}
 
       {/* Error */}
       {error && (
@@ -164,14 +166,14 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
       )}
 
       {/* Comments List */}
-      <div style={{ marginBottom: tokens.spacing[6] }}>
+      <div style={{ marginBottom: isMobile ? tokens.spacing[3] : tokens.spacing[6] }}>
         {loading ? (
           <div style={{ padding: tokens.spacing[4], textAlign: 'center', color: tokens.colors.neutral[500] }}>
             Loading comments...
           </div>
         ) : comments.length === 0 ? (
-          <div style={{ padding: tokens.spacing[4], textAlign: 'center', color: tokens.colors.neutral[500] }}>
-            No comments yet. Be the first to comment!
+          <div style={{ padding: isMobile ? `${tokens.spacing[2]} 0` : tokens.spacing[4], textAlign: isMobile ? 'left' : 'center', color: tokens.colors.neutral[500], fontSize: isMobile ? 14 : undefined }}>
+            {isMobile ? 'No comments yet.' : 'No comments yet. Be the first to comment!'}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: tokens.spacing[4] }}>
@@ -322,26 +324,16 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
       </div>
 
       {/* Comment Form */}
-      <form onSubmit={handleSubmit}>
-        <div style={{ display: 'flex', gap: tokens.spacing[2] }}>
-          {user && (
-            <div style={{
-              width: 32,
-              height: 32,
-              borderRadius: tokens.borderRadius.pill,
-              backgroundColor: tokens.colors.primary[500],
-              color: 'white',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: tokens.typography.styles.caption.fontSize,
-              fontWeight: tokens.typography.weights.semibold,
-              flexShrink: 0,
-            }}>
-              {user.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
-            </div>
-          )}
-          <div style={{ flex: 1 }}>
+      {isMobile ? (
+        // Phones: a chat-style composer pinned to the bottom, like Slack or WhatsApp. One rounded
+        // box with the send button inside it; Enter sends, Shift+Enter is a new line.
+        <form
+          onSubmit={handleSubmit}
+          style={{ position: 'sticky', bottom: 0, zIndex: 2, margin: '0 -16px', padding: `8px 12px calc(8px + env(safe-area-inset-bottom))`, background: '#FFFFFF', borderTop: `1px solid ${tokens.colors.neutral[200]}` }}
+        >
+          <div className="tc-composer" style={{ position: 'relative', border: `1px solid ${tokens.colors.neutral[300]}`, borderRadius: 12, background: '#FFFFFF' }}>
+            {/* Focus ring on the whole box; text keeps clear of the send button in the corner. */}
+            <style>{`.tc-composer:focus-within { border-color: #0052CC !important; } .tc-composer .ProseMirror { padding-right: 40px; } .tc-composer .rich-compact-toolbar { border-radius: 11px 11px 0 0 !important; }`}</style>
             <RichEditor
               format="html"
               variant="compact"
@@ -349,24 +341,73 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
               value={newComment}
               onChange={setNewComment}
               mentionProjectId={projectId}
-              minHeight={80}
-              placeholder="Add a comment…  Use @ to mention people, / for formatting. Ctrl+Enter to post"
+              minHeight={24}
+              maxHeight={140}
+              frameStyle={{ border: 'none', borderRadius: 0, background: 'transparent' }}
+              placeholder="Add a comment…"
+              submitOnEnter
               onSubmit={() => void handleSubmit({ preventDefault() {} } as React.FormEvent)}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: tokens.spacing[2] }}>
-              <ButtonCore
-                type="submit"
-                variant="primary"
-                disabled={isRichEmpty(newComment)}
-                loading={submitting}
-                leftIcon={<Send size={16} />}
-              >
-                {submitting ? 'Posting...' : 'Post Comment'}
-              </ButtonCore>
+            <ButtonCore
+              type="submit"
+              variant="primary"
+              disabled={isRichEmpty(newComment)}
+              loading={submitting}
+              aria-label="Post comment"
+              title="Post comment"
+              style={{ position: 'absolute', right: 6, bottom: 4, width: 32, height: 32, padding: 0, borderRadius: 16 }}
+            >
+              {!submitting && <Send size={15} />}
+            </ButtonCore>
+          </div>
+        </form>
+      ) : (
+        <form onSubmit={handleSubmit}>
+          <div style={{ display: 'flex', gap: tokens.spacing[2] }}>
+            {user && (
+              <div style={{
+                width: 32,
+                height: 32,
+                borderRadius: tokens.borderRadius.pill,
+                backgroundColor: tokens.colors.primary[500],
+                color: 'white',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: tokens.typography.styles.caption.fontSize,
+                fontWeight: tokens.typography.weights.semibold,
+                flexShrink: 0,
+              }}>
+                {user.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+              </div>
+            )}
+            <div style={{ flex: 1 }}>
+              <RichEditor
+                format="html"
+                variant="compact"
+                editable
+                value={newComment}
+                onChange={setNewComment}
+                mentionProjectId={projectId}
+                minHeight={80}
+                placeholder="Add a comment…  Use @ to mention people, / for formatting. Ctrl+Enter to post"
+                onSubmit={() => void handleSubmit({ preventDefault() {} } as React.FormEvent)}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: tokens.spacing[2] }}>
+                <ButtonCore
+                  type="submit"
+                  variant="primary"
+                  disabled={isRichEmpty(newComment)}
+                  loading={submitting}
+                  leftIcon={<Send size={16} />}
+                >
+                  {submitting ? 'Posting...' : 'Post Comment'}
+                </ButtonCore>
+              </div>
             </div>
           </div>
-        </div>
-      </form>
+        </form>
+      )}
     </div>
   );
 }

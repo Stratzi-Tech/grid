@@ -231,11 +231,11 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Column Header */}
+      {/* Column Header (phones: the column switcher above already names it and shows the count) */}
       <div
         style={{
           padding: '12px 12px 8px',
-          display: 'flex',
+          display: fluid ? 'none' : 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexShrink: 0,
@@ -334,7 +334,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
           flex: 1,
           overflowY: 'auto',
           overflowX: 'hidden',
-          padding: '0 10px 10px',
+          padding: fluid ? '10px 10px' : '0 10px 10px',
           minHeight: 100,
         }}
       >

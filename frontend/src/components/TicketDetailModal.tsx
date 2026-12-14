@@ -54,6 +54,7 @@ import { FileDropOverlay, useFileDrop } from './files/FileDrop';
 import { IssueLinksSection } from './ticketDetail/IssueLinksSection';
 import { useTicketDetail } from './ticketDetail/useTicketDetail';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { SegmentedTabs } from './mobile/SegmentedTabs';
 
 export default function TicketDetailModal({
   isOpen,
@@ -187,6 +188,7 @@ export default function TicketDetailModal({
   const fileDrop = useFileDrop(files => { void uploadAttachments(files); }, { enabled: canAttach });
   // Phones get a full-screen page that slides in from the right instead of a centred modal.
   const isMobile = useIsMobile();
+  const [mobileTab, setMobileTab] = useState<'overview' | 'related' | 'activity'>('overview');
 
   if (!isOpen) return null;
 
@@ -389,11 +391,16 @@ export default function TicketDetailModal({
             {/* Main content - Two column layout */}
             <div
               style={{
-                display: 'flex',
+                // Phones: one plain block that scrolls (a scrolling flex row is unreliable on touch
+                // browsers), and the scroll never leaks to the board behind. Desktop scrolls the
+                // document and the rail separately.
+                display: isMobile ? 'block' : 'flex',
                 flex: 1,
                 minHeight: 0,
-                // Phones scroll the whole page; desktop scrolls the document and the rail separately.
-                overflow: isMobile ? 'auto' : 'hidden',
+                overflow: isMobile ? undefined : 'hidden',
+                overflowY: isMobile ? 'auto' : undefined,
+                overscrollBehavior: isMobile ? 'contain' : undefined,
+                WebkitOverflowScrolling: isMobile ? 'touch' : undefined,
               }}
             >
               {/* Main document gets the remaining width beside the compact properties rail. */}
@@ -453,6 +460,24 @@ export default function TicketDetailModal({
                   handleStatusChange={handleStatusChange}
                 />
 
+                {isMobile && (
+                  <div style={{ margin: '4px 0 16px' }}>
+                    <SegmentedTabs
+                      label="Ticket sections"
+                      idPrefix="td-tab"
+                      value={mobileTab}
+                      onChange={setMobileTab}
+                      tabs={[
+                        { id: 'overview', label: 'Overview' },
+                        { id: 'related', label: 'Related' },
+                        { id: 'activity', label: 'Activity' },
+                      ]}
+                    />
+                  </div>
+                )}
+                {/* Phones show one section at a time, so the page doesn't scroll forever. */}
+                <div {...(isMobile ? { id: 'td-tab-panel', role: 'tabpanel', 'aria-labelledby': `td-tab-${mobileTab}` } : {})}>
+                {(!isMobile || mobileTab === 'overview') && (<>
                 {/* Description — edited in place, with a formatting toolbar, and saved as you type. */}
                 <DescriptionSection
                   projectId={projectId}
@@ -483,7 +508,9 @@ export default function TicketDetailModal({
                   handleFileSelect={handleFileSelect}
                   handleDeleteFile={handleDeleteFile}
                 />
+                </>)}
 
+                {(!isMobile || mobileTab === 'related') && (<>
                 {/* Subtasks */}
                 {ticket.type !== 'subtask' && (
                   <div style={{ marginBottom: 32 }}>
@@ -518,7 +545,9 @@ export default function TicketDetailModal({
                   handleRemoveLink={handleRemoveLink}
                   handleNavigateToIssue={handleNavigateToIssue}
                 />
+                </>)}
 
+                {(!isMobile || mobileTab === 'activity') && (<>
                 {/* Activity Tabs */}
                 <ActivityTabs
                   activeTab={activeTab}
@@ -528,6 +557,8 @@ export default function TicketDetailModal({
                   history={history}
                   commentsRefreshKey={commentsRefreshKey}
                 />
+                </>)}
+                </div>
               </div>
 
               {!isMobile && detailsRail}

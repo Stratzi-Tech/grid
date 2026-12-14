@@ -24,6 +24,7 @@ import { ColumnEmpty, type DropZone, ProjectGroupHeading, StandupColumn } from '
 import { StandupTaskRow } from './StandupTaskRow';
 import { type DragHandlers, type LinkState, RowVariant, StandupTicketRow } from './StandupTicketRow';
 import { C, HEALTH_STYLE, LINK_COLORS, RADIUS, SHADOW, space } from './tokens';
+import { SegmentedTabs } from '../mobile/SegmentedTabs';
 
 const TODAY_VISIBLE = 12;
 
@@ -311,7 +312,7 @@ export function PersonPanel(props: Props) {
   const tabs = [
     { id: 'yesterday' as const, label: board.yesterday_window.since_label, count: yesterdayCount },
     { id: 'today' as const, label: board.is_today ? 'Today' : 'Planned', count: todayCount },
-    { id: 'blockers' as const, label: 'Blockers', count: blockerCount },
+    { id: 'blockers' as const, label: 'Blockers', count: blockerCount, alert: blockerCount > 0 },
   ];
   const shows = (column: 'yesterday' | 'today' | 'blockers') => !compact || tab === column;
 
@@ -336,53 +337,13 @@ export function PersonPanel(props: Props) {
     >
       {compact && (
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: space(1.5), padding: `0 ${space(0.5)}px` }}>
-            <Avatar name={person.name} src={person.photo} colorful size={44} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: C.text, lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{person.name}</h2>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, fontSize: 13, color: C.textMuted }}>
-                <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: health.dot, flexShrink: 0 }} />
-                <span>{health.label}</span>
-                <span aria-hidden>·</span>
-                <span style={{ fontVariantNumeric: 'tabular-nums' }}>{person.counts.completed} done</span>
-              </div>
-            </div>
-          </div>
           {(!person.has_account || (board.is_today && !person.can_edit)) && (
             <div style={{ display: 'flex', gap: space(1), flexWrap: 'wrap' }}>
               {!person.has_account && <InsightChip severity="info">Not on GRID yet</InsightChip>}
               {board.is_today && !person.can_edit && <InsightChip severity="info">View only</InsightChip>}
             </div>
           )}
-          <div role="tablist" aria-label="Standup sections" style={{ display: 'flex', padding: 3, gap: 2, background: '#EBECF0', borderRadius: 10 }}>
-            {tabs.map((item) => {
-              const active = tab === item.id;
-              const alert = item.id === 'blockers' && item.count > 0;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  id={`su-tab-${item.id}`}
-                  aria-controls="su-tabpanel"
-                  aria-selected={active}
-                  tabIndex={active ? 0 : -1}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-                    const index = tabs.findIndex((t) => t.id === tab);
-                    const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-                    setTab(next.id);
-                    document.getElementById(`su-tab-${next.id}`)?.focus();
-                  }}
-                  onClick={() => setTab(item.id)}
-                  style={{ flex: 1, minWidth: 0, minHeight: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 6px', border: 'none', borderRadius: 8, background: active ? C.surface : 'transparent', boxShadow: active ? '0 1px 2px rgba(9,30,66,0.2)' : 'none', color: active ? C.text : C.textSubtle, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
-                >
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
-                  <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, background: alert ? C.dangerSoft : active ? C.surfaceSunken : 'rgba(255,255,255,0.6)', color: alert ? C.danger : C.textSubtle }}>{item.count}</span>
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedTabs label="Standup sections" idPrefix="su-tab" tabs={tabs} value={tab} onChange={setTab} />
         </>
       )}
 
@@ -432,7 +393,7 @@ export function PersonPanel(props: Props) {
       </div>}
 
       {/* Columns */}
-      <div className="su-columns" {...(compact ? { id: 'su-tabpanel', role: 'tabpanel', 'aria-labelledby': `su-tab-${tab}` } : {})}>
+      <div className="su-columns" {...(compact ? { id: 'su-tab-panel', role: 'tabpanel', 'aria-labelledby': `su-tab-${tab}` } : {})}>
         {shows('yesterday') && <StandupColumn
           bare={compact}
           id={`yesterday-${person.email}`}

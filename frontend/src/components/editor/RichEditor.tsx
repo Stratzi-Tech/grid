@@ -16,7 +16,7 @@ import { Color, BackgroundColor } from '@tiptap/extension-text-style';
 import {
   Bold, Italic, Strikethrough, Code, Heading1, Heading2, Heading3, List, ListOrdered,
   ListChecks, Quote, Link2, Table as TableIcon, Minus, Undo2, Redo2, SquareCode, Check, X,
-  ExternalLink, Pencil, Unlink, Maximize2, Minimize2,
+  ExternalLink, Pencil, Unlink, Maximize2, Minimize2, MoreHorizontal,
 } from 'lucide-react';
 import { ButtonCore, Input } from '../ui';
 import { tokens } from '../../design-system/tokens';
@@ -30,6 +30,7 @@ import { ImagePreview } from './ImagePreview';
 import { EmbeddedImage } from './EmbeddedImage';
 import { dropInlineImages, pasteInlineImages, type InlineImageUpload } from './imagePaste';
 import './rich-editor.css';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 export interface OutlineItem {
   level: number;
@@ -97,10 +98,14 @@ interface RichEditorProps {
    */
   selectionMenu?: boolean;
   frameStyle?: React.CSSProperties;
+  /** No formatting bar (chat-style inputs); shortcuts, "/" and "@" still work. */
+  hideToolbar?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
   /** Ctrl/Cmd+Enter: submit, for editors that live in a form or a comment box. */
   onSubmit?: () => void;
+  /** Plain Enter submits too (Shift+Enter, lists and code blocks still make a new line). */
+  submitOnEnter?: boolean;
   onOutline?: (items: OutlineItem[]) => void;
   placeholder?: string;
   autoFocus?: boolean;
@@ -179,9 +184,11 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     maxHeight,
     selectionMenu,
     frameStyle,
+    hideToolbar = false,
     onFocus,
     onBlur,
     onSubmit,
+    submitOnEnter = false,
   },
   ref,
 ) {
@@ -190,6 +197,18 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   imagePasteRef.current = onImagePaste;
   const [imagePasteError, setImagePasteError] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
+  // Phones: the compact toolbar keeps to one line; the rarer tools sit behind a "more" button.
+  const isMobile = useIsMobile();
+  const [moreTools, setMoreTools] = useState(false);
+  const moreToolsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreTools) return;
+    const onDown = (event: PointerEvent) => {
+      if (!moreToolsRef.current?.contains(event.target as Node)) setMoreTools(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [moreTools]);
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
   const compact = variant === 'compact';
   const showSelectionMenu = selectionMenu ?? !compact;
@@ -256,6 +275,11 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   const [bubbleKey] = useState(() => new PluginKey('richEditorBubble'));
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
+  const submitOnEnterRef = useRef(submitOnEnter);
+  submitOnEnterRef.current = submitOnEnter;
+  // An open "/" or "@" menu owns Enter: it picks the highlighted item.
+  const suggestionOpenRef = useRef(false);
+  suggestionOpenRef.current = Boolean(slashMenu.menu || mentionMenu.menu);
 
   const slashExtension = useMemo(() => createSlashCommand(slashMenu.bridge), [slashMenu.bridge]);
   const mentionExtension = useMemo(
@@ -336,7 +360,23 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         return true;
       },
       // Ctrl/Cmd+K: add or edit a link. Ctrl/Cmd+Enter: submit, when the editor has somewhere to submit to.
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
+        if (
+          submitOnEnterRef.current && onSubmitRef.current && event.key === 'Enter' && !event.shiftKey &&
+          !event.isComposing && !suggestionOpenRef.current
+        ) {
+          const { $from } = view.state.selection;
+          let inBlock = false;
+          for (let depth = $from.depth; depth > 0; depth--) {
+            if (['listItem', 'taskItem', 'codeBlock'].includes($from.node(depth).type.name)) inBlock = true;
+          }
+          if (!inBlock) {
+            event.preventDefault();
+            event.stopPropagation();
+            onSubmitRef.current();
+            return true;
+          }
+        }
         if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && onSubmitRef.current) {
           event.preventDefault();
           // Only this editor's submit: the ticket window also treats Ctrl+Enter as "save and close".
@@ -770,7 +810,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         className="rich-compact-toolbar"
         style={{
           display: 'flex',
-          flexWrap: 'wrap',
+          flexWrap: isMobile ? 'nowrap' : 'wrap',
           alignItems: 'center',
           gap: 2,
           padding: '4px 6px',
@@ -781,29 +821,66 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       >
         {tool('Bold (Ctrl+B)', <Bold size={15} />, s.bold, () => chain().toggleBold().run())}
         {tool('Italic (Ctrl+I)', <Italic size={15} />, s.italic, () => chain().toggleItalic().run())}
-        {tool('Strikethrough', <Strikethrough size={15} />, s.strike, () => chain().toggleStrike().run())}
-        <ColorPicker
-          textColor={s.textColor}
-          highlightColor={s.highlightColor}
-          disabled={s.code}
-          onTextColor={setTextColor}
-          onHighlightColor={setHighlightColor}
-          onPreview={previewColor}
-        />
+        {/* Phones: strikethrough moves to the "more" menu and text colour is left out, so the bar fits one line. */}
+        {!isMobile && tool('Strikethrough', <Strikethrough size={15} />, s.strike, () => chain().toggleStrike().run())}
+        {!isMobile && (
+          <ColorPicker
+            textColor={s.textColor}
+            highlightColor={s.highlightColor}
+            disabled={s.code}
+            onTextColor={setTextColor}
+            onHighlightColor={setHighlightColor}
+            onPreview={previewColor}
+          />
+        )}
         {divider('c1')}
         {tool('Bulleted list', <List size={15} />, s.bullet, () => chain().toggleBulletList().run())}
         {tool('Numbered list', <ListOrdered size={15} />, s.ordered, () => chain().toggleOrderedList().run())}
-        {tool('Task list', <ListChecks size={15} />, s.task, () => chain().toggleTaskList().run())}
+        {!isMobile && tool('Task list', <ListChecks size={15} />, s.task, () => chain().toggleTaskList().run())}
         {divider('c2')}
         {tool('Link (Ctrl+K)', <Link2 size={15} />, s.link, openLink)}
-        {expandable && !fullscreen && (
-          <button type="button" className="rich-expand-button" onClick={() => setFullscreen(true)} aria-label="Expand description" title="Expand description">
-            <Maximize2 size={15} />
-          </button>
-        )}
+        {isMobile ? (
+          <div ref={moreToolsRef} style={{ position: 'relative' }}>
+            <ButtonCore
+              size="sm"
+              variant={moreTools ? 'secondary' : 'ghost'}
+              title="More formatting"
+              aria-label="More formatting"
+              aria-haspopup="true"
+              aria-expanded={moreTools}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setMoreTools((open) => !open)}
+              style={{ width: 28, height: 28, padding: 0 }}
+            >
+              <MoreHorizontal size={15} />
+            </ButtonCore>
+            {moreTools && (
+              <div
+                role="group"
+                aria-label="More formatting"
+                onClick={() => setMoreTools(false)}
+                style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 20, display: 'flex', gap: 2, padding: 4, background: '#fff', border: `1px solid ${tokens.colors.neutral[200]}`, borderRadius: 8, boxShadow: '0 4px 12px rgba(9,30,66,0.15)' }}
+              >
+                {tool('Strikethrough', <Strikethrough size={15} />, s.strike, () => chain().toggleStrike().run())}
+                {tool('Task list', <ListChecks size={15} />, s.task, () => chain().toggleTaskList().run())}
+                {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
+                {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
+                {expandable && !fullscreen && tool('Expand description', <Maximize2 size={15} />, false, () => setFullscreen(true))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+          {expandable && !fullscreen && (
+            <button type="button" className="rich-expand-button" onClick={() => setFullscreen(true)} aria-label="Expand description" title="Expand description">
+              <Maximize2 size={15} />
+            </button>
+          )}
 
-        {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
-        {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
+          {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
+          {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
+          </>
+        )}
       </div>
     ) : fullscreen && compact ? <div className="rich-compact-toolbar" style={{ fontSize: 12, color: '#7a869a' }}>View only</div> : null;
 
@@ -1018,7 +1095,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
 
       {compact && (editable || expandable) ? (
         <div className="rich-frame" style={fullscreen ? { ...frameStyle, border: 0, borderRadius: 0 } : frameStyle}>
-          {compactToolbar}
+          {!hideToolbar && compactToolbar}
           <div className={maxHeight ? 'rich-editor-scroll' : undefined} style={{ padding: '8px 12px', maxHeight, overflowY: maxHeight ? 'auto' : undefined, overscrollBehaviorY: 'auto', scrollbarGutter: maxHeight ? 'stable' : undefined }}>
             <EditorContent editor={editor} />
           </div>

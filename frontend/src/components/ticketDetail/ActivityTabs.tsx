@@ -1,4 +1,5 @@
 import React from 'react';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { MessageSquare, Clock } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { TicketHistory } from '../../lib/api/tickets';
@@ -19,9 +20,11 @@ interface ActivityTabsProps {
 
 /** The ticket's Activity area: tab bar plus the Comments and History panels. */
 export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, history, commentsRefreshKey }: ActivityTabsProps) {
+  const isMobile = useIsMobile();
   return (
                 <div>
-                  <h4
+                  {/* Phones: the "Activity" tab above already names this section. */}
+                  {!isMobile && <h4
                     style={{
                       margin: '0 0 20px',
                       fontSize: 'var(--text-body-lg)',
@@ -30,14 +33,14 @@ export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, his
                     }}
                   >
                     Activity
-                  </h4>
+                  </h4>}
 
                   {/* Tab Navigation */}
                   <div
                     style={{
                       display: 'flex',
                       gap: 4,
-                      marginBottom: 24,
+                      marginBottom: isMobile ? 16 : 24,
                       borderBottom: `2px solid ${tokens.colors.neutral[200]}`,
                     }}
                   >

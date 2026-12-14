@@ -285,8 +285,9 @@ export default function BoardPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setMobileColumnId(key)}
-                style={{ flex: 'none', height: 36, padding: '0 14px', border: `1.5px solid ${active ? '#0052CC' : '#B3BAC5'}`, borderRadius: 18, background: active ? '#DEEBFF' : '#FFFFFF', color: active ? '#0052CC' : '#172B4D', fontSize: 13, fontWeight: active ? 600 : 500, fontFamily: tokens.fontFamily.sans, whiteSpace: 'nowrap', cursor: 'pointer' }}
+                style={{ flex: 'none', height: 36, padding: '0 14px', border: `1.5px solid ${active ? '#0052CC' : '#B3BAC5'}`, borderRadius: 18, background: active ? '#DEEBFF' : '#FFFFFF', color: active ? '#0052CC' : '#172B4D', fontSize: 13, fontWeight: active ? 600 : 500, fontFamily: tokens.fontFamily.sans, whiteSpace: 'nowrap', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
+                <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: column.color, flexShrink: 0 }} />
                 {column.name} · {count}
               </button>
             );

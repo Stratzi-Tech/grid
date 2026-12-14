@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Avatar } from '@/design-system/components';
 import type { StandupPerson } from '@/lib/api/standup';
 import { C, HEALTH_STYLE, RADIUS, SHADOW, space } from './tokens';
@@ -24,6 +24,19 @@ function railSubline(person: StandupPerson): string {
 
 /** The list of people, in roster order. Arrow keys move between them. */
 export function PeopleRail({ people, selectedEmail, onSelect, compact = false }: Props) {
+  // Phones: keep the selected person in the middle of the strip.
+  const stripRef = useRef<HTMLElement>(null);
+  const firstCenter = useRef(true);
+  useEffect(() => {
+    const strip = stripRef.current;
+    const button = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!strip || !button) return;
+    strip.scrollTo({
+      left: button.offsetLeft - (strip.clientWidth - button.offsetWidth) / 2,
+      behavior: firstCenter.current ? 'auto' : 'smooth',
+    });
+    firstCenter.current = false;
+  }, [compact, selectedEmail, people.length]);
   const move = (from: number, delta: number) => {
     const next = Math.min(people.length - 1, Math.max(0, from + delta));
     onSelect(people[next].email);
@@ -32,7 +45,8 @@ export function PeopleRail({ people, selectedEmail, onSelect, compact = false }:
 
   if (compact) {
     return (
-      <nav aria-label="People in standup" style={{ display: 'flex', gap: space(1), overflowX: 'auto', padding: `${space(0.5)}px 2px`, scrollbarWidth: 'none' }}>
+      // Side padding of half the strip lets the first and last person reach the middle too.
+      <nav ref={stripRef} aria-label="People in standup" style={{ position: 'relative', display: 'flex', gap: space(1), overflowX: 'auto', padding: `${space(0.5)}px calc(50% - 36px)`, scrollbarWidth: 'none' }}>
         {people.map((person) => {
           const selected = person.email === selectedEmail;
           const health = HEALTH_STYLE[person.health];

@@ -77,7 +77,7 @@ export function DateNavigator({ date, today, prevDate, nextDate, onChange, compa
   const isToday = date === today;
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 4 }}>
+    <div ref={wrapRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 4, width: compact ? '100%' : undefined }}>
       <button type="button" className="su-icon-btn su-icon-btn--bordered" aria-label="Previous working day" title="Previous working day ( [ )" onClick={() => onChange(prevDate)}>
         <ChevronLeft size={18} />
       </button>
@@ -85,6 +85,7 @@ export function DateNavigator({ date, today, prevDate, nextDate, onChange, compa
       <button
         type="button"
         className="su-date-btn"
+        style={compact ? { flex: 1, justifyContent: 'center' } : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Standup date ${format(selected, 'EEEE, d MMM yyyy')}. Change date`}

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Copy, Eye, ChevronDown, ChevronLeft, Check, Archive, ArchiveRestore, Trash2, MoreHorizontal, Link as LinkIcon } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { ButtonCore, useToast } from '../ui';
+import { apiFetch } from '../../lib/api/client';
 import IssueHierarchyBreadcrumb from '../issue/IssueHierarchyBreadcrumb';
 import { PRIORITIES, priorityColor, priorityLabel, type Priority } from '../../lib/priority';
 import { Ticket } from '../../lib/api/tickets';
@@ -10,7 +11,6 @@ import { WorkflowStatus } from '../../lib/api/settings';
 import { EpicListItem } from '../../lib/api/epics';
 import { IssueTypePicker, SWITCHABLE_TYPES, type SwitchableType } from './IssueTypePicker';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 type MenuPos = { top: number; left: number } | null;
 
@@ -82,6 +82,24 @@ export function StickyHeader({
   openDeleteConfirm, handleNavigateToIssue, loadTicketData,
 }: StickyHeaderProps) {
   const toast = useToast();
+  const isWatching = Boolean(ticket.watchers?.some((w: any) => w.user_id === user?.id));
+  const toggleWatch = async () => {
+    try {
+      await apiFetch(`/projects/${projectId}/issues/${ticketId}/watch`, { method: isWatching ? 'DELETE' : 'POST' });
+      loadTicketData({ silent: true });
+    } catch {
+      // The global toast has already said why; the button keeps its old state.
+    }
+  };
+  const copyLink = async () => {
+    const url = `${window.location.origin}/projects/${projectId}/board?ticketId=${ticketId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Ticket link copied to clipboard');
+    } catch {
+      window.prompt('Copy this link:', url);
+    }
+  };
   return (
             <div
               style={{
@@ -318,15 +336,7 @@ export function StickyHeader({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   {/* Copy link: one click beats hand-selecting the URL from the address bar. */}
                   {!compact && <button
-                    onClick={async () => {
-                      const url = `${window.location.origin}/projects/${projectId}/board?ticketId=${ticketId}`;
-                      try {
-                        await navigator.clipboard.writeText(url);
-                        toast.success('Ticket link copied to clipboard');
-                      } catch {
-                        window.prompt('Copy this link:', url);
-                      }
-                    }}
+                    onClick={copyLink}
                     title="Copy link to this ticket"
                     aria-label="Copy link to this ticket"
                     style={{
@@ -352,24 +362,12 @@ export function StickyHeader({
                   </button>}
 
                   {/* Watch Button: blue "Unwatch" while watching, plain "Watch" otherwise */}
-                  {(isAdmin || isMember) && (() => {
-                    const isWatching = Boolean(ticket.watchers?.some((w: any) => w.user_id === user?.id));
+                  {/* Phones: Watch moves into the ⋯ menu to leave room for the key and priority. */}
+                  {!compact && (isAdmin || isMember) && (() => {
                     const restBackground = isWatching ? tokens.colors.primary[50] : 'white';
                     return (
                     <button
-                      onClick={async () => {
-                        try {
-                          const isWatching = ticket.watchers?.some((w: any) => w.user_id === user?.id);
-                          const endpoint = `${API_URL}/projects/${projectId}/issues/${ticketId}/watch`;
-                          await fetch(endpoint, {
-                            method: isWatching ? 'DELETE' : 'POST',
-                            credentials: 'include',
-                          });
-                          loadTicketData({ silent: true });
-                        } catch (error) {
-                          console.error('Error updating watchers:', error);
-                        }
-                      }}
+                      onClick={toggleWatch}
                       aria-label={isWatching ? 'Unwatch' : 'Watch'}
                       aria-pressed={isWatching}
                       style={{
@@ -442,6 +440,20 @@ export function StickyHeader({
                           }}
                         >
                           {[
+                            {
+                              label: isWatching ? 'Unwatch' : 'Watch',
+                              icon: <Eye size={14} />,
+                              run: () => { void toggleWatch(); },
+                              show: compact,
+                              danger: false,
+                            },
+                            {
+                              label: 'Copy link',
+                              icon: <LinkIcon size={14} />,
+                              run: () => { void copyLink(); },
+                              show: compact,
+                              danger: false,
+                            },
                             {
                               label: 'Clone issue',
                               icon: <Copy size={14} />,
