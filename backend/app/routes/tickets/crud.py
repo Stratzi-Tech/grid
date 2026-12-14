@@ -154,26 +154,27 @@ async def list_tickets(
     # Subtask rollup for the parents in this page. Now that subtasks are not listed
     # as cards of their own, the count is the only signal that an issue has any —
     # one aggregation for the whole list rather than a query per card.
+    # Computed with include_subtasks too: the board's "Show subtasks" continues a
+    # column through here, and the parents on that page still need their "2/3".
     subtask_totals: dict[int, dict[str, int]] = {}
-    if not include_subtasks:
-        parent_ids = [
-            ticket["ticket_number"] for ticket in tickets if ticket.get("ticket_number") is not None
-        ]
-        if parent_ids:
-            done_status_ids = await _done_status_ids(db, project_id)
-            rollup = await tickets_collection.aggregate([
-                {"$match": {"project_id": project_id, "parent_id": {"$in": parent_ids}, **NOT_ARCHIVED}},
-                {"$group": {
-                    "_id": "$parent_id",
-                    "total": {"$sum": 1},
-                    "completed": {
-                        "$sum": {"$cond": [{"$in": ["$status_id", done_status_ids]}, 1, 0]}
-                    },
-                }},
-            ]).to_list(length=None)
-            subtask_totals = {
-                row["_id"]: {"total": row["total"], "completed": row["completed"]} for row in rollup
-            }
+    parent_ids = [
+        ticket["ticket_number"] for ticket in tickets if ticket.get("ticket_number") is not None
+    ]
+    if parent_ids:
+        done_status_ids = await _done_status_ids(db, project_id)
+        rollup = await tickets_collection.aggregate([
+            {"$match": {"project_id": project_id, "parent_id": {"$in": parent_ids}, **NOT_ARCHIVED}},
+            {"$group": {
+                "_id": "$parent_id",
+                "total": {"$sum": 1},
+                "completed": {
+                    "$sum": {"$cond": [{"$in": ["$status_id", done_status_ids]}, 1, 0]}
+                },
+            }},
+        ]).to_list(length=None)
+        subtask_totals = {
+            row["_id"]: {"total": row["total"], "completed": row["completed"]} for row in rollup
+        }
 
     # Enrich with additional data, from one batch of statuses and users.
     lookups = await build_ticket_lookups(db, tickets)

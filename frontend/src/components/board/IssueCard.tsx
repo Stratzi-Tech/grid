@@ -15,6 +15,7 @@ import {
   Archive,
   ArchiveRestore,
   Trash2,
+  CornerDownRight,
 } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { priorityColor, type Priority } from '../../lib/priority';
@@ -40,6 +41,10 @@ export interface IssueCardData {
   subtasksTotal?: number;
   dueDate?: string;
   archived?: boolean;
+  /** Set when this card is a subtask, shown on the board by "Show subtasks". */
+  parentId?: number;
+  /** The parent's key, for the "Subtask of" line. */
+  parentKey?: string;
   /** Used to decide whether this user may delete the issue (reporter or admin). */
   reporterEmail?: string;
   /** Merge request / PR link, used to gate moving the issue to Done. */
@@ -244,6 +249,11 @@ export const IssueCard: React.FC<IssueCardProps> = ({
     ? new Date(issue.dueDate) < new Date()
     : false;
 
+  // A subtask with nobody on it gets an amber border; the board's warning below the
+  // columns, and the card's tooltip, say why (so colour is not the only signal).
+  const isSubtask = issue.parentId !== undefined;
+  const isUnassignedSubtask = isSubtask && !issue.assignee;
+
   // Truncate labels to max 3
   const visibleLabels = issue.labels?.slice(0, 3) || [];
   const hiddenLabelsCount = (issue.labels?.length || 0) - visibleLabels.length;
@@ -256,10 +266,12 @@ export const IssueCard: React.FC<IssueCardProps> = ({
       onClick={handleCardClick}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      data-unassigned-subtask={isUnassignedSubtask || undefined}
+      title={isUnassignedSubtask ? 'This subtask has no assignee' : undefined}
       style={{
         position: 'relative',
         background: '#FFFFFF',
-        border: `1px solid ${isSelected ? '#0052CC' : isHovered ? '#C1C7D0' : '#E4E6EA'}`,
+        border: `1px solid ${isSelected ? '#0052CC' : isUnassignedSubtask ? '#FF991F' : isHovered ? '#C1C7D0' : '#E4E6EA'}`,
         boxShadow: isSelected ? '0 0 0 1px #0052CC' : 'none',
         borderRadius: 8,
         padding: '9px 11px',
@@ -292,6 +304,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
           Archived
         </div>
       )}
+
 
       {/* Selection checkbox: appears on hover or when selected */}
       {onSelectToggle && (isHovered || isSelected) && (
@@ -345,6 +358,23 @@ export const IssueCard: React.FC<IssueCardProps> = ({
           >
             {issue.key}
           </span>
+          {isSubtask && (
+            <span
+              title={issue.parentKey ? `Subtask of ${issue.parentKey}` : 'Subtask'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 2,
+                fontSize: 'var(--text-caption)',
+                fontWeight: 500,
+                color: '#8993A4',
+                fontFamily: tokens.fontFamily.sans,
+              }}
+            >
+              <CornerDownRight size={11} aria-hidden="true" />
+              {issue.parentKey ?? 'Subtask'}
+            </span>
+          )}
         </div>
 
         {/* Story points badge */}

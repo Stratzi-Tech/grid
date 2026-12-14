@@ -18,6 +18,7 @@ import {
   Flag,
   X,
   Archive,
+  ListTree,
 } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { Label } from '../../lib/api/settings';
@@ -71,6 +72,8 @@ interface BoardToolbarProps {
   onGroupByChange: (groupBy: 'none' | 'assignee' | 'epic' | 'priority') => void;
   showArchived?: boolean;
   onToggleArchived?: () => void;
+  showSubtasks?: boolean;
+  onToggleSubtasks?: () => void;
 }
 
 // Filter pill: shared FilterSelect (ui library), so board, sprint and backlog match.
@@ -129,6 +132,8 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
   onGroupByChange,
   showArchived = false,
   onToggleArchived,
+  showSubtasks = false,
+  onToggleSubtasks,
 }) => {
   const [showLabelDropdown, setShowLabelDropdown] = React.useState(false);
   const [showGroupByDropdown, setShowGroupByDropdown] = React.useState(false);
@@ -511,6 +516,19 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
               leftIcon={<Archive size={14} />}
             >
               {showArchived ? 'Showing archived' : 'Show archived'}
+            </ButtonCore>
+          )}
+
+          {onToggleSubtasks && (
+            <ButtonCore
+              variant="secondary"
+              size="md"
+              aria-pressed={showSubtasks}
+              onClick={onToggleSubtasks}
+              title={showSubtasks ? 'Hide subtasks from the board' : 'Show subtasks as cards in their own status column'}
+              leftIcon={<ListTree size={14} />}
+            >
+              {showSubtasks ? 'Showing subtasks' : 'Show subtasks'}
             </ButtonCore>
           )}
 

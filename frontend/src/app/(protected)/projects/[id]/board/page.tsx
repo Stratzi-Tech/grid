@@ -14,6 +14,7 @@ import { useBoardPage } from './useBoardPage';
 import { CardDeleteDialog } from './CardDeleteDialog';
 import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { NoFilterMatchBanner } from './NoFilterMatchBanner';
+import { UnassignedSubtasksWarning } from './UnassignedSubtasksWarning';
 
 export default function BoardPage() {
   const b = useBoardPage();
@@ -171,6 +172,8 @@ export default function BoardPage() {
         onGroupByChange={(v) => b.setFilter('groupBy', v)}
         showArchived={b.showArchived}
         onToggleArchived={() => b.setFilter('showArchived', !b.showArchived)}
+        showSubtasks={b.showSubtasks}
+        onToggleSubtasks={() => b.setFilter('showSubtasks', !b.showSubtasks)}
       />
 
       {/* Active filters, spelled out and individually removable */}
@@ -279,6 +282,9 @@ export default function BoardPage() {
           })}
         </div>
       </div>
+
+      {/* Subtasks on show with nobody assigned: their cards are highlighted above. */}
+      {b.unassignedSubtaskCount > 0 && <UnassignedSubtasksWarning count={b.unassignedSubtaskCount} />}
 
       {/* Bulk action bar */}
       {b.selectedTicketIds.size > 0 && (

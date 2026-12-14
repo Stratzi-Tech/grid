@@ -23,6 +23,8 @@ export interface BoardFilters {
   sprint: FilterValue<number>;
   groupBy: 'none' | 'assignee' | 'epic' | 'priority';
   showArchived: boolean;
+  /** Show subtasks as cards of their own, in the column their own status puts them in. */
+  showSubtasks: boolean;
 }
 
 export const DEFAULT_BOARD_FILTERS: BoardFilters = {
@@ -35,6 +37,7 @@ export const DEFAULT_BOARD_FILTERS: BoardFilters = {
   sprint: 'all',
   groupBy: 'none',
   showArchived: false,
+  showSubtasks: false,
 };
 
 /** Query-string keys this module owns. Anything else in the URL is left untouched. */
@@ -48,6 +51,7 @@ export const BOARD_FILTER_PARAM_KEYS = [
   'sprint',
   'group',
   'archived',
+  'subtasks',
 ] as const;
 
 const GROUP_BY_VALUES: BoardFilters['groupBy'][] = ['none', 'assignee', 'epic', 'priority'];
@@ -94,6 +98,7 @@ export function parseBoardFilters(params: URLSearchParams): BoardFilters {
     sprint: readNumber(params.get('sprint')),
     groupBy: group && GROUP_BY_VALUES.includes(group) ? group : 'none',
     showArchived: params.get('archived') === '1',
+    showSubtasks: params.get('subtasks') === '1',
   };
 }
 
@@ -118,13 +123,14 @@ export function applyBoardFilters(filters: BoardFilters, base?: URLSearchParams)
   set('sprint', filters.sprint === 'all' ? null : String(filters.sprint));
   set('group', filters.groupBy === 'none' ? null : filters.groupBy);
   set('archived', filters.showArchived ? '1' : null);
+  set('subtasks', filters.showSubtasks ? '1' : null);
 
   return params;
 }
 
 /**
- * Filters that actually hide issues. groupBy and showArchived are excluded: grouping is a
- * layout choice, and "show archived" reveals issues rather than hiding them - counting
+ * Filters that actually hide issues. groupBy, showArchived and showSubtasks are excluded:
+ * grouping is a layout choice, and the two "show" toggles reveal issues rather than hiding them - counting
  * them would make the "Clear filters" badge lie about why the board looks empty.
  */
 export type ActiveFilterValue = string | number | (string | number)[];

@@ -47,6 +47,8 @@ export interface BoardQuery {
   label?: string;
   q?: string;
   include_archived?: boolean;
+  /** Subtasks as cards of their own; every filter applies to them too. */
+  include_subtasks?: boolean;
 }
 
 export const boardAPI = {
@@ -66,6 +68,7 @@ export const boardAPI = {
     if (query.label) params.append('label', query.label);
     if (query.q) params.append('q', query.q);
     if (query.include_archived) params.append('include_archived', 'true');
+    if (query.include_subtasks) params.append('include_subtasks', 'true');
 
     const suffix = params.toString();
     return apiGet<BoardData>(`/projects/${projectId}/board${suffix ? `?${suffix}` : ''}`);

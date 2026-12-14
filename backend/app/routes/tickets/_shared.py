@@ -409,10 +409,26 @@ class TicketLookups:
     miss serialize identically whichever path produced them.
     """
 
-    def __init__(self, statuses: dict, users_by_email: dict, users_by_number: dict):
+    def __init__(
+        self,
+        statuses: dict,
+        users_by_email: dict,
+        users_by_number: dict,
+        parent_keys: Optional[dict] = None,
+    ):
         self._statuses = statuses
         self._users_by_email = users_by_email
         self._users_by_number = users_by_number
+        # (project_id, ticket_number) -> key, for the parents of any subtasks in
+        # the batch, so a subtask shown on its own (the board's "Show subtasks")
+        # can say whose it is.
+        self._parent_keys = parent_keys or {}
+
+    def parent_key(self, doc: dict) -> Optional[str]:
+        parent_id = doc.get("parent_id")
+        if parent_id is None:
+            return None
+        return self._parent_keys.get((doc.get("project_id"), parent_id))
 
     def status_meta(self, status_id: Optional[int]) -> dict:
         return format_status_meta(self._statuses.get(status_id))
@@ -480,7 +496,21 @@ async def build_ticket_lookups(db: AsyncIOMotorDatabase, tickets: List[dict]) ->
             if user.get("user_number") is not None:
                 users_by_number[user["user_number"]] = user
 
-    return TicketLookups(statuses, users_by_email, users_by_number)
+    # Parents of any subtasks in the batch, one query per project they span
+    # (in practice one). Most batches hold no subtasks and skip this entirely.
+    parents_by_project: dict = {}
+    for t in tickets:
+        if t.get("parent_id") is not None:
+            parents_by_project.setdefault(t.get("project_id"), set()).add(t["parent_id"])
+    parent_keys: dict = {}
+    for parent_project_id, parent_numbers in parents_by_project.items():
+        async for parent in db["tickets"].find(
+            {"project_id": parent_project_id, "ticket_number": {"$in": list(parent_numbers)}},
+            {"ticket_number": 1, "key": 1},
+        ):
+            parent_keys[(parent_project_id, parent["ticket_number"])] = parent.get("key")
+
+    return TicketLookups(statuses, users_by_email, users_by_number, parent_keys)
 
 
 async def _ticket_out(
@@ -518,6 +548,7 @@ async def _ticket_out(
         "labels": ticket.get("labels", []),
         "epic_id": ticket.get("epic_id"),
         "parent_id": ticket.get("parent_id"),
+        "parent_key": lookups.parent_key(ticket),
         "sprint_id": ticket.get("sprint_id"),
         "story_points": ticket.get("story_points"),
         "original_estimate_seconds": ticket.get("original_estimate_seconds"),

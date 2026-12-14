@@ -105,6 +105,7 @@ export function useBoardPage() {
     sprint: sprintFilter,
     groupBy,
     showArchived,
+    showSubtasks,
   } = filters;
 
   const activeFilterCount = countActiveFilters(filters);
@@ -125,7 +126,8 @@ export function useBoardPage() {
     sprint_id: sprintFilter === 'all' ? undefined : sprintFilter,
     q: searchQuery.trim() || undefined,
     include_archived: showArchived,
-  }), [groupBy, assigneeFilter, typeFilter, epicFilter, priorityFilter, labelFilter, sprintFilter, searchQuery, showArchived]);
+    include_subtasks: showSubtasks,
+  }), [groupBy, assigneeFilter, typeFilter, epicFilter, priorityFilter, labelFilter, sprintFilter, searchQuery, showArchived, showSubtasks]);
 
   // What the refetch effect watches. The object above is rebuilt on every render
   // that touches members, which is not a reason to go back to the server.
@@ -158,9 +160,14 @@ export function useBoardPage() {
   );
 
   const clearFilters = React.useCallback(() => {
-    // Keeps groupBy and showArchived: they aren't filters, and silently resetting the
-    // user's grouping when they clear filters would be surprising.
-    writeFilters({ ...DEFAULT_BOARD_FILTERS, groupBy: filters.groupBy, showArchived: filters.showArchived });
+    // Keeps groupBy and the show-archived / show-subtasks toggles: they aren't filters, and
+    // silently resetting them when the user clears filters would be surprising.
+    writeFilters({
+      ...DEFAULT_BOARD_FILTERS,
+      groupBy: filters.groupBy,
+      showArchived: filters.showArchived,
+      showSubtasks: filters.showSubtasks,
+    });
   }, [filters, writeFilters]);
 
   // The search box stays local and pushes to the URL on a debounce - writing a router
@@ -247,7 +254,13 @@ export function useBoardPage() {
     tickets,
     setTickets,
     groupBy,
-    onAfterMove: ({ fromStatusId, toStatusId }) => {
+    onAfterMove: ({ ticketId, fromStatusId, toStatusId }) => {
+      // A subtask's move changes its parent's "2/3" progress, which only the server
+      // computes, so re-read the board rather than patch counts by hand.
+      if (tickets.find((t) => t.id === ticketId)?.parentId !== undefined) {
+        void refreshBoard();
+        return;
+      }
       // Column counts come from the server, so a card moving between columns
       // has to be reflected here or the headers drift. Only status grouping
       // puts the card in a different column; under the others it stays put.
@@ -617,6 +630,7 @@ export function useBoardPage() {
     sprint_id: query.sprint_id,
     q: query.q,
     include_archived: query.include_archived,
+    include_subtasks: query.include_subtasks,
   });
 
   /** One column's next cards, continued from the cursor the board gave us. */
@@ -668,6 +682,12 @@ export function useBoardPage() {
   // so a match in a column that isn't on screen is found, which filtering a
   // page in the browser could never do.
   const filteredTickets = tickets;
+
+  // Subtasks on show with nobody on them. Their cards are highlighted, and the page
+  // warns about them, so the gap gets noticed rather than scrolled past.
+  const unassignedSubtaskCount = showSubtasks
+    ? tickets.filter((t) => t.parentId !== undefined && !t.assignee).length
+    : 0;
 
   const groupColumns = getGroupColumns(groupBy, statuses, members, epics);
   const groupedTickets = groupTickets(groupBy, groupColumns, filteredTickets);
@@ -725,6 +745,8 @@ export function useBoardPage() {
     sprintFilter,
     groupBy,
     showArchived,
+    showSubtasks,
+    unassignedSubtaskCount,
     activeFilterCount,
     setFilter,
     clearFilters,

@@ -31,6 +31,8 @@ export function toIssueCardData(ticket: Ticket): IssueCardData {
     })),
     storyPoints: ticket.story_points,
     archived: ticket.archived,
+    parentId: ticket.parent_id ?? undefined,
+    parentKey: ticket.parent_key ?? undefined,
     reporterEmail: ticket.reporter?.email,
     subtasksCompleted: ticket.subtasks_completed ?? undefined,
     subtasksTotal: ticket.subtasks_count ?? undefined,
