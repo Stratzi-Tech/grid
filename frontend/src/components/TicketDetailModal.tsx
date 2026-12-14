@@ -66,6 +66,9 @@ export default function TicketDetailModal({
 }: TicketDetailModalProps) {
   const {
     history,
+    historyLoading,
+    historyError,
+    loadHistory,
     activeTab,
     addInlineImage,
     authLoading,
@@ -572,6 +575,9 @@ export default function TicketDetailModal({
                   projectId={projectId}
                   ticketId={ticketId}
                   history={history}
+                  historyLoading={historyLoading}
+                  historyError={historyError}
+                  onRetryHistory={loadHistory}
                   commentsRefreshKey={commentsRefreshKey}
                 />
                 </>)}
