@@ -100,6 +100,8 @@ export interface StageModule {
   /** Every module has its own due date in every stage. */
   deadline: string | null;
   is_overdue: boolean;
+  /** ISO time the module was added; null on old rows. */
+  created_at: string | null;
   /** The tickets linked to this module in this stage, in the order they were added. */
   tickets: StageModuleTicket[];
 }

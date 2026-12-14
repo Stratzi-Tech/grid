@@ -3,7 +3,7 @@
 import React from 'react';
 import { X, Link2, Check } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
-import { BoardFilters, activeFilters } from '../../lib/boardFilters';
+import { ActiveFilterValue, BoardFilters, activeFilters } from '../../lib/boardFilters';
 
 interface Option {
   id: number | string;
@@ -74,7 +74,8 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
   };
 
   // Show the human name ("Alex"), not the raw id ("7").
-  const displayValue = (key: string, value: string | number): string => {
+  const displayValue = (key: string, value: ActiveFilterValue): string => {
+    if (Array.isArray(value)) return value.map((v) => displayValue(key, v)).join(', ');
     if (key === 'search') return `"${value}"`;
     const match = optionsFor(key).find((o) => String(o.id) === String(value));
     return match ? match.name : String(value);

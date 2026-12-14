@@ -610,8 +610,10 @@ async def build_ticket_query(
     project_id: int,
     *,
     status_id: Optional[int] = None,
+    status_ids: Optional[List[int]] = None,
     assignee_email: Optional[str] = None,
     assignee_id: Optional[int] = None,
+    assignee_ids: Optional[List[int]] = None,
     no_assignee: bool = False,
     include_archived: bool = False,
     archived_only: bool = False,
@@ -648,6 +650,27 @@ async def build_ticket_query(
         or_conditions.append({"$or": [{"parent_id": None}, {"parent_id": {"$exists": False}}]})
     if status_id is not None:
         query["status_id"] = status_id
+    elif status_ids:
+        # Any of several statuses, for the multi-select filter.
+        query["status_id"] = {"$in": status_ids}
+    multi_assignee = assignee_email is None and assignee_id is None and bool(assignee_ids)
+    if multi_assignee:
+        # Any of several people, optionally plus "unassigned" (no_assignee). People are
+        # given by id and tickets are matched by address, so resolve them in one query.
+        # An id with no user simply matches nothing.
+        emails = [
+            user["email"]
+            async for user in db["users"].find({"user_number": {"$in": assignee_ids}}, {"email": 1})
+            if user.get("email")
+        ]
+        if no_assignee:
+            or_conditions.append({"$or": [
+                {"assignee_email": {"$in": emails}},
+                {"assignee_email": None},
+                {"assignee_email": {"$exists": False}},
+            ]})
+        else:
+            query["assignee_email"] = {"$in": emails}
     if assignee_email is None and assignee_id is not None:
         # Callers that hold a person's id rather than their address - the board,
         # whose assignee columns are people - would otherwise have to resolve it
@@ -657,7 +680,7 @@ async def build_ticket_query(
         assignee_email = user.get("email") if user else "\u0000no-such-user"
     if assignee_email is not None:
         query["assignee_email"] = assignee_email
-    elif no_assignee:
+    elif no_assignee and not multi_assignee:
         # Same shape as the other "field absent on older documents" filters.
         or_conditions.append({"$or": [{"assignee_email": None}, {"assignee_email": {"$exists": False}}]})
     if archived_only:

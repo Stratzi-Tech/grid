@@ -13,14 +13,14 @@ interface BacklogToolbarProps {
   members: ProjectMember[];
   statuses: WorkflowStatus[];
   epicsList: EpicListItem[];
-  assigneeFilter: number | 'all';
-  setAssigneeFilter: (value: number | 'all') => void;
+  assigneeFilter: (number | 'unassigned')[];
+  setAssigneeFilter: (value: (number | 'unassigned')[]) => void;
   typeFilter: string | 'all';
   setTypeFilter: (value: string | 'all') => void;
   priorityFilter: string | 'all';
   setPriorityFilter: (value: string | 'all') => void;
-  statusFilter: number | 'all';
-  setStatusFilter: (value: number | 'all') => void;
+  statusFilter: number[];
+  setStatusFilter: (value: number[]) => void;
   epicFilter: number | 'all';
   setEpicFilter: (value: number | 'all') => void;
 }
@@ -82,11 +82,14 @@ export function BacklogToolbar({
 
       {/* Filter & Sort Toolbar */}
       <div style={{ display: 'flex', gap: 8, marginTop: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        <FilterSelect<number | 'all'>
-          value={assigneeFilter}
+        <FilterSelect<number | 'unassigned'>
+          multiple
+          values={assigneeFilter}
           onChange={setAssigneeFilter}
-          options={members.map((m) => ({ value: m.user_id, label: m.name || m.email }))}
-          allValue="all"
+          options={[
+            { value: 'unassigned', label: 'Unassigned' },
+            ...members.map((m) => ({ value: m.user_id as number | 'unassigned', label: m.name || m.email })),
+          ]}
           allLabel="All assignees"
         />
         <FilterSelect<string>
@@ -109,11 +112,11 @@ export function BacklogToolbar({
           allValue="all"
           allLabel="All priorities"
         />
-        <FilterSelect<number | 'all'>
-          value={statusFilter}
+        <FilterSelect<number>
+          multiple
+          values={statusFilter}
           onChange={setStatusFilter}
           options={statuses.map((s) => ({ value: s.id, label: s.name }))}
-          allValue="all"
           allLabel="All statuses"
         />
         <FilterSelect<number | 'all'>

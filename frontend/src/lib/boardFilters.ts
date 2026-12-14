@@ -14,7 +14,8 @@ export type FilterValue<T> = T | 'all';
 
 export interface BoardFilters {
   search: string;
-  assignee: FilterValue<number> | 'unassigned';
+  /** Any of these people (and/or 'unassigned'). Empty means the filter is off. */
+  assignee: (number | 'unassigned')[];
   type: FilterValue<string>;
   epic: FilterValue<number>;
   priority: FilterValue<string>;
@@ -26,7 +27,7 @@ export interface BoardFilters {
 
 export const DEFAULT_BOARD_FILTERS: BoardFilters = {
   search: '',
-  assignee: 'all',
+  assignee: [],
   type: 'all',
   epic: 'all',
   priority: 'all',
@@ -57,9 +58,23 @@ function readNumber(raw: string | null): FilterValue<number> {
   return isNaN(n) ? 'all' : n;
 }
 
-function readAssignee(raw: string | null): FilterValue<number> | 'unassigned' {
-  if (raw === 'unassigned') return 'unassigned';
-  return readNumber(raw);
+/**
+ * `assignee=5` (the original single-value form, so old links and remembered filters keep
+ * working) or `assignee=5,7,unassigned`.
+ */
+function readAssignees(raw: string | null): (number | 'unassigned')[] {
+  if (!raw) return [];
+  const out: (number | 'unassigned')[] = [];
+  for (const part of raw.split(',')) {
+    const value = part.trim();
+    if (value === 'unassigned') {
+      if (!out.includes('unassigned')) out.push('unassigned');
+      continue;
+    }
+    const n = parseInt(value, 10);
+    if (!isNaN(n) && !out.includes(n)) out.push(n);
+  }
+  return out;
 }
 
 function readString(raw: string | null): FilterValue<string> {
@@ -71,7 +86,7 @@ export function parseBoardFilters(params: URLSearchParams): BoardFilters {
 
   return {
     search: params.get('q') ?? '',
-    assignee: readAssignee(params.get('assignee')),
+    assignee: readAssignees(params.get('assignee')),
     type: readString(params.get('type')),
     epic: readNumber(params.get('epic')),
     priority: readString(params.get('priority')),
@@ -95,7 +110,7 @@ export function applyBoardFilters(filters: BoardFilters, base?: URLSearchParams)
   };
 
   set('q', filters.search.trim() ? filters.search : null);
-  set('assignee', filters.assignee === 'all' ? null : String(filters.assignee));
+  set('assignee', filters.assignee.length === 0 ? null : filters.assignee.join(','));
   set('type', filters.type === 'all' ? null : filters.type);
   set('epic', filters.epic === 'all' ? null : String(filters.epic));
   set('priority', filters.priority === 'all' ? null : filters.priority);
@@ -112,10 +127,12 @@ export function applyBoardFilters(filters: BoardFilters, base?: URLSearchParams)
  * layout choice, and "show archived" reveals issues rather than hiding them - counting
  * them would make the "Clear filters" badge lie about why the board looks empty.
  */
-export function activeFilters(filters: BoardFilters): { key: keyof BoardFilters; value: string | number }[] {
-  const active: { key: keyof BoardFilters; value: string | number }[] = [];
+export type ActiveFilterValue = string | number | (string | number)[];
+
+export function activeFilters(filters: BoardFilters): { key: keyof BoardFilters; value: ActiveFilterValue }[] {
+  const active: { key: keyof BoardFilters; value: ActiveFilterValue }[] = [];
   if (filters.search.trim()) active.push({ key: 'search', value: filters.search.trim() });
-  if (filters.assignee !== 'all') active.push({ key: 'assignee', value: filters.assignee });
+  if (filters.assignee.length > 0) active.push({ key: 'assignee', value: filters.assignee });
   if (filters.type !== 'all') active.push({ key: 'type', value: filters.type });
   if (filters.epic !== 'all') active.push({ key: 'epic', value: filters.epic });
   if (filters.priority !== 'all') active.push({ key: 'priority', value: filters.priority });

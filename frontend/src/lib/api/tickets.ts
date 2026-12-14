@@ -188,9 +188,13 @@ export interface Page<T> {
 
 export interface TicketFilters {
   status_id?: number;
+  /** Any of these statuses (multi-select filter). */
+  status_ids?: number[];
   assignee_email?: string;
   /** The assignee by id; the server resolves it to an address. */
   assignee_id?: number;
+  /** Any of these people by id. Combine with `no_assignee` to include unassigned too. */
+  assignee_ids?: number[];
   /** Only tickets with no assignee at all. */
   no_assignee?: boolean;
   include_archived?: boolean;
@@ -236,6 +240,12 @@ function ticketFilterParams(filters?: TicketFilters): URLSearchParams {
 
   for (const value of filters.types ?? []) {
     params.append('types', value);
+  }
+  for (const value of filters.status_ids ?? []) {
+    params.append('status_ids', value.toString());
+  }
+  for (const value of filters.assignee_ids ?? []) {
+    params.append('assignee_ids', value.toString());
   }
 
   const flags = ['include_archived', 'archived_only', 'include_subtasks', 'no_epic', 'no_sprint', 'no_assignee'] as const;

@@ -14,7 +14,12 @@ export { Select } from './Select';
 export type { SelectProps, SelectOption } from './Select';
 
 export { FilterSelect } from './FilterSelect';
-export type { FilterSelectProps, FilterSelectOption } from './FilterSelect';
+export type {
+  FilterSelectProps,
+  FilterSelectSingleProps,
+  FilterSelectMultiProps,
+  FilterSelectOption,
+} from './FilterSelect';
 
 export { ConfirmDialog } from './ConfirmDialog';
 export type { ConfirmDialogProps } from './ConfirmDialog';

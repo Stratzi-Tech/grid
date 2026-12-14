@@ -17,8 +17,18 @@ export interface SelectOption<T extends string | number = string> {
 }
 
 export interface SelectProps<T extends string | number = string> {
-  value: T | null;
-  onChange: (value: T | null) => void;
+  /** Single-select value. Ignored when `multiple` is set. */
+  value?: T | null;
+  onChange?: (value: T | null) => void;
+  /**
+   * Opt-in multi-select. Off by default, so every existing Select behaves exactly as
+   * before. When on, rows get checkboxes, the menu stays open while picking, a
+   * "Clear all" action sits at the top right, and `values` / `onChangeValues`
+   * replace `value` / `onChange`.
+   */
+  multiple?: boolean;
+  values?: T[];
+  onChangeValues?: (values: T[]) => void;
   options: SelectOption<T>[];
   placeholder?: string;
   /** Adds a "clear" entry at the top of the list. */
@@ -87,8 +97,11 @@ interface MenuPosition {
 }
 
 export function Select<T extends string | number = string>({
-  value,
+  value = null,
   onChange,
+  multiple = false,
+  values,
+  onChangeValues,
   options,
   placeholder = 'Select…',
   clearable = false,
@@ -132,6 +145,12 @@ export function Select<T extends string | number = string>({
     [options, value]
   );
 
+  const selectedValues = useMemo(() => (multiple ? values ?? [] : []), [multiple, values]);
+  const selectedOptions = useMemo(
+    () => options.filter((option) => selectedValues.includes(option.value)),
+    [options, selectedValues]
+  );
+
   // The clear entry is modelled as a real row so keyboard navigation reaches it.
   type Row = { kind: 'clear' } | { kind: 'option'; option: SelectOption<T> };
   const rows: Row[] = useMemo(() => {
@@ -144,9 +163,10 @@ export function Select<T extends string | number = string>({
         )
       : options;
     const list: Row[] = matched.map((option) => ({ kind: 'option', option }));
-    if (clearable && !term) list.unshift({ kind: 'clear' });
+    // Multi-select clears through its header action instead of a row.
+    if (clearable && !term && !multiple) list.unshift({ kind: 'clear' });
     return list;
-  }, [options, query, clearable]);
+  }, [options, query, clearable, multiple]);
 
   const measure = useCallback(() => {
     const trigger = triggerRef.current;
@@ -197,7 +217,9 @@ export function Select<T extends string | number = string>({
       return;
     }
     const selectedIndex = rows.findIndex(
-      (row) => row.kind === 'option' && row.option.value === value
+      (row) =>
+        row.kind === 'option' &&
+        (multiple ? selectedValues.includes(row.option.value) : row.option.value === value)
     );
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
     if (showSearch) requestAnimationFrame(() => searchRef.current?.focus());
@@ -211,12 +233,25 @@ export function Select<T extends string | number = string>({
     optionRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex, open]);
 
+  const clearAll = () => onChangeValues?.([]);
+
   const commit = (row: Row) => {
+    if (multiple) {
+      // Toggle and stay open, so several can be picked in one go.
+      if (row.kind !== 'option' || row.option.disabled) return;
+      const picked = row.option.value;
+      onChangeValues?.(
+        selectedValues.includes(picked)
+          ? selectedValues.filter((v) => v !== picked)
+          : [...selectedValues, picked]
+      );
+      return;
+    }
     if (row.kind === 'clear') {
-      onChange(null);
+      onChange?.(null);
     } else {
       if (row.option.disabled) return;
-      onChange(row.option.value);
+      onChange?.(row.option.value);
     }
     setOpen(false);
     triggerRef.current?.focus();
@@ -310,6 +345,44 @@ export function Select<T extends string | number = string>({
               overflow: 'hidden',
             }}
           >
+            {multiple && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '6px 10px',
+                  borderBottom: `1px solid ${COLORS.border}`,
+                  fontSize: 12,
+                }}
+              >
+                <span style={{ color: COLORS.muted }}>
+                  {selectedValues.length === 0
+                    ? 'Select one or more'
+                    : `${selectedValues.length} selected`}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  disabled={selectedValues.length === 0}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    padding: '2px 4px',
+                    fontSize: 12,
+                    fontWeight: 500,
+                    fontFamily: 'inherit',
+                    color: selectedValues.length === 0 ? COLORS.muted : COLORS.primary,
+                    cursor: selectedValues.length === 0 ? 'default' : 'pointer',
+                    opacity: selectedValues.length === 0 ? 0.5 : 1,
+                  }}
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
+
             {showSearch && (
               <div
                 style={{
@@ -352,7 +425,11 @@ export function Select<T extends string | number = string>({
               {rows.map((row, index) => {
                 const isActive = index === activeIndex;
                 const isSelected =
-                  row.kind === 'clear' ? value === null : row.option.value === value;
+                  row.kind === 'clear'
+                    ? value === null
+                    : multiple
+                    ? selectedValues.includes(row.option.value)
+                    : row.option.value === value;
                 const label = row.kind === 'clear' ? clearLabel : row.option.label;
                 const rowDisabled = row.kind === 'option' && row.option.disabled;
 
@@ -380,6 +457,24 @@ export function Select<T extends string | number = string>({
                       color: row.kind === 'clear' ? COLORS.muted : COLORS.text,
                     }}
                   >
+                    {multiple && (
+                      <span
+                        aria-hidden
+                        style={{
+                          width: 14,
+                          height: 14,
+                          borderRadius: 3,
+                          flexShrink: 0,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          border: `1.5px solid ${isSelected ? COLORS.primary : COLORS.borderHover}`,
+                          background: isSelected ? COLORS.primary : COLORS.surface,
+                        }}
+                      >
+                        {isSelected && <Check size={10} color="#FFFFFF" strokeWidth={3} />}
+                      </span>
+                    )}
                     {row.kind === 'option' && row.option.color && (
                       <span
                         aria-hidden
@@ -421,7 +516,7 @@ export function Select<T extends string | number = string>({
                         </span>
                       )}
                     </span>
-                    {isSelected && !resetAfterSelect && (
+                    {isSelected && !resetAfterSelect && !multiple && (
                       <Check size={14} color={COLORS.primary} style={{ flexShrink: 0 }} />
                     )}
                   </div>
@@ -510,8 +605,13 @@ export function Select<T extends string | number = string>({
             whiteSpace: 'nowrap',
           }}
         >
-          {triggerLabel ? triggerLabel.label : ghostQuiet && emptyLabel ? emptyLabel : placeholder}
+          {multiple
+            ? selectedOptions[0]?.label ?? placeholder
+            : triggerLabel ? triggerLabel.label : ghostQuiet && emptyLabel ? emptyLabel : placeholder}
         </span>
+        {multiple && selectedOptions.length > 1 && (
+          <span className="filter-pill__count">+{selectedOptions.length - 1}</span>
+        )}
         </>
         )}
         {!hideChevron && (

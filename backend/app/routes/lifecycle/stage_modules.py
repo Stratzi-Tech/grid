@@ -105,7 +105,7 @@ async def _listing(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, us
         ):
             found[ticket["ticket_number"]] = _ticket_out(ticket, statuses)
 
-    def build(ref: str, number: int, name: str, glob: Optional[int], row: Optional[dict]) -> StageModuleOut:
+    def build(ref: str, number: int, name: str, glob: Optional[int], row: Optional[dict], created: Optional[datetime] = None) -> StageModuleOut:
         value = (row or {}).get("status") or "not_started"
         due = _as_date((row or {}).get("deadline"))
         linked = [found[number] for number in ((row or {}).get("ticket_ids") or []) if number in found]
@@ -113,7 +113,7 @@ async def _listing(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, us
             ref=ref, id=number, stage_key=stage_key, name=name,
             global_module_id=glob, is_local=glob is None, team=label,
             status=value, deadline=due, is_overdue=bool(due and due < today and value != "done"),
-            tickets=linked,
+            created_at=created, tickets=linked,
         )
 
     for module in globals_:
@@ -122,11 +122,13 @@ async def _listing(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, us
         if row and row.get("excluded"):
             removed.append(RemovedStageModule(global_module_id=module["module_number"], name=name))
             continue
-        items.append((_when(module.get("created_at")), build(f"g{module['module_number']}", module["module_number"], name, module["module_number"], row)))
+        created = module.get("created_at")
+        items.append((_when(created), build(f"g{module['module_number']}", module["module_number"], name, module["module_number"], row, _when(created) if created else None)))
 
     for row in rows:
         if row.get("global_module_id") is None:
-            items.append((_when(row.get("created_at")), build(f"l{row['stage_module_number']}", row["stage_module_number"], row.get("name") or "", None, row)))
+            created = row.get("created_at")
+            items.append((_when(created), build(f"l{row['stage_module_number']}", row["stage_module_number"], row.get("name") or "", None, row, _when(created) if created else None)))
 
     # Newest first, so something added later shows at the top rather than under the pile.
     items.sort(key=lambda pair: pair[0], reverse=True)

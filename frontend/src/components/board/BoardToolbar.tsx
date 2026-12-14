@@ -41,8 +41,9 @@ interface BoardToolbarProps {
   onToggleEditName?: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  assigneeFilter: number | 'all' | 'unassigned';
-  onAssigneeFilterChange: (assigneeId: number | 'all' | 'unassigned') => void;
+  /** Any of these people and/or 'unassigned'. Empty means no assignee filter. */
+  assigneeFilter: (number | 'unassigned')[];
+  onAssigneeFilterChange: (assignees: (number | 'unassigned')[]) => void;
   assignees: FilterOption[];
   typeFilter: string | 'all';
   onTypeFilterChange: (type: string | 'all') => void;
@@ -321,13 +322,17 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
       >
         {/* Left: Quick filters */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Dropdown
-            label="Assignee"
+          <FilterSelect<number | 'unassigned'>
+            multiple
             icon={<User size={14} />}
-            value={assigneeFilter}
-            options={assignees.map((a) => ({ ...a, name: a.name || (a as any).email || 'Unknown' }))}
+            values={assigneeFilter}
+            options={assignees.map((a) => ({
+              value: a.id as number | 'unassigned',
+              label: a.name || (a as any).email || 'Unknown',
+            }))}
             onChange={onAssigneeFilterChange}
             allLabel="All assignees"
+            ariaLabel="Assignee"
           />
 
           <Dropdown

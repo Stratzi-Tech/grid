@@ -47,10 +47,10 @@ export function useBacklog() {
   const [expandedSprints, setExpandedSprints] = useState<Set<number>>(new Set());
 
   // Filter state
-  const [assigneeFilter, setAssigneeFilter] = useState<number | 'all'>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<(number | 'unassigned')[]>([]);
   const [typeFilter, setTypeFilter] = useState<string | 'all'>('all');
   const [priorityFilter, setPriorityFilter] = useState<string | 'all'>('all');
-  const [statusFilter, setStatusFilter] = useState<number | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<number[]>([]);
   const [epicFilter, setEpicFilter] = useState<number | 'all'>('all');
 
   // Search is sent to the server as `q`; debounce so each keystroke doesn't refetch.
@@ -75,10 +75,12 @@ export function useBacklog() {
   // is applied server-side, so the page never has to hold the whole project.
   const serverFilters = useCallback((): TicketFilters => {
     const f: TicketFilters = { no_sprint: true };
-    if (assigneeFilter !== 'all') f.assignee_id = assigneeFilter;
+    const assigneeIds = assigneeFilter.filter((v): v is number => typeof v === 'number');
+    if (assigneeIds.length) f.assignee_ids = assigneeIds;
+    if (assigneeFilter.includes('unassigned')) f.no_assignee = true;
     if (typeFilter !== 'all') f.type = typeFilter;
     if (priorityFilter !== 'all') f.priority = priorityFilter;
-    if (statusFilter !== 'all') f.status_id = statusFilter;
+    if (statusFilter.length) f.status_ids = statusFilter;
     if (epicFilter !== 'all') f.epic_id = epicFilter;
     if (debouncedSearch.trim()) f.q = debouncedSearch.trim();
     return f;
@@ -406,11 +408,16 @@ export function useBacklog() {
   const filteredEpics = React.useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return epicsList.filter((epic) => {
-      if (assigneeFilter !== 'all' && epic.assignee_id !== assigneeFilter) return false;
+      if (
+        assigneeFilter.length > 0 &&
+        !assigneeFilter.some((a) => (a === 'unassigned' ? epic.assignee_id == null : epic.assignee_id === a))
+      ) {
+        return false;
+      }
       if (epicFilter !== 'all' && epic.id !== epicFilter) return false;
       if (typeFilter !== 'all' && typeFilter !== 'epic') return false;
       if (priorityFilter !== 'all') return false;
-      if (statusFilter !== 'all') return false;
+      if (statusFilter.length > 0) return false;
       if (q && !epic.key.toLowerCase().includes(q) && !epic.title.toLowerCase().includes(q)) return false;
       return true;
     });

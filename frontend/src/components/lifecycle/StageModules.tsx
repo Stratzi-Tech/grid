@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Lock, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { TEAMS } from '@/lib/api/lifecycle';
@@ -32,6 +32,46 @@ export const STATUS: Record<TeamStatus, { label: string; bg: string; fg: string 
   blocked: { label: 'Blocked', bg: C.dangerSoft, fg: C.danger },
 };
 
+type SortKey = 'newest' | 'oldest' | 'name_asc' | 'name_desc' | 'due_soon' | 'due_late' | 'status';
+
+const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: 'newest', label: 'Newest added' },
+  { value: 'oldest', label: 'Oldest added' },
+  { value: 'name_asc', label: 'Name A-Z' },
+  { value: 'name_desc', label: 'Name Z-A' },
+  { value: 'due_soon', label: 'Due date, soonest' },
+  { value: 'due_late', label: 'Due date, latest' },
+  { value: 'status', label: 'Status' },
+];
+
+const SORT_STORAGE_KEY = 'lifecycle.stageModules.sort';
+const STATUS_RANK: Record<TeamStatus, number> = { blocked: 0, in_progress: 1, not_started: 2, done: 3 };
+
+const addedAt = (module: StageModule) => (module.created_at ? Date.parse(module.created_at) || 0 : 0);
+const byName = (a: StageModule, b: StageModule) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+
+/** Modules with no due date always go last, whichever way the dates run. */
+function byDue(a: StageModule, b: StageModule, direction: 1 | -1) {
+  if (!a.deadline && !b.deadline) return 0;
+  if (!a.deadline) return 1;
+  if (!b.deadline) return -1;
+  return a.deadline < b.deadline ? -direction : a.deadline > b.deadline ? direction : 0;
+}
+
+function sortModules(modules: StageModule[], key: SortKey): StageModule[] {
+  const compare: Record<SortKey, (a: StageModule, b: StageModule) => number> = {
+    newest: (a, b) => addedAt(b) - addedAt(a),
+    oldest: (a, b) => addedAt(a) - addedAt(b),
+    name_asc: byName,
+    name_desc: (a, b) => byName(b, a),
+    due_soon: (a, b) => byDue(a, b, 1),
+    due_late: (a, b) => byDue(a, b, -1),
+    status: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status],
+  };
+  // Array.sort is stable, so ties keep the order the server sent (newest first); name settles the rest.
+  return [...modules].sort((a, b) => compare[key](a, b) || byName(a, b));
+}
+
 const TAG: React.CSSProperties = {
   fontSize: 11, fontWeight: 600, padding: '1px 7px', borderRadius: 999, background: C.surfaceSunken, color: C.textSubtle,
 };
@@ -48,7 +88,28 @@ export function StageModules({ data, loading, saving, onRestore, onCreate, onSta
   const [editingRef, setEditingRef] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
 
-  const modules = data?.modules ?? [];
+  const [sort, setSort] = useState<SortKey>('newest');
+  // Read after mount so the server and first client render agree.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SORT_STORAGE_KEY);
+      if (SORT_OPTIONS.some((option) => option.value === saved)) setSort(saved as SortKey);
+    } catch {
+      /* storage blocked: the default is fine */
+    }
+  }, []);
+  const changeSort = (value: SortKey | null) => {
+    if (!value) return;
+    setSort(value);
+    try {
+      window.localStorage.setItem(SORT_STORAGE_KEY, value);
+    } catch {
+      /* not remembered */
+    }
+  };
+
+  const rawModules = data?.modules;
+  const modules = useMemo(() => sortModules(rawModules ?? [], sort), [rawModules, sort]);
   const removed = data?.removed ?? [];
   const canEdit = data?.can_edit ?? false;
   const busy = saving || !canEdit;
@@ -105,6 +166,18 @@ export function StageModules({ data, loading, saving, onRestore, onCreate, onSta
           <ButtonCore variant="secondary" size="sm" disabled={busy} leftIcon={<RotateCcw size={14} aria-hidden />} onClick={() => setMode(mode === 'restore' ? null : 'restore')}>
             Add back a module
           </ButtonCore>
+        )}
+        {modules.length > 1 && (
+          <div style={{ marginLeft: 'auto', width: 170 }}>
+            <Select<SortKey>
+              value={sort}
+              onChange={changeSort}
+              options={SORT_OPTIONS}
+              ariaLabel="Sort modules"
+              size="sm"
+              fullWidth
+            />
+          </div>
         )}
       </div>
 

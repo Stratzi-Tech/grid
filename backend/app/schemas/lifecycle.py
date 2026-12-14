@@ -303,6 +303,8 @@ class StageModuleOut(BaseModel):
     # Every module carries its own due date in every stage.
     deadline: Optional[date] = None
     is_overdue: bool = False
+    # When the module was added (the global one, or the stage-only one). None on old rows.
+    created_at: Optional[datetime] = None
     # The tickets linked to this module in this stage, in the order they were added.
     tickets: List[StageModuleTicketOut] = []
 

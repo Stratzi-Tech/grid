@@ -114,8 +114,10 @@ export function useBoardPage() {
   const boardQuery: BoardQuery = useMemo(() => ({
     group_by: (groupBy === 'none' ? 'status' : groupBy) as BoardGroupBy,
     column_limit: COLUMN_PAGE_SIZE,
-    assignee_id: typeof assigneeFilter === 'number' ? assigneeFilter : undefined,
-    no_assignee: assigneeFilter === 'unassigned' ? true : undefined,
+    assignee_ids: assigneeFilter.some((v) => typeof v === 'number')
+      ? assigneeFilter.filter((v): v is number => typeof v === 'number')
+      : undefined,
+    no_assignee: assigneeFilter.includes('unassigned') ? true : undefined,
     type: typeFilter === 'all' ? undefined : typeFilter,
     epic_id: epicFilter === 'all' ? undefined : epicFilter,
     priority: priorityFilter === 'all' ? undefined : priorityFilter,
@@ -565,7 +567,9 @@ export function useBoardPage() {
   useEffect(() => {
     if (projectDataFor !== projectId || !rememberedReady) return;
     const invalid: Partial<BoardFilters> = {};
-    if (typeof assigneeFilter === 'number' && !members.some((m) => m.user_id === assigneeFilter)) invalid.assignee = 'all';
+    if (assigneeFilter.some((v) => typeof v === 'number' && !members.some((m) => m.user_id === v))) {
+      invalid.assignee = assigneeFilter.filter((v) => v === 'unassigned' || members.some((m) => m.user_id === v));
+    }
     // The lists below fall back to [] when their request fails; an empty list is not proof
     // that the filter is stale, so it is left alone.
     if (epicFilter !== 'all' && epics.length > 0 && !epics.some((e) => e.id === epicFilter)) invalid.epic = 'all';
@@ -604,6 +608,7 @@ export function useBoardPage() {
   /** The board's own filters, minus the one the column itself stands for. */
   const ticketFiltersFromBoardQuery = (query: BoardQuery) => ({
     assignee_id: query.assignee_id,
+    assignee_ids: query.assignee_ids,
     no_assignee: query.no_assignee,
     epic_id: query.epic_id,
     priority: query.priority,
