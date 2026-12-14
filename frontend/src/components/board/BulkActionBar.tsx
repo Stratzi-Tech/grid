@@ -105,7 +105,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
     borderRadius: 3,
     background: COLORS.bg,
     color: COLORS.textPrimary,
-    fontSize: 13,
+    fontSize: 'var(--text-body)',
     fontWeight: 500,
     cursor: 'pointer',
     display: 'inline-flex',
@@ -132,7 +132,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
 
   const itemBase: React.CSSProperties = {
     padding: '6px 12px',
-    fontSize: 13,
+    fontSize: 'var(--text-body)',
     cursor: 'pointer',
     color: COLORS.textPrimary,
     whiteSpace: 'nowrap',
@@ -339,7 +339,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
               padding: '6px 8px',
               border: `1px solid ${COLORS.border}`,
               borderRadius: 3,
-              fontSize: 13,
+              fontSize: 'var(--text-body)',
               outline: 'none',
               fontFamily: tokens.fontFamily.sans,
             }}
@@ -472,7 +472,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
     >
       <div
         style={{
-          fontSize: 13,
+          fontSize: 'var(--text-body)',
           fontWeight: 600,
           color: COLORS.textPrimary,
           paddingRight: 12,
@@ -537,7 +537,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
         )}
       </div>
       {applying && (
-        <div style={{ marginLeft: 'auto', fontSize: 12, color: COLORS.textSecondary }}>Applying…</div>
+        <div style={{ marginLeft: 'auto', fontSize: 'var(--text-small)', color: COLORS.textSecondary }}>Applying…</div>
       )}
     </div>
   );

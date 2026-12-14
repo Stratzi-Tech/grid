@@ -23,7 +23,7 @@ export function NoFilterMatchBanner({ hiddenCount, activeFilterCount, onClear }:
         fontFamily: tokens.fontFamily.sans,
       }}
     >
-      <div style={{ fontSize: 13, color: '#172B4D' }}>
+      <div style={{ fontSize: 'var(--text-body)', color: '#172B4D' }}>
         <strong>No issues match your filters.</strong>{' '}
         <span style={{ color: '#5E6C84' }}>
           {hiddenCount} issue{hiddenCount === 1 ? ' is' : 's are'} hidden by{' '}
@@ -38,7 +38,7 @@ export function NoFilterMatchBanner({ hiddenCount, activeFilterCount, onClear }:
           border: '1px solid #DFE1E6',
           borderRadius: 3,
           padding: '6px 12px',
-          fontSize: 13,
+          fontSize: 'var(--text-body)',
           fontWeight: 500,
           color: '#42526E',
           cursor: 'pointer',

@@ -10,6 +10,18 @@
      face actually loaded by next/font is the one that renders. */
   --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+
+  /* Type scale. Every text size in the app should be one of these steps; weights are
+     400 (regular), 500 (medium) and 600 (semibold) only. */
+  --text-caption: 11px;   /* meta, timestamps, counters */
+  --text-small: 12px;     /* labels, badges, helper text */
+  --text-body: 13px;      /* default UI text */
+  --text-body-lg: 14px;   /* inputs, comfortable reading text */
+  --text-subtitle: 16px;  /* section and dialog headings */
+  --text-title: 20px;     /* modal and ticket titles */
+  --text-display: 24px;   /* page titles */
+  --leading-tight: 1.25;  /* headings */
+  --leading-body: 1.5;    /* paragraphs */
 }
 
 body {
@@ -186,6 +198,15 @@ textarea {
   color: var(--btn-secondary-fg);
 }
 .btn--ghost:hover:not(:disabled) { background: var(--btn-secondary-bg-hover); }
+
+/* A destructive action that is not the final confirm: red text, no fill. */
+.btn--danger-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--btn-danger-bg);
+}
+.btn--danger-ghost:hover:not(:disabled) { background: rgba(222, 53, 11, .08); color: var(--btn-danger-bg-hover); }
+.btn--danger-ghost:disabled { color: var(--btn-disabled-fg-subtle); }
 
 /* One pressed state for every variant. An ::after overlay rather than an inset
    shadow, because the focus ring below already owns box-shadow. */

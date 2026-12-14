@@ -220,7 +220,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
                 onKeyDown={handleNameKeyDown}
                 onBlur={handleNameSubmit}
                 style={{
-                  fontSize: '20px',
+                  fontSize: 'var(--text-title)',
                   fontWeight: 600,
                   color: '#172B4D',
                   fontFamily: tokens.fontFamily.sans,
@@ -254,7 +254,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
               <h1
                 style={{
                   margin: 0,
-                  fontSize: '20px',
+                  fontSize: 'var(--text-title)',
                   fontWeight: 600,
                   color: '#172B4D',
                   fontFamily: tokens.fontFamily.sans,
@@ -295,7 +295,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
               borderRadius: '3px',
               backgroundColor: '#F4F5F7',
               color: '#172B4D',
-              fontSize: '13px',
+              fontSize: 'var(--text-body)',
               fontFamily: tokens.fontFamily.sans,
               outline: 'none',
               transition: 'all 0.15s ease',
@@ -424,7 +424,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
                 alignItems: 'center',
                 gap: 6,
                 cursor: 'pointer',
-                fontSize: '13px',
+                fontSize: 'var(--text-body)',
                 fontWeight: 500,
                 color: '#42526E',
                 fontFamily: tokens.fontFamily.sans,
@@ -437,7 +437,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
                 e.currentTarget.style.backgroundColor = '#FFFFFF';
               }}
             >
-              <span style={{ color: '#8993A4', fontSize: '12px' }}>Group by:</span>
+              <span style={{ color: '#8993A4', fontSize: 'var(--text-small)' }}>Group by:</span>
               <span>{groupBy === 'none' ? 'No grouping' : groupBy === 'assignee' ? 'Assignee' : groupBy === 'epic' ? 'Epic' : 'Priority'}</span>
               <ChevronDown size={14} />
             </button>
@@ -471,7 +471,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
                     }}
                     style={{
                       padding: '8px 12px',
-                      fontSize: '13px',
+                      fontSize: 'var(--text-body)',
                       fontWeight: groupBy === option.id ? 600 : 400,
                       color: groupBy === option.id ? '#0052CC' : '#42526E',
                       cursor: 'pointer',

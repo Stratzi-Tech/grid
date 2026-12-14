@@ -1,377 +1,89 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useProjectIdParam } from '../../../../../../hooks/useProjectContext';
-import { Card, Input } from '../../../../../../design-system/components';
-import { ButtonCore } from '@/components/ui';
-import { tokens } from '../../../../../../design-system/tokens';
-import { settingsAPI, ProjectSettings } from '../../../../../../lib/api/settings';
+import React, { useEffect, useState } from 'react';
+import { Archive, Check, FolderOpen, ShieldAlert } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useProjectContext, useProjectIdParam } from '@/hooks/useProjectContext';
+import { ButtonCore, ConfirmDialog } from '@/components/ui';
+import { SettingsField, SettingsNotice, SettingsPanel, settingsStyles as s } from '@/components/projectSettings/SettingsUI';
+import { settingsAPI, ProjectSettings } from '@/lib/api/settings';
 
+type Details = { name: string; description: string; status: 'active' | 'archived' };
 export default function GeneralSettings() {
   const projectId = useProjectIdParam();
+  const { refresh } = useProjectContext();
+  const router = useRouter();
+  const [settings, setSettings] = useState<ProjectSettings | null>(null);
+  const [draft, setDraft] = useState<Details>({ name: '', description: '', status: 'active' });
+  const [baseline, setBaseline] = useState<Details>(draft);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [archiving, setArchiving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const [projectKey, setProjectKey] = useState('');
-  const [projectName, setProjectName] = useState('');
-  const [description, setDescription] = useState('');
-  const [visibility, setVisibility] = useState<'public' | 'private'>('private');
-  const [status, setStatus] = useState<'active' | 'archived'>('active');
-
-  // Load project settings when project ID changes
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
   useEffect(() => {
-    if (projectId) {
-      loadProjectSettings();
-    }
+    if (!projectId) return;
+    let active = true;
+    setLoading(true); setError(''); setSaved(false);
+    settingsAPI.getProjectSettings(projectId).then(data => {
+      if (!active) return;
+      const details: Details = { name: data.name, description: data.description || '', status: data.status === 'archived' ? 'archived' : 'active' };
+      setSettings(data); setDraft(details); setBaseline(details);
+    }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : 'Could not load project settings'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [projectId]);
-
-  const loadProjectSettings = async () => {
-    if (!projectId) return;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  function change(patch: Partial<Details>) { setDraft(prev => ({ ...prev, ...patch })); setSaved(false); }
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!projectId || !settings) return;
+    setSaving(true); setError(''); setSaved(false);
     try {
-      setLoading(true);
-      setError(null);
-      const settings = await settingsAPI.getProjectSettings(projectId);
-      setProjectKey(settings.key);
-      setProjectName(settings.name);
-      setDescription(settings.description);
-      setVisibility(settings.visibility);
-      // Legacy projects may still be stored as 'in_progress'/'done'; collapse to 'active'.
-      setStatus(settings.status === 'archived' ? 'archived' : 'active');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load project settings');
-      console.error('Error loading project settings:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSave = async () => {
+      const submitted = { ...draft, name: draft.name.trim() };
+      await settingsAPI.updateProjectSettings(projectId, { ...submitted, visibility: settings.visibility });
+      setDraft(submitted); setBaseline(submitted); setSaved(true);
+      await refresh();
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Could not save settings'); }
+    finally { setSaving(false); }
+  }
+  async function archive() {
     if (!projectId) return;
+    setArchiving(true); setError('');
     try {
-      setSaving(true);
-      setError(null);
-      await settingsAPI.updateProjectSettings(projectId, {
-        name: projectName,
-        description,
-        visibility,
-        status,
-      });
-      alert('Project settings saved successfully!');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save project settings');
-      console.error('Error saving project settings:', err);
-      alert('Failed to save project settings');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleArchive = async () => {
-    if (!projectId) return;
-    if (!confirm('Are you sure you want to archive this project? This action cannot be undone.')) {
-      return;
-    }
-
-    try {
-      setArchiving(true);
-      setError(null);
       await settingsAPI.archiveProject(projectId);
-      alert('Project archived successfully!');
-      // TODO: Redirect to projects list
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to archive project');
-      console.error('Error archiving project:', err);
-      alert('Failed to archive project');
-    } finally {
-      setArchiving(false);
-    }
-  };
-
-  if (!projectId) {
-    return (
-      <div style={{ padding: 24, fontFamily: tokens.fontFamily.sans }}>
-        <p style={{ color: tokens.colors.neutral[300] }}>
-          Please select a project to view its settings.
-        </p>
-      </div>
-    );
+      setConfirmArchive(false);
+      await refresh(); router.push('/projects');
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Could not archive project'); setConfirmArchive(false); }
+    finally { setArchiving(false); }
   }
-
-  if (loading) {
-    return (
-      <div style={{ padding: 24, fontFamily: tokens.fontFamily.sans }}>
-        Loading project settings...
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 24,
-        fontFamily: tokens.fontFamily.sans
-      }}
-    >
-      {/* Project Details Card */}
-      <Card style={{ padding: tokens.spacing[1] }}>
-        {/* Card Header */}
-        <div
-          style={{
-            padding: 24,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6
-          }}
-        >
-          <h2
-            style={{
-              fontSize: 16,
-              fontWeight: 600,
-              lineHeight: '24px',
-              color: tokens.colors.semantic.text.primary,
-              margin: 0
-            }}
-          >
-            Project Details
-          </h2>
-          <p
-            style={{
-              fontSize: 14,
-              fontWeight: 400,
-              lineHeight: '20px',
-              color: tokens.colors.semantic.text.secondary,
-              margin: 0
-            }}
-          >
-            Update your project information and settings
-          </p>
-        </div>
-
-        {/* Card Content */}
-        <div
-          style={{
-            paddingInline: 24,
-            paddingBlock: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 20,
-            paddingBottom: 24
-          }}
-        >
-          {/* Project Key */}
-          <Input
-            label="Project Key"
-            value={projectKey}
-            onChange={(e) => setProjectKey(e.target.value)}
-            disabled
-            style={{
-              backgroundColor: tokens.colors.neutral[50],
-              cursor: 'not-allowed'
-            }}
-          />
-
-          {/* Project Name */}
-          <Input
-            label="Project Name"
-            value={projectName}
-            onChange={(e) => setProjectName(e.target.value)}
-            placeholder="Enter project name"
-          />
-
-          {/* Description */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: tokens.spacing[1] }}>
-            <label
-              style={{
-                fontSize: 14,
-                lineHeight: '20px',
-                fontWeight: 600,
-                color: tokens.colors.semantic.text.primary
-              }}
-            >
-              Description
-            </label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Enter project description"
-              rows={4}
-              style={{
-                padding: '8px 12px',
-                borderRadius: 10,
-                borderWidth: 1,
-                borderStyle: 'solid',
-                borderColor: tokens.colors.semantic.border.default,
-                fontFamily: tokens.fontFamily.sans,
-                fontSize: 14,
-                lineHeight: '20px',
-                outline: 'none',
-                resize: 'vertical',
-                backgroundColor: tokens.colors.semantic.background.secondary,
-                color: tokens.colors.semantic.text.primary
-              }}
-            />
-          </div>
-
-          {/* Project Status */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: tokens.spacing[1] }}>
-            <label
-              htmlFor="project-status"
-              style={{
-                fontSize: 14,
-                lineHeight: '20px',
-                fontWeight: 600,
-                color: tokens.colors.semantic.text.primary
-              }}
-            >
-              Project Status
-            </label>
-            <select
-              id="project-status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as typeof status)}
-              style={{
-                padding: '8px 12px',
-                borderRadius: 10,
-                borderWidth: 1,
-                borderStyle: 'solid',
-                borderColor: tokens.colors.semantic.border.default,
-                fontFamily: tokens.fontFamily.sans,
-                fontSize: 14,
-                lineHeight: '20px',
-                outline: 'none',
-                backgroundColor: tokens.colors.semantic.background.secondary,
-                color: tokens.colors.semantic.text.primary,
-                cursor: 'pointer'
-              }}
-            >
-              <option value="active">Active</option>
-              <option value="archived">Archived</option>
-            </select>
-            <p
-              style={{
-                fontSize: 12,
-                lineHeight: '16px',
-                color: tokens.colors.semantic.text.secondary,
-                margin: 0
-              }}
-            >
-              Set the current status of this project
-            </p>
-          </div>
-
-          {/* Error Message */}
-          {error && (
-            <div style={{
-              padding: 12,
-              backgroundColor: tokens.colors.error[50],
-              borderRadius: 8,
-              color: tokens.colors.error[700],
-              fontSize: tokens.typography.styles.bodyMedium.fontSize
-            }}>
-              {error}
-            </div>
-          )}
-
-          {/* Save Button */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <ButtonCore variant="primary" onClick={handleSave} disabled={saving}>
-              {saving ? 'Saving...' : 'Save Changes'}
-            </ButtonCore>
-          </div>
-        </div>
-      </Card>
-
-      {/* Danger Zone Card */}
-      <Card style={{ padding: tokens.spacing[1] }}>
-        {/* Card Header */}
-        <div
-          style={{
-            padding: 24,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6
-          }}
-        >
-          <h2
-            style={{
-              fontSize: 16,
-              fontWeight: 600,
-              lineHeight: '24px',
-              color: tokens.colors.semantic.text.primary,
-              margin: 0
-            }}
-          >
-            Danger Zone
-          </h2>
-          <p
-            style={{
-              fontSize: 14,
-              fontWeight: 400,
-              lineHeight: '20px',
-              color: tokens.colors.semantic.text.secondary,
-              margin: 0
-            }}
-          >
-            Irreversible and destructive actions
-          </p>
-        </div>
-
-        {/* Card Content */}
-        <div
-          style={{
-            paddingInline: 24,
-            paddingBlock: 0,
-            paddingBottom: 24
-          }}
-        >
-          {/* Warning Box */}
-          <div
-            style={{
-              padding: 16,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderStyle: 'solid',
-              borderColor: 'rgba(239, 68, 68, 0.3)',
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between'
-            }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <h3
-                style={{
-                  fontSize: 16,
-                  fontWeight: 600,
-                  lineHeight: '24px',
-                  color: tokens.colors.error[400],
-                  margin: 0
-                }}
-              >
-                Archive Project
-              </h3>
-              <p
-                style={{
-                  fontSize: 14,
-                  fontWeight: 400,
-                  lineHeight: '20px',
-                  color: tokens.colors.error[300],
-                  margin: 0
-                }}
-              >
-                Archive this project and all its data
-              </p>
-            </div>
-            <ButtonCore variant="danger" onClick={handleArchive} disabled={archiving}>
-              {archiving ? 'Archiving...' : 'Archive'}
-            </ButtonCore>
-          </div>
-        </div>
-      </Card>
-    </div>
-  );
+  if (loading) return <div className={s.empty} role="status">Loading project details…</div>;
+  if (!settings) return <SettingsNotice kind="error">{error || 'Project settings could not be loaded.'}</SettingsNotice>;
+  return <div className={s.stack}>
+    {error && <SettingsNotice kind="error">{error}</SettingsNotice>}
+    <form onSubmit={save}>
+      <SettingsPanel title="Project details" description="The basics that help your team identify this project." icon={<FolderOpen size={17} />} footer={<>
+        <span className={s.footerText}>{dirty ? 'You have unsaved changes' : saved ? <><Check size={14} />Changes saved</> : 'Your changes apply to everyone in this project.'}</span>
+        <div className={s.actions}>{dirty && <ButtonCore disabled={saving} onClick={() => { setDraft(baseline); setError(''); }}>Discard</ButtonCore>}<ButtonCore type="submit" variant="primary" loading={saving} disabled={!dirty || !draft.name.trim()}>Save changes</ButtonCore></div>
+      </>}>
+        <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          <SettingsField id="project-name" label="Project name" hint="A clear name for your team’s work."><input id="project-name" className={s.control} required value={draft.name} onChange={e => change({ name: e.target.value })} /></SettingsField>
+          <SettingsField id="project-key" label="Project key" hint="Used as the prefix for issue identifiers."><input id="project-key" className={s.control} value={settings.key} readOnly /><p className={s.controlHelp}>Project keys can’t be changed after creation.</p></SettingsField>
+          <SettingsField id="project-description" label="Description" hint="Give your team a little context."><textarea id="project-description" className={s.control} value={draft.description} onChange={e => change({ description: e.target.value })} placeholder="What is this project about?" rows={4} /></SettingsField>
+          <SettingsField id="project-status" label="Status" hint="The current lifecycle status of this project."><select id="project-status" className={s.control} value={draft.status} onChange={e => change({ status: e.target.value as Details['status'] })}><option value="active">Active</option><option value="archived">Archived</option></select></SettingsField>
+        </fieldset>
+      </SettingsPanel>
+    </form>
+    <SettingsPanel title="Archive project" description="Move this project out of your active workspace." icon={<ShieldAlert size={17} />} danger>
+      <div className={s.dangerRow} style={{ paddingInline: 0 }}><div><h4>Finished working on this project?</h4><p>Archiving affects everyone in the project. Review any unsaved changes first.</p></div><ButtonCore variant="danger" leftIcon={<Archive size={14} />} onClick={() => setConfirmArchive(true)} disabled={dirty || saving || archiving}>Archive project</ButtonCore></div>
+    </SettingsPanel>
+    <ConfirmDialog isOpen={confirmArchive} title="Archive this project?" confirmLabel="Archive project" destructive busy={archiving} onCancel={() => setConfirmArchive(false)} onConfirm={archive}><p>Archive “{settings.name}” for everyone in your team? You’ll return to the projects list.</p></ConfirmDialog>
+  </div>;
 }

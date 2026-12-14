@@ -92,7 +92,7 @@ export default function BacklogPage() {
   if (loading && tickets.length === 0) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: COLORS.background }}>
-        <div style={{ fontSize: 14, color: COLORS.textSecondary }}>Loading backlog...</div>
+        <div style={{ fontSize: 'var(--text-body-lg)', color: COLORS.textSecondary }}>Loading backlog...</div>
       </div>
     );
   }
@@ -101,15 +101,15 @@ export default function BacklogPage() {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: COLORS.background }}>
         <div style={{ textAlign: 'center', padding: 24, background: COLORS.cardBg, borderRadius: 8, border: `1px solid ${COLORS.border}` }}>
-          <div style={{ fontSize: 18, fontWeight: 600, color: COLORS.textPrimary, marginBottom: 8 }}>Error</div>
-          <div style={{ fontSize: 14, color: COLORS.textSecondary }}>{error}</div>
+          <div style={{ fontSize: 'var(--text-subtitle)', fontWeight: 600, color: COLORS.textPrimary, marginBottom: 8 }}>Error</div>
+          <div style={{ fontSize: 'var(--text-body-lg)', color: COLORS.textSecondary }}>{error}</div>
         </div>
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: COLORS.background, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: COLORS.background, fontFamily: 'var(--font-sans)' }}>
       <BacklogToolbar
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}

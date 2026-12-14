@@ -248,6 +248,17 @@ export const fontSize = {
   '5xl': '48px'
 } as const;
 
+// The app's type scale (CSS variables defined in globals.css). Prefer these over raw sizes.
+export const typeScale = {
+  caption: 'var(--text-caption)',
+  small: 'var(--text-small)',
+  body: 'var(--text-body)',
+  bodyLg: 'var(--text-body-lg)',
+  subtitle: 'var(--text-subtitle)',
+  title: 'var(--text-title)',
+  display: 'var(--text-display)',
+} as const;
+
 export const fontWeight = {
   light: 300,
   regular: 400,
@@ -449,6 +460,7 @@ export const tokens = {
   shadows,
   spacing: space,
   typography: {
+    scale: typeScale,
     sizes: fontSize,
     weights: fontWeight,
     lineHeights: lineHeight,

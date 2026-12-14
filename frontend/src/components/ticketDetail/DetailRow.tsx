@@ -10,7 +10,6 @@ import { tokens } from '../../design-system/tokens';
 export function DetailRow({
   label,
   children,
-  align = 'center',
 }: {
   label: string;
   children: React.ReactNode;
@@ -20,23 +19,23 @@ export function DetailRow({
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: '92px 1fr',
-        alignItems: align,
-        gap: 8,
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        alignItems: 'start',
+        gap: 4,
         minHeight: 34,
-        padding: '3px 0',
+        padding: '8px 0',
       }}
     >
       <span
         style={{
-          fontSize: 12,
+          fontSize: 'var(--text-small)',
           color: tokens.colors.neutral[600],
-          paddingTop: align === 'flex-start' ? 8 : 0,
+          paddingTop: 0,
         }}
       >
         {label}
       </span>
-      <div style={{ minWidth: 0, fontSize: 13, color: tokens.colors.neutral[900] }}>{children}</div>
+      <div style={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere', fontSize: 'var(--text-body)', color: tokens.colors.neutral[900] }}>{children}</div>
     </div>
   );
 }

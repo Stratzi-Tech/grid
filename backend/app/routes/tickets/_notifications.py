@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import html
 import logging
 import re
 from typing import Annotated, List, Optional, Set, Union
@@ -65,12 +66,16 @@ def extract_mentions(text: str) -> Set[str]:
     # mention sitting right after a tag boundary (e.g. "<div>@john.doe</div>") is
     # still preceded by whitespace and matched by the regex below.
     text = re.sub(r"<[^>]+>", " ", text)
+    # The editor writes runs of spaces as &nbsp;, so "hi&nbsp;@john.doe" must decode to
+    # whitespace before the match, or the mention is missed.
+    text = html.unescape(text)
     # Match @word (stop at whitespace). Handles both @local and @local@domain.
     raw = set(re.findall(r"(?:^|(?<=\s))@([\w.+-]+(?:@[\w.-]+)?)", text))
     # Normalize: strip domain if full email was used
     local_parts = set()
     for m in raw:
-        local_parts.add(m.split("@")[0] if "@" in m else m)
+        # A sentence-ending "." is not part of the name: "thanks @john.doe."
+        local_parts.add((m.split("@")[0] if "@" in m else m).rstrip("."))
     return local_parts
 
 
@@ -105,11 +110,17 @@ async def create_ticket_notifications(
     message: str,
     actor_user_id: int,
     mention_text: Optional[str] = None,
+    previous_mention_text: Optional[str] = None,
+    mentions_only: bool = False,
 ) -> None:
     """Create notifications for ticket-related events.
 
     - Admins: get notifications for all changes in the project.
     - Members: get notifications for tickets they are assigned to.
+    - @mentioned users: a "mentioned you" notification, sent only for mentions that are
+      new, i.e. in mention_text but not in previous_mention_text (the text before an edit).
+      Governed by their "mentions" preference.
+    - mentions_only: notify only the newly mentioned users (e.g. a comment was edited).
     """
     notifications_collection = db["notifications"]
     preferences_collection = db["notification_preferences"]
@@ -174,12 +185,21 @@ async def create_ticket_notifications(
         # Fallback: notify
         return True
 
-    async def create_notification_for_user(user_id: int, bypass_prefs: bool = False) -> None:
+    async def create_notification_for_user(
+        user_id: int,
+        bypass_prefs: bool = False,
+        notification_type: Optional[str] = None,
+        notification_message: Optional[str] = None,
+    ) -> None:
         if not user_id or user_id == actor_user_id:
             return
 
         is_admin_recipient = user_id in admin_user_ids
-        if not is_admin_recipient and not bypass_prefs:
+        if notification_type == "mention":
+            prefs = await preferences_collection.find_one({"user_id": user_id}) or {}
+            if not prefs.get("mentions", True):
+                return
+        elif not is_admin_recipient and not bypass_prefs:
             # Non-admins: only notify if preferences allow
             if not await should_notify_non_admin(user_id):
                 return
@@ -199,38 +219,54 @@ async def create_ticket_notifications(
             "project_id": project_id,
             "ticket_id": ticket_doc.get("ticket_number"),
             "ticket_key": ticket_doc.get("key"),
-            "type": event_type,
-            "message": message,
+            "type": notification_type or event_type,
+            "message": notification_message or message,
             "read": False,
             "created_at": datetime.now(timezone.utc),
         })
 
-    # Notify all admins
-    for admin_id in admin_user_ids:
-        await create_notification_for_user(admin_id)
+    actor_doc = await db["users"].find_one({"user_number": actor_user_id})
+    actor_name = actor_doc.get("name", "Someone") if actor_doc else "Someone"
+    actor_email = actor_doc.get("email") if actor_doc else None
 
-    # Notify assignee (if not already notified as admin)
-    if assignee_id and assignee_id not in admin_user_ids:
-        await create_notification_for_user(assignee_id)
+    # Mentions added by this change only: an edit must not notify people tagged before it.
+    new_mentions = extract_mentions(mention_text or "") - extract_mentions(previous_mention_text or "")
+    mentioned_users = await resolve_mentioned_user_ids(db, new_mentions)
 
-    # Notify @mentioned users (in-app notification)
-    notified_user_ids = admin_user_ids | ({assignee_id} if assignee_id else set())
-    if mention_text:
-        mentioned_emails = extract_mentions(mention_text)
-        if mentioned_emails:
-            mentioned_users = await resolve_mentioned_user_ids(db, mentioned_emails)
-            for mu in mentioned_users:
-                mu_id = mu.get("user_number")
-                if mu_id and mu_id not in notified_user_ids:
-                    await create_notification_for_user(mu_id)
-                    notified_user_ids.add(mu_id)
+    # Mentioned users first, so they get "mentioned you" rather than the generic message
+    # they would otherwise get as an admin, assignee or watcher.
+    notified_user_ids: set = set()
+    mention_message = f"{actor_name} mentioned you on {ticket_doc.get('key')}"
+    for mu in mentioned_users:
+        mu_id = mu.get("user_number")
+        if mu_id and mu_id not in notified_user_ids:
+            await create_notification_for_user(
+                mu_id, notification_type="mention", notification_message=mention_message
+            )
+            notified_user_ids.add(mu_id)
+
+    if not mentions_only:
+        # Notify all admins
+        for admin_id in admin_user_ids - notified_user_ids:
+            await create_notification_for_user(admin_id)
+        notified_user_ids |= admin_user_ids
+
+        # Notify assignee (if not already notified as admin or mention)
+        if assignee_id and assignee_id not in notified_user_ids:
+            await create_notification_for_user(assignee_id)
+            notified_user_ids.add(assignee_id)
 
     # Notify watchers (in-app, every event) — ignoring preferences since watching is opt-in
-    for w in watchers:
+    for w in ([] if mentions_only else watchers):
         w_id = w.get("user_id")
         if w_id and w_id not in notified_user_ids:
             await create_notification_for_user(w_id, bypass_prefs=True)
             notified_user_ids.add(w_id)
+
+    # A mentions-only change (an edited comment) stays in-app: providers would also post it
+    # to the project channel as a new event.
+    if mentions_only:
+        return
 
     # --- Outbound integrations (Slack, webhook, …) ---
     # Resolve *who* to notify here (provider-agnostic); each enabled integration
@@ -246,10 +282,6 @@ async def create_ticket_notifications(
         )
         from ...core.settings import get_settings as _get_settings
 
-        actor_doc = await db["users"].find_one({"user_number": actor_user_id})
-        actor_name = actor_doc.get("name", "Someone") if actor_doc else "Someone"
-        actor_email = actor_doc.get("email") if actor_doc else None
-
         frontend = str(_get_settings().frontend_base_url).rstrip("/")
         ticket_url = f"{frontend}/projects/{project_id}/board"
 
@@ -260,27 +292,24 @@ async def create_ticket_notifications(
         recipients: list = []
 
         # Assignee — direct message only on assignment.
-        if event_type == "ticket_assigned" and assignee_id:
+        if not mentions_only and event_type == "ticket_assigned" and assignee_id:
             assignee_doc = await db["users"].find_one({"user_number": assignee_id})
             a_email = assignee_doc.get("email") if assignee_doc else None
             if a_email and a_email not in seen_emails:
                 seen_emails.add(a_email)
                 recipients.append(Recipient(email=a_email, kind=KIND_ASSIGNEE))
 
-        # @mentioned users.
-        if mention_text:
-            local_parts = extract_mentions(mention_text)
-            if local_parts:
-                for mu in await resolve_mentioned_user_ids(db, local_parts):
-                    if mu.get("user_number") == actor_user_id:
-                        continue
-                    m_email = mu.get("email")
-                    if m_email and m_email not in seen_emails:
-                        seen_emails.add(m_email)
-                        recipients.append(Recipient(email=m_email, kind=KIND_MENTION))
+        # @mentioned users (newly mentioned only, as above).
+        for mu in mentioned_users:
+            if mu.get("user_number") == actor_user_id:
+                continue
+            m_email = mu.get("email")
+            if m_email and m_email not in seen_emails:
+                seen_emails.add(m_email)
+                recipients.append(Recipient(email=m_email, kind=KIND_MENTION))
 
         # Watchers — high-signal events only.
-        if event_type in {"ticket_assigned", "ticket_status_changed", "ticket_commented"}:
+        if not mentions_only and event_type in {"ticket_assigned", "ticket_status_changed", "ticket_commented"}:
             for w in watchers:
                 w_email = w.get("email")
                 if w_email and w_email not in seen_emails:

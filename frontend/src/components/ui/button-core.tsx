@@ -14,7 +14,7 @@ import React from 'react';
  * site uses it directly.
  */
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'danger-ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonCoreProps

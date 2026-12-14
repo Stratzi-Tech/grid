@@ -54,7 +54,7 @@ export function LabelFilterDropdown({
             style={{
               backgroundColor: chip.bg,
               color: chip.fg,
-              fontSize: 12,
+              fontSize: 'var(--text-small)',
               fontWeight: 600,
               padding: '1px 8px',
               borderRadius: 10,
@@ -95,7 +95,7 @@ export function LabelFilterDropdown({
             }}
             style={{
               padding: '8px 12px',
-              fontSize: 13,
+              fontSize: 'var(--text-body)',
               fontWeight: value === 'all' ? 600 : 400,
               color: value === 'all' ? '#0052CC' : '#42526E',
               cursor: 'pointer',

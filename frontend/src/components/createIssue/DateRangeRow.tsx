@@ -12,14 +12,14 @@ interface DateRangeRowProps {
 /** Start-date + story-points row (story points hidden for epics). */
 export function DateRangeRow({ startDate, setStartDate, storyPoints, setStoryPoints, type }: DateRangeRowProps) {
   return (
-        <div style={{ display: 'grid', gridTemplateColumns: type === 'epic' ? '1fr' : '1fr 1fr', gap: 16, marginBottom: 24, minWidth: 0 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, marginBottom: 18, minWidth: 0 }}>
           {/* Start Date */}
           <div>
             <label
               style={{
                 display: 'block',
                 marginBottom: 8,
-                fontSize: 14,
+                fontSize: 'var(--text-small)',
                 fontWeight: 600,
                 color: '#0a0a0a',
                 fontFamily: tokens.fontFamily.sans,
@@ -33,11 +33,11 @@ export function DateRangeRow({ startDate, setStartDate, storyPoints, setStoryPoi
               onChange={(e) => setStartDate(e.target.value)}
               style={{
                 width: '100%',
-                padding: '12px 16px',
+                padding: '9px 10px',
                 backgroundColor: 'white',
                 border: '1px solid rgba(0,0,0,0.1)',
                 borderRadius: 8,
-                fontSize: 16,
+                fontSize: 'var(--text-body)',
                 fontFamily: tokens.fontFamily.sans,
                 color: '#0a0a0a',
                 outline: 'none',
@@ -62,7 +62,7 @@ export function DateRangeRow({ startDate, setStartDate, storyPoints, setStoryPoi
               style={{
                 display: 'block',
                 marginBottom: 8,
-                fontSize: 14,
+                fontSize: 'var(--text-small)',
                 fontWeight: 600,
                 color: '#0a0a0a',
                 fontFamily: tokens.fontFamily.sans,
@@ -79,11 +79,11 @@ export function DateRangeRow({ startDate, setStartDate, storyPoints, setStoryPoi
               placeholder="0"
               style={{
                 width: '100%',
-                padding: '12px 16px',
+                padding: '9px 10px',
                 backgroundColor: 'white',
                 border: '1px solid rgba(0,0,0,0.1)',
                 borderRadius: 8,
-                fontSize: 16,
+                fontSize: 'var(--text-body)',
                 fontFamily: tokens.fontFamily.sans,
                 color: '#0a0a0a',
                 outline: 'none',

@@ -64,6 +64,7 @@ export default function TicketDetailModal({
   const {
     history,
     activeTab,
+    addInlineImage,
     authLoading,
     canDelete,
     currentStatusColor,
@@ -248,7 +249,7 @@ export default function TicketDetailModal({
                 viewer can't access. Show the server's actual reason (e.g. "Ticket not
                 found") rather than guessing; only fall back to a generic line when the
                 error is a bare technical string with no useful detail. */}
-            <div style={{ fontSize: 16, fontWeight: 600, color: tokens.colors.neutral[800], marginBottom: 8 }}>
+            <div style={{ fontSize: 'var(--text-subtitle)', fontWeight: 600, color: tokens.colors.neutral[800], marginBottom: 8 }}>
               Couldn&apos;t open this ticket
             </div>
             <div style={{ color: tokens.colors.neutral[600], marginBottom: 16 }}>
@@ -319,10 +320,11 @@ export default function TicketDetailModal({
                 overflow: 'hidden',
               }}
             >
-              {/* Left column - Main content (65%) */}
+              {/* Main document gets the remaining width beside the compact properties rail. */}
               <div
                 style={{
-                  flex: '0 0 65%',
+                  flex: '1 1 0',
+                  minWidth: 0,
                   overflowY: 'auto',
                   padding: '32px',
                   borderRight: `1px solid ${tokens.colors.neutral[200]}`,
@@ -337,8 +339,8 @@ export default function TicketDetailModal({
                     width: '100%',
                     border: 'none',
                     outline: 'none',
-                    fontSize: 24,
-                    fontWeight: 650,
+                    fontSize: 'var(--text-title)',
+                    fontWeight: 600,
                     lineHeight: 1.25,
                     color: tokens.colors.neutral[900],
                     background: 'transparent',
@@ -381,6 +383,7 @@ export default function TicketDetailModal({
                   ticketId={ticketId}
                   editDescription={editDescription}
                   setEditDescription={setEditDescription}
+                  onImagePaste={addInlineImage}
                   canEdit={isAdmin || isMember}
                   saveState={descriptionSaveState}
                   onRetrySave={retryDescriptionSave}
@@ -388,6 +391,7 @@ export default function TicketDetailModal({
 
                 {/* Attachments */}
                 <AttachmentsSection
+                  description={editDescription}
                   files={files}
                   projectId={projectId}
                   ticketId={ticketId}
@@ -446,7 +450,7 @@ export default function TicketDetailModal({
                 />
               </div>
 
-              {/* Right column - Metadata sidebar (35%) */}
+              {/* Compact metadata sidebar */}
                 <DetailsRail
                   ticket={ticket}
                   projectId={projectId}
@@ -507,10 +511,10 @@ export default function TicketDetailModal({
                 marginBottom: 12,
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 600, color: tokens.colors.error[700], marginBottom: 6 }}>
+              <div style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: tokens.colors.error[700], marginBottom: 6 }}>
                 This will also delete:
               </div>
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: tokens.colors.error[700], lineHeight: 1.6 }}>
+              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--text-body)', color: tokens.colors.error[700], lineHeight: 1.6 }}>
                 {deleteImpact.subtasks > 0 && (
                   <li>
                     <strong>{deleteImpact.subtasks}</strong> subtask{deleteImpact.subtasks === 1 ? '' : 's'}
@@ -532,12 +536,12 @@ export default function TicketDetailModal({
               </ul>
             </div>
           ) : (
-            <p style={{ margin: '0 0 12px', fontSize: 13, color: tokens.colors.neutral[500] }}>
+            <p style={{ margin: '0 0 12px', fontSize: 'var(--text-body)', color: tokens.colors.neutral[500] }}>
               Nothing else is attached to this issue.
             </p>
           ))}
 
-          <p style={{ margin: 0, fontSize: 13, color: tokens.colors.neutral[500] }}>
+          <p style={{ margin: 0, fontSize: 'var(--text-body)', color: tokens.colors.neutral[500] }}>
             To keep it but hide it from the board, use <strong>Archive</strong> instead.
           </p>
         </ConfirmDialog>

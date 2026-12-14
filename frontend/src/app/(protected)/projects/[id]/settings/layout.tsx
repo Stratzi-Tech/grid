@@ -1,106 +1,47 @@
 'use client';
 
 import React from 'react';
-import { useParams, usePathname, useRouter } from 'next/navigation';
-import { Settings as SettingsIcon } from 'lucide-react';
-import { SettingsTabs } from '../../../../../design-system/components';
-import { tokens } from '../../../../../design-system/tokens';
-import { useProjectContext } from '../../../../../hooks/useProjectContext';
+import Link from 'next/link';
+import { useParams, usePathname } from 'next/navigation';
+import { Settings2, GitBranch, Plug, BarChart3, ChevronRight, ArrowLeft } from 'lucide-react';
+import { tokens } from '@/design-system/tokens';
+import { useProjectContext } from '@/hooks/useProjectContext';
+import styles from '@/components/projectSettings/settings.module.css';
 
-const tabs = [
-  { id: 'general', label: 'General' },
-  { id: 'workflow', label: 'Workflow' },
-  { id: 'integrations', label: 'Integrations' },
-  { id: 'reports', label: 'Reports' },
+const sections = [
+  { id: 'general', label: 'General', icon: Settings2, description: 'Manage your project’s identity and lifecycle.' },
+  { id: 'workflow', label: 'Workflow', icon: GitBranch, description: 'Define the stages your team moves work through.' },
+  { id: 'integrations', label: 'Integrations', icon: Plug, description: 'Connect your project to the tools your team uses.' },
+  { id: 'reports', label: 'Reports', icon: BarChart3, description: 'Review project activity and delivery at a glance.' },
 ];
 
-function Centered({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '100vh',
-        fontFamily: tokens.fontFamily.sans,
-        fontSize: tokens.typography.styles.bodyMedium.fontSize,
-        color: tokens.colors.neutral[900],
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-/**
- * Shell for a project's settings: the tab strip, and the gate that covers every tab.
- *
- * The gate lives here rather than on each page so it cannot be walked around by
- * typing a tab's URL — which is exactly what the old /settings allowed, since only
- * its index page checked anything.
- *
- * It gates on the project role, matching require_project_admin on the server (global
- * admin, or a project member whose role is "admin"). The old screen gated on the
- * install-wide role, which locked out project admins the API would have accepted.
- */
 export default function ProjectSettingsLayout({ children }: { children: React.ReactNode }) {
   const params = useParams();
   const pathname = usePathname();
-  const router = useRouter();
-  const projectId = parseInt(params.id as string, 10);
+  const projectId = Number(params.id);
   const { projects, loading } = useProjectContext();
-
-  const project = projects.find((p) => p.id === projectId);
-  const activeId = tabs.find((t) => pathname?.endsWith(`/${t.id}`))?.id ?? 'general';
-
-  if (loading) {
-    return <Centered>Loading...</Centered>;
+  const project = projects.find(p => p.id === projectId);
+  const section = sections.find(item => pathname?.endsWith(`/${item.id}`)) || sections[0];
+  // Keep the existing project-admin gate across all settings routes.
+  if (loading || !project || project.my_role !== 'admin') {
+    return <div className={styles.shell}><div className={styles.empty} role="status">{loading ? 'Loading project settings…' : !project ? 'Project not found, or you do not have access to it.' : 'Project admin access is required to manage settings.'}</div></div>;
   }
-
-  // Not in the list means either no such project or no access to it; the API would
-  // answer 403/404 either way, so there is nothing useful to distinguish here.
-  if (!project) {
-    return <Centered>Project not found, or you do not have access to it.</Centered>;
-  }
-
-  if (project.my_role !== 'admin') {
-    return <Centered>Access denied. Project admin privileges required.</Centered>;
-  }
-
-  return (
-    <div
-      style={{
-        paddingInline: 180,
-        paddingBlock: 24,
-        fontFamily: tokens.fontFamily.sans,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 24,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <SettingsIcon size={24} color={tokens.colors.neutral[900]} />
-        <h1
-          style={{
-            fontSize: tokens.typography.styles.h1.fontSize,
-            lineHeight: `${tokens.typography.styles.h1.lineHeight}px`,
-            fontWeight: tokens.typography.styles.h1.fontWeight,
-            letterSpacing: tokens.typography.styles.h1.letterSpacing,
-            color: tokens.colors.neutral[900],
-            margin: 0,
-          }}
-        >
-          {project.name} settings
-        </h1>
+  return <div className={styles.shell} style={{ fontFamily: tokens.fontFamily.sans }}>
+    <div className={styles.breadcrumb}><Link href={`/projects/${projectId}/board`}>{project.name}</Link><ChevronRight size={12} /><span>Settings</span></div>
+    <header className={styles.masthead}>
+      <div><h1>Project settings</h1><p>Make this space work for your team.</p></div>
+      <div className={styles.projectBadge}><strong>{project.key.slice(0, 4)}</strong><span>{project.name}</span></div>
+    </header>
+    <div className={styles.workspace}>
+      <nav className={styles.navigation} aria-label="Project settings">
+        <span className={styles.navLabel}>Configuration</span>
+        {sections.map(({ id, label, icon: Icon }) => <Link key={id} href={`/projects/${projectId}/settings/${id}`} className={styles.navLink} aria-current={section.id === id ? 'page' : undefined}><Icon size={16} />{label}</Link>)}
+        <Link href={`/projects/${projectId}/board`} className={styles.navLink} style={{ marginTop: 16 }}><ArrowLeft size={15} />Back to project</Link>
+      </nav>
+      <div className={styles.content}>
+        <header className={styles.sectionHeader}><h2>{section.label}</h2><p>{section.description}</p></header>
+        {children}
       </div>
-
-      <SettingsTabs
-        items={tabs}
-        activeId={activeId}
-        onChange={(id) => router.push(`/projects/${projectId}/settings/${id}`)}
-      />
-
-      {children}
     </div>
-  );
+  </div>;
 }

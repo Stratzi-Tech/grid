@@ -222,6 +222,19 @@ async def update_ticket_comment(
         }}
     )
 
+    # Only people tagged by this edit are told; everyone else heard about the comment already.
+    await create_ticket_notifications(
+        db,
+        project_id,
+        ticket,
+        event_type="ticket_commented",
+        message=f"Comment edited on {ticket.get('key')}",
+        actor_user_id=current_user.id,
+        mention_text=comment_in.content,
+        previous_mention_text=comment.get("content"),
+        mentions_only=True,
+    )
+
     # Get updated comment
     updated_comment = await comments_collection.find_one({
         "comment_number": comment_id,

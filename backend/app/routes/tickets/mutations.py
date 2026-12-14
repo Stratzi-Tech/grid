@@ -224,9 +224,10 @@ async def update_ticket(
                 raise HTTPException(status_code=400, detail=DONE_EVIDENCE_MESSAGE)
 
         # Cap forward status jumps: a ticket may move at most one step forward in the
-        # pipeline (any number of steps backward is fine). Epics/subtasks are exempt.
+        # pipeline (any number of steps backward is fine). Epics/subtasks are exempt, and so
+        # are automated moves that say so (GitLab: a merged MR may jump a ticket to Done).
         # The returned dict sets/clears pre_block_status_id for the Blocked resume rule.
-        if ticket.get("type") not in STATUS_CAP_EXEMPT_TYPES:
+        if ticket.get("type") not in STATUS_CAP_EXEMPT_TYPES and not getattr(current_user, "skips_status_steps", False):
             transition_extra = await validate_status_transition(
                 db, project_id, old_status_id, ticket_update.status_id, ticket
             )
@@ -390,6 +391,7 @@ async def update_ticket(
         message=message,
         actor_user_id=current_user.id,
         mention_text=ticket_update.description,
+        previous_mention_text=ticket.get("description"),
     )
 
     return await _ticket_out(db, project_id, updated_ticket)

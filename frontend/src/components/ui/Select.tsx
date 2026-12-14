@@ -14,6 +14,8 @@ export interface SelectOption<T extends string | number = string> {
   disabled?: boolean;
   /** Custom row content, e.g. a type tile or priority flag. */
   render?: React.ReactNode;
+  /** Block before the label that sits beside both the label and hint, e.g. an avatar tile. */
+  leading?: React.ReactNode;
 }
 
 export interface SelectProps<T extends string | number = string> {
@@ -52,6 +54,7 @@ export interface SelectProps<T extends string | number = string> {
   fullWidth?: boolean;
   /** Force the filter box on or off. Defaults to on once the list gets long. */
   searchable?: boolean;
+  searchPlaceholder?: string;
   /** Keeps the trigger showing the placeholder after a pick — for "apply to all" controls. */
   resetAfterSelect?: boolean;
   ariaLabel?: string;
@@ -114,6 +117,7 @@ export function Select<T extends string | number = string>({
   active = false,
   fullWidth,
   searchable,
+  searchPlaceholder = 'Filter…',
   resetAfterSelect = false,
   ariaLabel,
   style,
@@ -402,7 +406,7 @@ export function Select<T extends string | number = string>({
                     setActiveIndex(0);
                   }}
                   onKeyDown={handleKeyDown}
-                  placeholder="Filter…"
+                  placeholder={searchPlaceholder}
                   style={{
                     flex: 1,
                     border: 'none',
@@ -486,6 +490,11 @@ export function Select<T extends string | number = string>({
                           flexShrink: 0,
                         }}
                       />
+                    )}
+                    {row.kind === 'option' && row.option.leading && (
+                      <span aria-hidden style={{ display: 'inline-flex', flexShrink: 0 }}>
+                        {row.option.leading}
+                      </span>
                     )}
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span

@@ -27,6 +27,7 @@ interface LabelMenuProps {
   onDeleted: (id: number) => void;
   /** Called after a label is picked or created, so the host can close the menu. */
   onDone?: () => void;
+  closeOnSelect?: boolean;
 }
 
 const iconBtn: React.CSSProperties = {
@@ -70,8 +71,10 @@ function Chip({ name, color }: { name: string; color: string }) {
  * ticket detail rail and the create-issue modal so label management lives where labels
  * are picked, not on a separate settings page.
  */
-export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated, onUpdated, onDeleted, onDone }: LabelMenuProps) {
+export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated, onUpdated, onDeleted, onDone, closeOnSelect = true }: LabelMenuProps) {
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listId = React.useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -109,7 +112,7 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
       const created = await labelsAPI.createLabel(projectId, { name: trimmed, color: randomLabelColor() });
       onCreated(created);
       setQuery('');
-      onDone?.();
+      if (closeOnSelect) onDone?.();
     }, 'Failed to create label');
 
   const saveEdit = (label: Label) =>
@@ -155,15 +158,27 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
           type="text"
           value={query}
           maxLength={30}
-          placeholder="Search or create label..."
+          placeholder="Search or create a label…"
+          role="combobox"
+          aria-label="Search labels"
+          aria-controls={listId}
+          aria-expanded="true"
+          aria-activedescendant={filtered[activeIndex] ? `${listId}-${filtered[activeIndex].id}` : undefined}
           onChange={(e) => {
             setQuery(e.target.value);
+            setActiveIndex(0);
             setError(null);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && trimmed && !exactMatch && !busy) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault();
-              create();
+              setActiveIndex(index => Math.max(0, Math.min(filtered.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))));
+            }
+            if (e.key === 'Enter' && !busy) {
+              e.preventDefault();
+              const choice = filtered[activeIndex];
+              if (choice) { onToggle(choice.id); if (closeOnSelect) onDone?.(); }
+              else if (trimmed && !exactMatch) create();
             }
           }}
           onFocus={(e) => (e.currentTarget.style.borderColor = tokens.colors.primary[500])}
@@ -183,7 +198,8 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
 
       {error && <div style={{ padding: '6px 12px', fontSize: 12, color: tokens.colors.error[500] }}>{error}</div>}
 
-      {filtered.map((label) => {
+      <div role="listbox" aria-label="Labels" aria-multiselectable="true" id={listId} style={{ maxHeight: 240, overflowY: 'auto' }}>
+      {filtered.map((label, index) => {
         const selected = selectedIds.includes(label.id);
 
         if (editingId === label.id) {
@@ -273,9 +289,13 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
         return (
           <div
             key={label.id}
+            role="option"
+            id={`${listId}-${label.id}`}
+            aria-selected={selected}
             onClick={() => {
+              if (busy) return;
               onToggle(label.id);
-              onDone?.();
+              if (closeOnSelect) onDone?.();
             }}
             onMouseEnter={() => setHoverId(label.id)}
             onMouseLeave={() => setHoverId(null)}
@@ -285,7 +305,7 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
               gap: 8,
               padding: '6px 10px',
               cursor: 'pointer',
-              background: hoverId === label.id ? 'rgba(248,250,252,0.9)' : 'transparent',
+              background: index === activeIndex || hoverId === label.id ? '#F3F6FB' : 'transparent',
             }}
           >
             <span style={{ width: 14, display: 'inline-flex', flexShrink: 0 }}>
@@ -330,6 +350,7 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
         );
       })}
 
+      </div>
       {trimmed && !exactMatch && (
         <div
           onClick={() => !busy && create()}
@@ -358,6 +379,7 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
           No labels yet — type a name above to create one.
         </div>
       )}
+      {!closeOnSelect && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #ebecf0', padding: '9px 12px', fontSize: 11, color: '#7a869a' }}><span>{selectedIds.length} selected</span><button type="button" onClick={onDone} style={{ border: 0, background: '#edf3ff', color: '#0052cc', borderRadius: 5, padding: '5px 10px', cursor: 'pointer', fontSize: 12 }}>Done</button></div>}
     </div>
   );
 }

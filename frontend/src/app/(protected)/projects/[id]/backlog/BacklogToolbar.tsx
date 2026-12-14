@@ -47,8 +47,8 @@ export function BacklogToolbar({
     <div style={{ flexShrink: 0, padding: '16px 24px', background: COLORS.cardBg, borderBottom: `2px solid ${COLORS.border}` }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 500, color: COLORS.textPrimary }}>Backlog</h1>
-          <p style={{ margin: '4px 0 0 0', fontSize: 14, color: COLORS.textSecondary }}>
+          <h1 style={{ margin: 0, fontSize: 'var(--text-display)', fontWeight: 500, color: COLORS.textPrimary }}>Backlog</h1>
+          <p style={{ margin: '4px 0 0 0', fontSize: 'var(--text-body-lg)', color: COLORS.textSecondary }}>
             Plan your sprints by dragging issues from backlog
           </p>
         </div>
@@ -70,7 +70,7 @@ export function BacklogToolbar({
             padding: '6px 12px 6px 32px',
             border: `2px solid ${COLORS.border}`,
             borderRadius: 3,
-            fontSize: 14,
+            fontSize: 'var(--text-body-lg)',
             color: COLORS.textPrimary,
             outline: 'none',
             transition: 'border-color 150ms',

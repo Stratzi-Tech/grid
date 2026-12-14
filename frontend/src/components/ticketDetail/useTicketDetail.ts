@@ -8,6 +8,8 @@ import { tokens } from '../../design-system/tokens';
 import { priorityColor, priorityLabel, PRIORITIES, type Priority } from '../../lib/priority';
 import { todayLocal } from '../../lib/date';
 import { sanitizeHtml } from '../../lib/sanitize';
+import { API_BASE_URL } from '../../lib/api/client';
+import { hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
 import TicketComments from '../TicketComments';
 import { Select, ButtonCore } from '../ui';
 import { Avatar } from '../../design-system/components';
@@ -72,6 +74,20 @@ export function useTicketDetail({
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
+  const inlineUploadCount = useRef(0);
+  const addInlineImage = async (file: File): Promise<InlineImageResult> => {
+    if (!isAdmin && !isMember) throw new Error('You cannot edit this ticket.');
+    if (file.size > 10 * 1024 * 1024) throw new Error('That image is larger than 10 MB.');
+    inlineUploadCount.current += 1; setUploadingScreenshot(true);
+    try {
+      const data = new FormData(); data.append('files',file,file.name || `screenshot-${Date.now()}.png`);
+      const result = await ticketsAPI.uploadFiles(projectId,ticketId,data);
+      const saved = result.files[0];
+      if (!saved) throw new Error('The screenshot could not be saved.');
+      setFiles(previous => previous.some(value => value.id === saved.id) ? previous : [...previous,saved]);
+      return { src:`${API_BASE_URL}/projects/${projectId}/tickets/${ticketId}/files/${saved.id}/download?inline=1`, alt:saved.filename, attachmentId:String(saved.id) };
+    } finally { inlineUploadCount.current -= 1; setUploadingScreenshot(inlineUploadCount.current > 0); }
+  };
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -164,6 +180,8 @@ export function useTicketDetail({
   // Close modal on Escape key and handle paste events + keyboard shortcuts
   useEffect(() => {
     const handleKeyboard = (e: KeyboardEvent) => {
+      // Inline field/dialog editors own their Escape and Enter interactions.
+      if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('[data-ticket-field-editor], [data-link-editor]')) return;
       // Escape to close
       if (e.key === 'Escape') {
         onClose();
@@ -208,6 +226,7 @@ export function useTicketDetail({
     };
 
     const handlePaste = async (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
       // Only allow paste if user has permissions
       if (!isAdmin && !isMember) return;
 
@@ -427,7 +446,7 @@ export function useTicketDetail({
 
   const saveDescription = useCallback(async () => {
     const { ticket: current, editDescription: text } = latestRef.current;
-    if (!current || descriptionSavingRef.current) return;
+    if (!current || descriptionSavingRef.current || hasPendingImages(text)) return;
     if (text === (current.description || '')) {
       setDescriptionSaveState('saved');
       return;
@@ -652,6 +671,7 @@ export function useTicketDetail({
   };
 
   const handleSave = async () => {
+    if (hasPendingImages(editDescription) || uploadingScreenshot) { toast.error('Wait for the screenshot uploads to finish.'); return; }
     if (!ticket || (!isAdmin && !isMember)) return;
 
     try {
@@ -950,6 +970,7 @@ export function useTicketDetail({
 
 
   return {
+    addInlineImage,
     history,
     activeTab,
     authLoading,

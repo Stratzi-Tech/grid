@@ -76,8 +76,8 @@ const TypeIcon: React.FC<{ type: string }> = ({ type }) => {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    fontSize: '10px',
-    fontWeight: 700,
+    fontSize: 'var(--text-caption)',
+    fontWeight: 600,
     fontFamily: tokens.fontFamily.sans,
   };
 
@@ -282,8 +282,8 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             border: '1px solid #DFE1E6',
             borderRadius: 3,
             padding: '1px 6px',
-            fontSize: 10,
-            fontWeight: 700,
+            fontSize: 'var(--text-caption)',
+            fontWeight: 600,
             letterSpacing: 0.3,
             textTransform: 'uppercase',
             marginBottom: 6,
@@ -336,7 +336,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
           <TypeIcon type={issue.type} />
           <span
             style={{
-              fontSize: '11px',
+              fontSize: 'var(--text-caption)',
               fontWeight: 500,
               color: '#8993A4',
               letterSpacing: '0.01em',
@@ -354,7 +354,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               backgroundColor: '#F4F5F7',
               borderRadius: '10px',
               padding: '1px 7px',
-              fontSize: '11px',
+              fontSize: 'var(--text-caption)',
               fontWeight: 600,
               color: '#6B778C',
               fontFamily: tokens.fontFamily.sans,
@@ -438,7 +438,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
                   border: 'none',
                   background: 'transparent',
                   textAlign: 'left',
-                  fontSize: 13,
+                  fontSize: 'var(--text-body)',
                   fontWeight: 500,
                   color: item.danger ? '#DE350B' : '#42526E',
                   cursor: 'pointer',
@@ -463,8 +463,8 @@ export const IssueCard: React.FC<IssueCardProps> = ({
       {/* Title - 2-line truncate with ellipsis */}
       <div
         style={{
-          fontSize: '13.5px',
-          fontWeight: 450,
+          fontSize: 'var(--text-body)',
+          fontWeight: 500,
           color: '#172B4D',
           lineHeight: '19px',
           letterSpacing: '-0.008em',
@@ -498,7 +498,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               style={{
                 backgroundColor: label.color || '#E4E6EA',
                 color: readableTextColor(label.color),
-                fontSize: '11px',
+                fontSize: 'var(--text-caption)',
                 fontWeight: 600,
                 padding: '2px 8px',
                 borderRadius: 10,
@@ -517,7 +517,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               style={{
                 backgroundColor: '#E4E6EA',
                 color: '#626F86',
-                fontSize: '11px',
+                fontSize: 'var(--text-caption)',
                 fontWeight: 600,
                 padding: '2px 8px',
                 borderRadius: 10,
@@ -544,7 +544,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             <CheckSquare size={12} color="#5E6C84" />
             <span
               style={{
-                fontSize: '11px',
+                fontSize: 'var(--text-caption)',
                 fontWeight: 500,
                 color: '#5E6C84',
                 fontFamily: tokens.fontFamily.sans,
@@ -596,7 +596,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '10px',
+                fontSize: 'var(--text-caption)',
                 fontWeight: 600,
                 fontFamily: tokens.fontFamily.sans,
               }}
@@ -631,7 +631,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
               <Calendar size={12} color={isOverdue ? '#E34935' : '#5E6C84'} />
               <span
                 style={{
-                  fontSize: '11px',
+                  fontSize: 'var(--text-caption)',
                   fontWeight: 500,
                   color: isOverdue ? '#E34935' : '#5E6C84',
                   fontFamily: tokens.fontFamily.sans,

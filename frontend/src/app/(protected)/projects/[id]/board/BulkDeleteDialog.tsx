@@ -26,7 +26,7 @@ export function BulkDeleteDialog({ isOpen, count, busy, onConfirm, onCancel }: B
         This permanently deletes them along with their subtasks, comments, attachments and logged
         time. This cannot be undone.
       </p>
-      <p style={{ margin: 0, fontSize: 13, color: tokens.colors.neutral[500] }}>
+      <p style={{ margin: 0, fontSize: 'var(--text-body)', color: tokens.colors.neutral[500] }}>
         Only issues you reported can be deleted, unless you are an admin. To keep them but hide
         them from the board, use <strong>Archive</strong> instead.
       </p>

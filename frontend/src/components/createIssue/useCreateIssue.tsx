@@ -27,10 +27,13 @@ import { CloneTicketData, FileAttachment, Priority, PriorityValue } from './type
 import { ISSUE_TYPES, DISCIPLINE_OPTIONS, PRIORITIES, PARENT_RESULT_LIMIT, PARENT_TYPES, MAX_ATTACHMENT_BYTES } from './constants';
 import { LabelsField } from './LabelsField';
 import { PriorityAssigneeRow } from './PriorityAssigneeRow';
+import { persistentDescription, hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
+import { API_BASE_URL } from '../../lib/api/client';
 
 export interface UseCreateIssueParams {
   isOpen: boolean;
   onClose: () => void;
+  onRequestClose?: () => void;
   projectId: number;
   onIssueCreated?: () => void;
   /** Called with the created ticket, for callers that need to act on it (e.g. link it in standup). */
@@ -41,7 +44,7 @@ export interface UseCreateIssueParams {
 }
 
 export function useCreateIssue({
-  isOpen, onClose, projectId, onIssueCreated, onCreated, defaultStatusId, defaultSprintId, cloneData,
+  isOpen, onClose, onRequestClose, projectId, onIssueCreated, onCreated, defaultStatusId, defaultSprintId, cloneData,
 }: UseCreateIssueParams) {
   const { user } = useAuth();
   const toast = useToast();
@@ -123,6 +126,19 @@ export function useCreateIssue({
 
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const draftImageURLs = useRef(new Map<string,string>());
+  const createdTicketRef = useRef<Ticket | null>(null);
+  const uploadedURLs = useRef(new Map<string,string>());
+  const [pendingTicket, setPendingTicket] = useState<Ticket | null>(null);
+  const addInlineImage = async (file: File): Promise<InlineImageResult> => {
+    if (file.size > MAX_ATTACHMENT_BYTES) throw new Error('That image is larger than 10 MB.');
+    const id = crypto.randomUUID();
+    const name = file.name || `screenshot-${Date.now()}.png`;
+    const preview = URL.createObjectURL(file);
+    draftImageURLs.current.set(id,preview);
+    setFiles(previous => [...previous,{file,id,name,preview}]);
+    return {src:preview,alt:name,attachmentId:id};
+  };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -326,6 +342,7 @@ export function useCreateIssue({
   // Close modal on Escape key and handle paste events
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('[data-link-editor]')) return;
       if (e.key === 'Escape') {
         // Close any open dropdowns first
         if (showTypeDropdown || showPriorityDropdown || showAssigneeDropdown || showEpicDropdown || showSprintDropdown || showParentDropdown || showRelatedDropdown || showLabelsDropdown) {
@@ -339,12 +356,13 @@ export function useCreateIssue({
           setShowLabelsDropdown(false);
         } else {
           // If no dropdowns are open, close the modal
-          onClose();
+          (onRequestClose || onClose)();
         }
       }
     };
 
     const handlePaste = async (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
       // Only handle paste in the description field or when the modal is focused
       const target = e.target as HTMLElement;
       const isDescriptionField = target.tagName === 'TEXTAREA' || target.closest('[data-description-field]');
@@ -421,11 +439,16 @@ export function useCreateIssue({
         document.removeEventListener('paste', handlePaste);
       };
     }
-  }, [isOpen, onClose, showTypeDropdown, showPriorityDropdown, showAssigneeDropdown, showEpicDropdown, showSprintDropdown, showParentDropdown, showRelatedDropdown, showLabelsDropdown]);
+  }, [isOpen, onClose, onRequestClose, showTypeDropdown, showPriorityDropdown, showAssigneeDropdown, showEpicDropdown, showSprintDropdown, showParentDropdown, showRelatedDropdown, showLabelsDropdown]);
 
   // Reset form when modal closes
   useEffect(() => {
     if (!isOpen) {
+      createdTicketRef.current = null;
+      uploadedURLs.current.clear();
+      setPendingTicket(null);
+      draftImageURLs.current.forEach(url => URL.revokeObjectURL(url));
+      draftImageURLs.current.clear();
       setType('task');
       setTitle('');
       setDescription('');
@@ -549,6 +572,14 @@ export function useCreateIssue({
 
   const removeFile = (id: string) => {
     setFiles(prev => prev.filter(f => f.id !== id));
+    setDescription(previous => {
+      const document = new DOMParser().parseFromString(previous, 'text/html');
+      document.querySelectorAll('img[data-attachment-id]').forEach(image => { if (image.getAttribute('data-attachment-id') === id) image.remove(); });
+      return document.body.innerHTML;
+    });
+    const url = draftImageURLs.current.get(id);
+    if (url) URL.revokeObjectURL(url);
+    draftImageURLs.current.delete(id);
   };
 
   const getFileIcon = (file: File | Blob) => {
@@ -638,6 +669,8 @@ export function useCreateIssue({
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
+    if (hasPendingImages(description)) { setError('Wait for the pasted images to finish loading.'); return; }
     if (!title.trim()) {
       setError('Title is required');
       return;
@@ -691,7 +724,7 @@ export function useCreateIssue({
 
       const createData: TicketCreateData = {
         title: title.trim(),
-        description: description.trim() || undefined,
+        description: persistentDescription(description.trim(), new Map(), true) || undefined,
         type: type as 'story' | 'task' | 'bug' | 'epic' | 'subtask' | 'campaign' | 'design' | 'engineering',
         status_id: statusId,
         priority,
@@ -706,8 +739,12 @@ export function useCreateIssue({
       };
 
       // Create ticket first
-      const ticket = await ticketsAPI.createTicket(activeProjectId, createData);
+      const isNew = !createdTicketRef.current;
+      let ticket = createdTicketRef.current || await ticketsAPI.createTicket(activeProjectId, createData);
+      createdTicketRef.current = ticket;
+      setPendingTicket(ticket);
 
+      if (isNew) {
       // For stories, create linked discipline subtasks (Design / Frontend / Backend / QA)
       if (type === 'story' && selectedDisciplines.length > 0) {
         const disciplineResults = await Promise.allSettled(
@@ -740,29 +777,23 @@ export function useCreateIssue({
         }
       }
 
-      // Upload files (including pasted images)
-      if (files.length > 0) {
-        const formData = new FormData();
-        files.forEach((fileAttachment) => {
-          // Check if it's already a File (has a name property and is a Blob)
-          const hasName = 'name' in fileAttachment.file;
-
-          if (hasName) {
-            // It's likely a File object, append it directly
-            formData.append('files', fileAttachment.file as File);
-          } else {
-            // It's a Blob, we need to give it a name
-            const fileName = fileAttachment.name || `file-${Date.now()}`;
-            formData.append('files', fileAttachment.file, fileName);
-          }
-        });
-
-        try {
-          await ticketsAPI.uploadFiles(activeProjectId, ticket.id, formData);
-        } catch (fileError) {
-          console.error('Failed to upload files:', fileError);
-          // Don't fail the whole operation if file upload fails
-        }
+      }
+      // Keep uploaded IDs across retries; a partially completed save never
+      // creates another ticket or uploads an already acknowledged file twice.
+      for (const attachment of files) {
+        if (uploadedURLs.current.has(attachment.id)) continue;
+        const data = new FormData();
+        data.append('files', attachment.file, attachment.name || (attachment.file as File).name || 'attachment');
+        const result = await ticketsAPI.uploadFiles(activeProjectId, ticket.id, data);
+        const saved = result.files[0];
+        if (!saved) throw new Error('The attachment upload did not return a saved file.');
+        uploadedURLs.current.set(attachment.id, `${API_BASE_URL}/projects/${activeProjectId}/tickets/${ticket.id}/files/${saved.id}/download?inline=1`);
+      }
+      const finalDescription = persistentDescription(description.trim(), uploadedURLs.current);
+      if (/src=["']blob:/i.test(finalDescription)) throw new Error('An inline screenshot is not saved yet. Retry to finish uploading it.');
+      if (finalDescription !== (ticket.description || '')) {
+        ticket = await ticketsAPI.updateTicket(activeProjectId, ticket.id, { description: finalDescription });
+        createdTicketRef.current = ticket;
       }
 
       // Success - close modal and notify parent
@@ -776,7 +807,7 @@ export function useCreateIssue({
       }
     } catch (err) {
       console.error('Failed to create issue:', err);
-      setError('Failed to create issue. Please try again.');
+      setError(createdTicketRef.current ? `${createdTicketRef.current.key} was created, but its attachments or description could not finish saving. Keep this window open and retry; the same ticket will be used.` : 'Failed to create issue. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -821,8 +852,20 @@ export function useCreateIssue({
   });
 
 
+  const defaultAssignee = members.find(member => member.email === user?.email)?.user_id ?? null;
+  const hasDraftChanges = Boolean(
+    title.trim() || description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, '').trim() || /<img\b/i.test(description) ||
+    files.length || dueDate || startDate || storyPoints || type !== 'task' || priority !== 'medium' ||
+    activeProjectId !== projectId || epicId || parentId || relatedTicketId || selectedLabelIds.length ||
+    selectedDisciplines.length || (sprintId != null && sprintId !== defaultSprintId) ||
+    (assigneeDefaultedRef.current && assigneeId !== defaultAssignee) || pendingTicket
+  );
+
   return {
+    hasDraftChanges,
     acceptAttachments,
+    addInlineImage,
+    pendingTicket,
     activeProjectId,
     assigneeDropdownRef,
     assigneeId,

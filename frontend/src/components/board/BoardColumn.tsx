@@ -129,7 +129,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
           style={{
             writingMode: 'vertical-rl',
             transform: 'rotate(180deg)',
-            fontSize: 13,
+            fontSize: 'var(--text-body)',
             fontWeight: 600,
             color: '#5E6C84',
 
@@ -145,8 +145,8 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
         </div>
         <span
           style={{
-            fontSize: 11,
-            fontWeight: 700,
+            fontSize: 'var(--text-caption)',
+            fontWeight: 600,
             color: '#5E6C84',
             background: '#EBECF0',
             borderRadius: 10,
@@ -233,7 +233,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
           <h3
             style={{
               margin: 0,
-              fontSize: '13px',
+              fontSize: 'var(--text-body)',
               fontWeight: 600,
               color: '#172B4D',
               letterSpacing: '-0.006em',
@@ -244,7 +244,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
           </h3>
           <span
             style={{
-              fontSize: '11px',
+              fontSize: 'var(--text-caption)',
               fontWeight: 600,
               color: '#8993A4',
               background: 'transparent',
@@ -328,7 +328,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
                   borderRadius: 3,
                   padding: '6px 8px',
                   marginTop: 4,
-                  fontSize: 12,
+                  fontSize: 'var(--text-small)',
                   fontWeight: 600,
                   color: '#44546F',
                   cursor: loadingMore ? 'default' : 'pointer',
@@ -352,7 +352,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
                   borderRadius: 3,
                   padding: '6px 8px',
                   textAlign: 'left',
-                  fontSize: 13,
+                  fontSize: 'var(--text-body)',
                   fontWeight: 500,
                   color: '#5E6C84',
                   cursor: 'pointer',
@@ -404,7 +404,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
             <p
               style={{
                 margin: 0,
-                fontSize: '13px',
+                fontSize: 'var(--text-body)',
                 fontWeight: 400,
                 color: '#8993A4',
                 fontFamily: tokens.fontFamily.sans,
@@ -420,7 +420,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
                 border: '1px solid #DFE1E6',
                 borderRadius: '3px',
                 padding: '6px 12px',
-                fontSize: '12px',
+                fontSize: 'var(--text-small)',
                 fontWeight: 500,
                 color: '#42526E',
                 cursor: 'pointer',
@@ -453,7 +453,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
               textAlign: 'center',
               backgroundColor: 'rgba(0, 82, 204, 0.04)',
               color: '#0052CC',
-              fontSize: '12px',
+              fontSize: 'var(--text-small)',
               fontWeight: 500,
               fontFamily: tokens.fontFamily.sans,
               marginTop: issues.length > 0 ? 8 : 0,

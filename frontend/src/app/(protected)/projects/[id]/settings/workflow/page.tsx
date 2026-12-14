@@ -2,10 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { useProjectIdParam } from '../../../../../../hooks/useProjectContext';
-import { Card, Input, Badge } from '../../../../../../design-system/components';
+import { SettingsPanel, SettingsNotice, settingsStyles as s } from '@/components/projectSettings/SettingsUI';
 import { ButtonCore } from '@/components/ui';
-import { tokens } from '../../../../../../design-system/tokens';
-import { Plus, Pencil, Trash2, Check, X, GripVertical } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, X, GripVertical, GitBranch, ArrowUp, ArrowDown } from 'lucide-react';
 import { workflowAPI, WorkflowStatus } from '../../../../../../lib/api/settings';
 import { ConfirmDialog } from '../../../../../../components/ui';
 
@@ -80,6 +79,7 @@ export default function WorkflowSettings() {
       });
 
       setStatuses([...statuses, newStatus]);
+      setSavedOrder(order => [...order, newStatus.id]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add status');
       console.error('Error adding status:', err);
@@ -146,6 +146,7 @@ export default function WorkflowSettings() {
       if (!projectId) return;
       await workflowAPI.deleteStatus(projectId, statusId);
       setStatuses(statuses.filter(s => s.id !== statusId));
+      setSavedOrder(order => order.filter(id => id !== statusId));
       setPendingDelete(null);
     } catch (err) {
       // The server refuses to delete a status that tickets still use, and says how
@@ -155,6 +156,14 @@ export default function WorkflowSettings() {
     } finally {
       setDeleting(null);
     }
+  };
+
+  const moveStatus = (index: number, direction: number) => {
+    setStatuses(current => {
+      const next = [...current];
+      [next[index], next[index + direction]] = [next[index + direction], next[index]];
+      return next;
+    });
   };
 
   const handleDragStart = (index: number) => {
@@ -210,399 +219,29 @@ export default function WorkflowSettings() {
     }
   };
 
-  if (!projectId) {
-    return (
-      <div style={{ padding: 24, fontFamily: tokens.fontFamily.sans }}>
-        <p style={{ color: tokens.colors.semantic.text.secondary }}>
-          Please select a project to view its workflow settings.
-        </p>
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div
-        style={{
-          fontFamily: tokens.fontFamily.sans
-        }}
-      >
-        <Card style={{ padding: tokens.spacing[1] }}>
-          <div
-            style={{
-              padding: 24,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: 200
-            }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                color: tokens.colors.semantic.text.secondary
-              }}
-            >
-              Loading workflow statuses...
-            </p>
-          </div>
-        </Card>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={{
-        fontFamily: tokens.fontFamily.sans
-      }}
-    >
-      <Card style={{ padding: tokens.spacing[1] }}>
-        {/* Card Header */}
-        <div
-          style={{
-            padding: 24,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6
-          }}
-        >
-          <h2
-            style={{
-              fontSize: 16,
-              fontWeight: 600,
-              lineHeight: '24px',
-              color: tokens.colors.semantic.text.primary,
-              margin: 0
-            }}
-          >
-            Workflow Configuration
-          </h2>
-          <p
-            style={{
-              fontSize: 14,
-              fontWeight: 400,
-              lineHeight: '20px',
-              color: tokens.colors.semantic.text.secondary,
-              margin: 0
-            }}
-          >
-            Customize your project workflow
-          </p>
+  if (!projectId) return null;
+  return <div className={s.stack}>
+    {error && <SettingsNotice kind="error">{error}</SettingsNotice>}
+    <SettingsPanel title="Issue statuses" description="Drag to reorder, or use the arrows. Apply the order when you’re ready." icon={<GitBranch size={17} />} action={<span className={s.status}>{statuses.length} stages</span>} footer={<>
+      <span className={s.footerText}>{orderChanged ? 'You have an unsaved status order' : 'Statuses appear in this order on your board.'}</span>
+      <div className={s.actions}>{orderChanged && <><ButtonCore onClick={revertOrder} disabled={saving}>Discard order</ButtonCore><ButtonCore variant="primary" onClick={saveOrder} loading={saving}>Save order</ButtonCore></>}
+      <ButtonCore variant="secondary" onClick={handleAddStatus} disabled={saving || loading || orderChanged} leftIcon={<Plus size={14} />}>Add status</ButtonCore></div>
+    </>}>
+      {loading ? <div className={s.empty} role="status">Loading workflow…</div> : <div className={s.statusList}>{statuses.map((status, index) => <div key={status.id} className={`${s.statusRow} ${draggedIndex === index ? s.dragging : ''}`} draggable={!editingStatus && !saving} onDragStart={() => handleDragStart(index)} onDragOver={e => { if (!saving && !editingStatus) handleDragOver(e, index); }} onDragEnd={handleDragEnd}>
+        <GripVertical size={16} className={s.grip} aria-hidden="true" /><span className={s.orderNumber}>{String(index + 1).padStart(2, '0')}</span>
+        <span className={s.colorDot} style={{ background: status.color || '#8993a4' }} />
+        {editingStatus?.id === status.id ? <input className={s.control} style={{ flex: 1, width: 0 }} aria-label="Status name" value={editingStatus.name} onChange={e => setEditingStatus({ ...editingStatus, name: e.target.value })} autoFocus onKeyDown={e => { if (e.key === 'Enter') handleSaveEdit(); if (e.key === 'Escape') handleCancelEdit(); }} /> : <span className={s.statusName}>{status.name}</span>}
+        <div className={s.actions}>
+          {editingStatus?.id === status.id ? <><button type="button" className={s.iconButton} aria-label="Save status name" onClick={handleSaveEdit} disabled={saving}><Check size={15} /></button><button type="button" className={s.iconButton} aria-label="Cancel editing" onClick={handleCancelEdit} disabled={saving}><X size={15} /></button></> : <>
+            <button type="button" className={s.iconButton} aria-label={`Move ${status.name} up`} disabled={index === 0 || saving || !!editingStatus} onClick={() => moveStatus(index, -1)}><ArrowUp size={14} /></button>
+            <button type="button" className={s.iconButton} aria-label={`Move ${status.name} down`} disabled={index === statuses.length - 1 || saving || !!editingStatus} onClick={() => moveStatus(index, 1)}><ArrowDown size={14} /></button>
+            <button type="button" className={s.iconButton} aria-label={`Rename ${status.name}`} onClick={() => handleEditClick(status)} disabled={saving}><Pencil size={14} /></button>
+            <button type="button" className={`${s.iconButton} ${s.deleteButton}`} aria-label={`Delete ${status.name}`} onClick={() => setPendingDelete(status.id)} disabled={saving || deleting !== null || orderChanged}><Trash2 size={14} /></button>
+          </>}
         </div>
-
-        {/* Card Content */}
-        <div
-          style={{
-            paddingInline: 24,
-            paddingBlock: 0,
-            paddingBottom: 24,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12
-          }}
-        >
-          {/* Label */}
-          <div style={{ marginBottom: 14 }}>
-            <p
-              style={{
-                fontSize: 14,
-                fontWeight: 600,
-                lineHeight: '20px',
-                color: tokens.colors.semantic.text.primary,
-                margin: 0
-              }}
-            >
-              Status Workflow
-            </p>
-          </div>
-
-          {/* Error Message */}
-          {error && (
-            <div
-              style={{
-                padding: 12,
-                borderRadius: 8,
-                backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                borderWidth: 1,
-                borderStyle: 'solid',
-                borderColor: 'rgba(239, 68, 68, 0.3)'
-              }}
-            >
-              <p
-                style={{
-                  fontSize: 14,
-                  color: tokens.colors.error[400],
-                  margin: 0
-                }}
-              >
-                {error}
-              </p>
-            </div>
-          )}
-
-          {/* Status Items */}
-          {statuses.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {statuses.map((status, index) => (
-                <div
-                  key={status.id}
-                  draggable
-                  onDragStart={() => handleDragStart(index)}
-                  onDragOver={(e) => handleDragOver(e, index)}
-                  onDragEnd={handleDragEnd}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    paddingInline: 13,
-                    paddingBlock: 1,
-                    minHeight: 58,
-                    borderRadius: 10,
-                    borderWidth: 1,
-                    borderStyle: 'solid',
-                    borderColor: draggedIndex === index ? '#0052CC' : '#DFE1E6',
-                    backgroundColor: draggedIndex === index ? '#DEEBFF' : '#FFFFFF',
-                    cursor: 'grab',
-                    opacity: draggedIndex === index ? 0.5 : 1,
-                    transition: 'all 0.2s ease'
-                  }}
-                >
-                  {/* Drag Handle */}
-                  <div
-                    style={{
-                      color: '#5E6C84',
-                      cursor: 'grab',
-                      display: 'flex',
-                      alignItems: 'center',
-                      flexShrink: 0
-                    }}
-                  >
-                    <GripVertical size={20} />
-                  </div>
-
-                  {/* Number Badge */}
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: 32,
-                      height: 32,
-                      borderRadius: 4,
-                      backgroundColor: '#DEEBFF',
-                      fontSize: 16,
-                      fontWeight: 600,
-                      lineHeight: '24px',
-                      color: '#0052CC',
-                      flexShrink: 0
-                    }}
-                  >
-                    {index + 1}
-                  </div>
-
-                  {/* Status Name - Editable */}
-                  {editingStatus?.id === status.id ? (
-                    <input
-                      type="text"
-                      value={editingStatus.name}
-                      onChange={(e) => setEditingStatus({ ...editingStatus, name: e.target.value })}
-                      style={{
-                        flex: 1,
-                        fontSize: 16,
-                        fontWeight: 500,
-                        lineHeight: '24px',
-                        color: tokens.colors.semantic.text.primary,
-                        padding: '4px 8px',
-                        borderRadius: 6,
-                        border: '2px solid #0052CC',
-                        outline: 'none',
-                        fontFamily: tokens.fontFamily.sans,
-                        backgroundColor: '#FFFFFF'
-                      }}
-                      autoFocus
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleSaveEdit();
-                        if (e.key === 'Escape') handleCancelEdit();
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        flex: 1,
-                        fontSize: 16,
-                        fontWeight: 500,
-                        lineHeight: '24px',
-                        color: '#172B4D'
-                      }}
-                    >
-                      {status.name}
-                    </div>
-                  )}
-
-                  {/* Action Buttons or Badge */}
-                  {editingStatus?.id === status.id ? (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <button
-                        onClick={handleSaveEdit}
-                        disabled={saving}
-                        style={{
-                          padding: 6,
-                          borderRadius: 6,
-                          border: 'none',
-                          backgroundColor: '#0052CC',
-                          color: '#FFFFFF',
-                          cursor: saving ? 'not-allowed' : 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Check size={16} />
-                      </button>
-                      <button
-                        onClick={handleCancelEdit}
-                        disabled={saving}
-                        style={{
-                          padding: 6,
-                          borderRadius: 6,
-                          border: '1px solid #DFE1E6',
-                          backgroundColor: '#FFFFFF',
-                          color: '#42526E',
-                          cursor: saving ? 'not-allowed' : 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      {/* Active Badge */}
-                      <div
-                        style={{
-                          backgroundColor: '#E3FCEF',
-                          borderRadius: 8,
-                          paddingInline: 9,
-                          paddingBlock: 3,
-                          height: 22
-                        }}
-                      >
-                        <p
-                          style={{
-                            fontSize: 12,
-                            fontWeight: 600,
-                            lineHeight: '16px',
-                            color: '#006644',
-                            margin: 0
-                          }}
-                        >
-                          Active
-                        </p>
-                      </div>
-
-                      {/* Edit Button */}
-                      <button
-                        onClick={() => handleEditClick(status)}
-                        style={{
-                          padding: 6,
-                          borderRadius: 6,
-                          border: '1px solid #DFE1E6',
-                          backgroundColor: '#FFFFFF',
-                          color: '#42526E',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                        title="Edit status"
-                      >
-                        <Pencil size={16} />
-                      </button>
-
-                      {/* Delete Button */}
-                      <button
-                        onClick={() => setPendingDelete(status.id)}
-                        disabled={deleting === status.id}
-                        style={{
-                          padding: 6,
-                          borderRadius: 6,
-                          border: '1px solid #DFE1E6',
-                          backgroundColor: '#FFFFFF',
-                          color: '#DE350B',
-                          cursor: deleting === status.id ? 'not-allowed' : 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          opacity: deleting === status.id ? 0.5 : 1
-                        }}
-                        title="Delete status"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            !error && (
-              <div
-                style={{
-                  padding: 24,
-                  textAlign: 'center',
-                  color: tokens.colors.semantic.text.secondary
-                }}
-              >
-                <p style={{ margin: 0 }}>No workflow statuses found. Add your first status to get started.</p>
-              </div>
-            )
-          )}
-
-          {/* Unsaved order */}
-          {orderChanged && (
-            <div
-              style={{
-                marginTop: 16,
-                padding: '12px 16px',
-                borderRadius: 8,
-                backgroundColor: '#FFFAE6',
-                border: '1px solid #FFE380',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-              }}
-            >
-              <span style={{ fontSize: 14, color: '#172B4D' }}>
-                Status order changed. Nothing is saved until you apply it.
-              </span>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <ButtonCore variant="secondary" onClick={revertOrder} disabled={saving}>
-                  Revert
-                </ButtonCore>
-                <ButtonCore variant="primary" onClick={saveOrder} disabled={saving}>
-                  {saving ? 'Saving...' : 'Save order'}
-                </ButtonCore>
-              </div>
-            </div>
-          )}
-
-          {/* Add Status Button */}
-          <ButtonCore
-            variant="primary"
-            onClick={handleAddStatus}
-            disabled={saving}
-            leftIcon={<Plus size={16} />}
-            style={{ marginTop: 20, alignSelf: 'flex-end' }}
-          >
-            {saving ? 'Adding Status...' : 'Add Status'}
-          </ButtonCore>
-        </div>
-      </Card>
-
+      </div>)}</div>}
+      {!loading && !statuses.length && !error && <div className={s.empty}>No statuses yet. Add the first stage of your workflow.</div>}
+    </SettingsPanel>
       <ConfirmDialog
         isOpen={pendingRename !== null}
         title="Rename this status?"
@@ -635,6 +274,5 @@ export default function WorkflowSettings() {
           If any ticket is still in this status the server will refuse, and say how many.
         </p>
       </ConfirmDialog>
-    </div>
-  );
+  </div>;
 }

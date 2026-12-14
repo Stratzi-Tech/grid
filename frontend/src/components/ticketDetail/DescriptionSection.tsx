@@ -1,12 +1,13 @@
 import React from 'react';
 import { tokens } from '../../design-system/tokens';
 import { RichEditor } from '../editor/RichEditor';
-import { RichContent } from '../editor/RichContent';
+import type { InlineImageUpload } from '../editor/imagePaste';
 
 export type DescriptionSaveState = 'saved' | 'dirty' | 'saving' | 'error';
 
 interface DescriptionSectionProps {
   projectId: number;
+  onImagePaste?: InlineImageUpload;
   /** Changes with the ticket, so a different ticket gets a fresh editor. */
   ticketId: number;
   editDescription: string;
@@ -23,7 +24,7 @@ const STATUS_TEXT: Record<Exclude<DescriptionSaveState, 'error'>, string> = {
 };
 
 /**
- * The ticket description: a box with a formatting toolbar, edited right where it is. Click and
+ * The ticket description is a spacious document canvas. Click and
  * type, and it saves as you go. (The Save button in the header still saves every other field,
  * and anything of this still waiting.)
  */
@@ -35,6 +36,7 @@ export function DescriptionSection({
   canEdit,
   saveState,
   onRetrySave,
+  onImagePaste,
 }: DescriptionSectionProps) {
   return (
     <div style={{ marginBottom: 36 }} data-ticket-description>
@@ -43,15 +45,18 @@ export function DescriptionSection({
           <RichEditor
             key={ticketId}
             format="html"
+            expandable
             variant="compact"
             editable
             value={editDescription}
             onChange={setEditDescription}
+            onImagePaste={onImagePaste}
             mentionProjectId={projectId}
-            minHeight={96}
+            minHeight={360}
+            frameStyle={{ border: '1px solid #dfe4ec', borderRadius: 8, background: 'transparent' }}
             placeholder="Add a description…  Use @ to mention people, / for more formatting"
           />
-          <div style={{ minHeight: 18, marginTop: 4, fontSize: 12, color: tokens.colors.neutral[500] }} aria-live="polite">
+          <div style={{ minHeight: 18, marginTop: 4, fontSize: 'var(--text-small)', color: tokens.colors.neutral[500] }} aria-live="polite">
             {saveState === 'error' ? (
               <span style={{ color: tokens.colors.error[600] }}>
                 Couldn’t save the description.{' '}
@@ -64,7 +69,7 @@ export function DescriptionSection({
                     padding: 0,
                     cursor: 'pointer',
                     color: tokens.colors.primary[600],
-                    fontSize: 12,
+                    fontSize: 'var(--text-small)',
                     fontFamily: 'inherit',
                     textDecoration: 'underline',
                   }}
@@ -78,9 +83,9 @@ export function DescriptionSection({
           </div>
         </>
       ) : editDescription ? (
-        <RichContent value={editDescription} style={{ fontSize: 15, lineHeight: 1.65, color: tokens.colors.neutral[900] }} />
+        <RichEditor key={ticketId} format="html" variant="compact" editable={false} expandable value={editDescription} minHeight={360} />
       ) : (
-        <div style={{ fontSize: 15, color: tokens.colors.neutral[500] }}>No description</div>
+        <div style={{ fontSize: 'var(--text-body-lg)', color: tokens.colors.neutral[500] }}>No description</div>
       )}
     </div>
   );

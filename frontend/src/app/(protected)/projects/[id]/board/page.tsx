@@ -31,7 +31,7 @@ export default function BoardPage() {
           fontFamily: tokens.fontFamily.sans,
         }}
       >
-        <div style={{ fontSize: '14px', color: '#5E6C84' }}>Loading board...</div>
+        <div style={{ fontSize: 'var(--text-body-lg)', color: '#5E6C84' }}>Loading board...</div>
       </div>
     );
   }
@@ -59,10 +59,10 @@ export default function BoardPage() {
             maxWidth: '400px',
           }}
         >
-          <div style={{ fontSize: '18px', fontWeight: 600, color: '#E34935', marginBottom: '8px' }}>
+          <div style={{ fontSize: 'var(--text-subtitle)', fontWeight: 600, color: '#E34935', marginBottom: '8px' }}>
             Error
           </div>
-          <div style={{ fontSize: '14px', color: '#5E6C84', marginBottom: '16px' }}>
+          <div style={{ fontSize: 'var(--text-body-lg)', color: '#5E6C84', marginBottom: '16px' }}>
             {b.error}
           </div>
           <button
@@ -73,7 +73,7 @@ export default function BoardPage() {
               border: 'none',
               borderRadius: '3px',
               padding: '8px 16px',
-              fontSize: '14px',
+              fontSize: 'var(--text-body-lg)',
               fontWeight: 500,
               cursor: 'pointer',
               fontFamily: tokens.fontFamily.sans,
@@ -100,10 +100,10 @@ export default function BoardPage() {
         }}
       >
         <div style={{ textAlign: 'center', padding: '24px' }}>
-          <div style={{ fontSize: '18px', fontWeight: 600, color: '#172B4D', marginBottom: '8px' }}>
+          <div style={{ fontSize: 'var(--text-subtitle)', fontWeight: 600, color: '#172B4D', marginBottom: '8px' }}>
             No workflow statuses found
           </div>
-          <div style={{ fontSize: '14px', color: '#5E6C84', marginBottom: '16px' }}>
+          <div style={{ fontSize: 'var(--text-body-lg)', color: '#5E6C84', marginBottom: '16px' }}>
             Please configure workflow statuses in project settings to use the board.
           </div>
           <button
@@ -114,7 +114,7 @@ export default function BoardPage() {
               border: 'none',
               borderRadius: '3px',
               padding: '8px 16px',
-              fontSize: '14px',
+              fontSize: 'var(--text-body-lg)',
               fontWeight: 500,
               cursor: 'pointer',
               fontFamily: tokens.fontFamily.sans,

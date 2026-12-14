@@ -33,6 +33,13 @@ export default function TeamManagementPage() {
   // Filtering + sorting
   const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>('default');
+  // What is typed shows at once; the list filters ~300ms after typing stops.
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(searchInput.trim().toLowerCase()), 300);
+    return () => clearTimeout(id);
+  }, [searchInput]);
 
   // Inline expansion
   const [expandedEmail, setExpandedEmail] = useState<string | null>(null);
@@ -194,6 +201,9 @@ export default function TeamManagementPage() {
     if (selectedDepartment) {
       list = list.filter(e => (e.department || 'No Department') === selectedDepartment);
     }
+    if (search) {
+      list = list.filter(e => [e.name, e.email, e.designation, e.department].some(v => (v || '').toLowerCase().includes(search)));
+    }
     list.sort((a, b) => {
       const aActive = getUserData(a.email)?.is_active !== false;
       const bActive = getUserData(b.email)?.is_active !== false;
@@ -204,7 +214,7 @@ export default function TeamManagementPage() {
       return 0;
     });
     return list;
-  }, [employees, users, selectedDepartment, sortBy]);
+  }, [employees, users, selectedDepartment, sortBy, search]);
 
 
   if (loading) {
@@ -401,7 +411,30 @@ export default function TeamManagementPage() {
                 {displayList.length}
               </span>
             </h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end', minWidth: 0 }}>
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setSearchInput(''); } }}
+              placeholder="Search name, email, role"
+              aria-label="Search team members by name, email, designation or department"
+              autoComplete="off"
+              style={{
+                width: '100%',
+                maxWidth: 280,
+                minWidth: 0,
+                height: 32,
+                padding: '0 10px',
+                fontSize: 13,
+                color: tokens.colors.semantic.text.primary,
+                backgroundColor: '#ffffff',
+                border: '1px solid rgba(0,0,0,0.12)',
+                borderRadius: 6,
+              }}
+            />
             <select
+              aria-label="Sort members"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortMode)}
               style={{
@@ -420,15 +453,20 @@ export default function TeamManagementPage() {
               <option value="name-asc">Name A–Z</option>
               <option value="name-desc">Name Z–A</option>
             </select>
+            </div>
           </div>
 
           {/* List + side detail */}
           <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
             {/* Scrollable member list */}
-            <div style={{ overflowY: 'auto', flex: expandedEmail ? '0 0 340px' : '1', borderRight: expandedEmail ? '1px solid rgba(0,0,0,0.07)' : 'none' }}>
+            {/* Cards in a grid while there is room; a single narrow list beside the detail panel. */}
+            <div style={{
+              overflowY: 'auto', flex: expandedEmail ? '0 0 340px' : '1', borderRight: expandedEmail ? '1px solid rgba(0,0,0,0.07)' : 'none',
+              ...(expandedEmail ? {} : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12, padding: 16, alignContent: 'start' }),
+            }}>
               {displayList.length === 0 && (
-                <div style={{ padding: 40, textAlign: 'center', color: tokens.colors.semantic.text.tertiary, fontSize: 14 }}>
-                  No members in this department.
+                <div style={{ padding: 40, textAlign: 'center', color: tokens.colors.semantic.text.tertiary, fontSize: 14, gridColumn: '1 / -1' }}>
+                  {search ? <>No one matches “{searchInput.trim()}”. <button type="button" onClick={() => setSearchInput('')} style={{ marginLeft: 6, background: 'none', border: 'none', color: tokens.colors.primary[500], cursor: 'pointer', fontSize: 14, padding: 0 }}>Clear Search</button></> : 'No members in this department.'}
                 </div>
               )}
               {displayList.map((employee) => {
@@ -441,8 +479,10 @@ export default function TeamManagementPage() {
                     key={employee.email}
                     onClick={() => setExpandedEmail(prev => prev === employee.email ? null : employee.email)}
                     style={{
-                      padding: '14px 20px',
-                      borderBottom: '1px solid rgba(0,0,0,0.05)',
+                      padding: expandedEmail ? '14px 20px' : 16,
+                      ...(expandedEmail
+                        ? { borderBottom: '1px solid rgba(0,0,0,0.05)' }
+                        : { border: '1px solid rgba(0,0,0,0.08)', borderRadius: 10, flexWrap: 'wrap' as const, minWidth: 0 }),
                       backgroundColor: isSelected ? 'rgba(59,130,246,0.06)' : 'transparent',
                       cursor: 'pointer',
                       display: 'flex',
@@ -473,7 +513,7 @@ export default function TeamManagementPage() {
 
                     {/* Name + email */}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: tokens.colors.semantic.text.primary }}>
+                      <div title={employee.name} style={{ fontSize: 14, fontWeight: 600, color: tokens.colors.semantic.text.primary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {employee.name}
                       </div>
                       <div style={{ fontSize: 12, color: tokens.colors.semantic.text.tertiary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -483,6 +523,9 @@ export default function TeamManagementPage() {
 
                     {/* Active switch: the same one used on the navigation settings page. The
                         row itself opens the detail panel, so clicks here must not reach it. */}
+                    <div style={expandedEmail
+                      ? { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }
+                      : { display: 'flex', flexBasis: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(0,0,0,0.06)' }}>
                     <div
                       onClick={(e) => e.stopPropagation()}
                       style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}
@@ -497,6 +540,7 @@ export default function TeamManagementPage() {
                         disabled={togglingEmail === employee.email || employee.email === currentUser?.email}
                         onChange={(next) => requestActiveChange(employee.email, employee.name, next)}
                       />
+                    </div>
                     </div>
                   </div>
                 );

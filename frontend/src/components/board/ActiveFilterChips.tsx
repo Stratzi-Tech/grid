@@ -107,7 +107,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
         fontFamily: tokens.fontFamily.sans,
       }}
     >
-      <span style={{ fontSize: 12, color: '#626F86', fontWeight: 600 }}>Filters</span>
+      <span style={{ fontSize: 'var(--text-small)', color: '#626F86', fontWeight: 600 }}>Filters</span>
 
       {active.map(({ key, value }) => (
         <span
@@ -121,7 +121,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
             color: '#0747A6',
             borderRadius: 12,
             padding: '3px 6px 3px 10px',
-            fontSize: 12,
+            fontSize: 'var(--text-small)',
             fontWeight: 500,
             maxWidth: 260,
           }}
@@ -166,7 +166,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
           border: 'none',
           background: 'transparent',
           color: '#5E6C84',
-          fontSize: 12,
+          fontSize: 'var(--text-small)',
           fontWeight: 500,
           cursor: 'pointer',
           textDecoration: 'underline',
@@ -187,7 +187,7 @@ export const ActiveFilterChips: React.FC<ActiveFilterChipsProps> = ({
           border: 'none',
           background: 'transparent',
           color: copied ? '#006644' : '#5E6C84',
-          fontSize: 12,
+          fontSize: 'var(--text-small)',
           fontWeight: 500,
           cursor: 'pointer',
           padding: '2px 4px',

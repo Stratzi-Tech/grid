@@ -1,10 +1,14 @@
 import React from 'react';
-import { Camera, Upload, XCircle } from 'lucide-react';
-import { tokens } from '../../design-system/tokens';
+import { Upload, X } from 'lucide-react';
 import { FileAttachment } from './types';
+import s from './CreateIssueFields.module.css';
+import compact from './AttachmentList.module.css';
+import { standaloneAttachments } from '../editor/imagePaste';
+import { ImagePreview } from '../editor/ImagePreview';
 
 interface FileAttachmentsFieldProps {
   files: FileAttachment[];
+  description: string;
   setFiles: React.Dispatch<React.SetStateAction<FileAttachment[]>>;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   acceptAttachments: (incoming: File[]) => File[];
@@ -14,147 +18,107 @@ interface FileAttachmentsFieldProps {
 }
 
 /** File-attachment upload area with drag/drop, paste and the pending-file list. */
-export function FileAttachmentsField({ files, setFiles, fileInputRef, acceptAttachments, handleFileSelect, removeFile, getFileIcon }: FileAttachmentsFieldProps) {
+export function FileAttachmentsField({
+  files,
+  description,
+  setFiles,
+  fileInputRef,
+  acceptAttachments,
+  handleFileSelect,
+  removeFile,
+  getFileIcon,
+}: FileAttachmentsFieldProps) {
+  const [dragging, setDragging] = React.useState(false);
+  const [previewing, setPreviewing] = React.useState<FileAttachment | null>(null);
+  const fileName = (attachment: FileAttachment) =>
+    attachment.name || (attachment.file as File).name || 'Attachment';
+  const listedFiles = standaloneAttachments(description, files, file => file.preview);
   return (
-        <div style={{ marginBottom: 24 }}>
-          <label
-            style={{
-              display: 'block',
-              marginBottom: 8,
-              fontSize: 14,
-              fontWeight: 600,
-              color: '#0a0a0a',
-              fontFamily: tokens.fontFamily.sans,
-            }}
-          >
-            Attachments
-          </label>
-          <div
-            style={{
-              border: '2px dashed rgba(0,0,0,0.1)',
-              borderRadius: 8,
-              padding: 24,
-              textAlign: 'center',
-              cursor: 'pointer',
-              backgroundColor: '#f9fafb',
-              transition: 'all 150ms ease',
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.currentTarget.style.borderColor = tokens.colors.primary[500];
-              e.currentTarget.style.backgroundColor = tokens.colors.primary[50];
-            }}
-            onDragLeave={(e) => {
-              e.currentTarget.style.borderColor = 'rgba(0,0,0,0.1)';
-              e.currentTarget.style.backgroundColor = '#f9fafb';
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              e.currentTarget.style.borderColor = 'rgba(0,0,0,0.1)';
-              e.currentTarget.style.backgroundColor = '#f9fafb';
-              
-              const droppedFiles = Array.from(e.dataTransfer.files);
-              const validFiles = acceptAttachments(droppedFiles);
-
-              const newFiles: FileAttachment[] = validFiles.map(file => {
-                const id = `${Date.now()}-${Math.random()}`;
-                const attachment: FileAttachment = { file, id };
-                
-                if (file.type.startsWith('image/')) {
-                  const reader = new FileReader();
-                  reader.onload = (e) => {
-                    setFiles(prev => prev.map(f => f.id === id ? { ...f, preview: e.target?.result as string } : f));
-                  };
-                  reader.readAsDataURL(file);
-                }
-                
-                return attachment;
-              });
-
-              setFiles(prev => [...prev, ...newFiles]);
-            }}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={24} style={{ color: '#717182', marginBottom: 8 }} />
-            <p style={{ margin: 0, fontSize: 14, color: '#717182', fontFamily: tokens.fontFamily.sans }}>
-              Click to upload, drag and drop, or paste screenshots
-            </p>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: '#9ca3af', fontFamily: tokens.fontFamily.sans }}>
-              Images and PDFs only (max 10MB per file) • Paste with Ctrl+V or Cmd+V
-            </p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/*,.pdf"
-              onChange={handleFileSelect}
-              style={{ display: 'none' }}
-            />
-          </div>
-
-          {/* File List - All files including pasted screenshots */}
-          {files.length > 0 && (
-            <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {files.map((fileAttachment) => (
-                <div
-                  key={fileAttachment.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '8px 12px',
-                    backgroundColor: 'white',
-                    border: '1px solid rgba(0,0,0,0.1)',
-                    borderRadius: 8,
-                    fontSize: 14,
-                    fontFamily: tokens.fontFamily.sans,
-                  }}
-                >
-                  {fileAttachment.preview ? (
-                    <img
-                      src={fileAttachment.preview}
-                      alt={fileAttachment.name || 'File'}
-                      style={{ width: 24, height: 24, objectFit: 'cover', borderRadius: 4 }}
-                    />
-                  ) : (
-                    getFileIcon(fileAttachment.file)
-                  )}
-                  <span style={{
-                    color: '#0a0a0a',
-                    maxWidth: 200,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4
-                  }}>
-                    {fileAttachment.name?.startsWith('screenshot-') && (
-                      <Camera size={12} />
-                    )}
-                    {fileAttachment.name || 'Unknown file'}
-                  </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeFile(fileAttachment.id);
-                    }}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 4,
-                      cursor: 'pointer',
-                      color: tokens.colors.semantic.text.tertiary,
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <XCircle size={16} />
-                  </button>
-                </div>
-              ))}
+    <section className={s.attachments}>
+      <div className={s.sectionHeader}>
+        <span className={s.label}>
+          Attachments{' '}
+          {listedFiles.length > 0 && <span className={s.count}>{listedFiles.length}</span>}
+        </span>
+        <span className={s.hint}>Images & PDFs · Up to 10 MB each</span>
+      </div>
+      <button
+        type="button"
+        className={`${compact.addFiles} ${dragging ? compact.dragging : ''}`}
+        onClick={() => fileInputRef.current?.click()}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          const validFiles = acceptAttachments(
+            Array.from(event.dataTransfer.files),
+          );
+          const added: FileAttachment[] = validFiles.map((file) => {
+            const id = `${Date.now()}-${Math.random()}`;
+            const attachment: FileAttachment = { file, id, name: file.name };
+            if (file.type.startsWith('image/')) {
+              const reader = new FileReader();
+              reader.onload = (event) =>
+                setFiles((previous) =>
+                  previous.map((value) =>
+                    value.id === id
+                      ? { ...value, preview: event.target?.result as string }
+                      : value,
+                  ),
+                );
+              reader.readAsDataURL(file);
+            }
+            return attachment;
+          });
+          setFiles((previous) => [...previous, ...added]);
+        }}
+      >
+        <Upload size={14} />
+        <span>Add files</span>
+        <span className={compact.dropHint}>or drop here</span>
+      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept="image/*,.pdf"
+        onChange={handleFileSelect}
+        style={{ display: 'none' }}
+        aria-label="Attach screenshots or PDFs"
+      />
+      {listedFiles.length > 0 && (
+        <div className={compact.list}>
+          {listedFiles.map((attachment) => (
+            <div key={attachment.id} className={compact.row} title={`${fileName(attachment)} · ${Math.max(1, Math.round(attachment.file.size / 1024))} KB`}>
+              {attachment.preview ? <button type="button" className={compact.thumbnail} onClick={() => setPreviewing(attachment)} aria-label={`Preview ${fileName(attachment)}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={attachment.preview} alt={fileName(attachment)} />
+              </button> : <div className={compact.fileIcon}>{getFileIcon(attachment.file)}</div>}
+              <div className={compact.fileInfo}>
+                <span title={fileName(attachment)}>{fileName(attachment)}</span>
+                <small>
+                  {attachment.file.size >= 1024 * 1024
+                    ? `${(attachment.file.size / (1024 * 1024)).toFixed(1)} MB`
+                    : `${Math.max(1, Math.round(attachment.file.size / 1024))} KB`}
+                </small>
+              </div>
+              <button
+                type="button"
+                className={compact.remove}
+                onClick={() => removeFile(attachment.id)}
+                aria-label={`Remove ${fileName(attachment)}`}
+              >
+                <X size={14} />
+              </button>
             </div>
-          )}
+          ))}
         </div>
+      )}
+      {previewing?.preview && <ImagePreview src={previewing.preview} name={fileName(previewing)} onClose={() => setPreviewing(null)} />}
+    </section>
   );
 }

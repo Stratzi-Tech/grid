@@ -28,12 +28,12 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
     setShowEpicDropdown, setShowLabelsDropdown, setShowParentDropdown, setShowSprintDropdown,
   } = props;
   return (
-          <div style={{ marginBottom: 24, position: 'relative' }} ref={relatedDropdownRef}>
+          <div style={{ marginBottom: 18, position: 'relative' }} ref={relatedDropdownRef}>
             <label
               style={{
                 display: 'block',
                 marginBottom: 8,
-                fontSize: 14,
+                fontSize: 'var(--text-small)',
                 fontWeight: 600,
                 color: '#0a0a0a',
                 fontFamily: tokens.fontFamily.sans,
@@ -56,7 +56,7 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
               }}
               style={{
                 width: '100%',
-                padding: '12px 16px',
+                padding: '9px 10px',
                 backgroundColor: 'white',
                 border: '1px solid rgba(0,0,0,0.1)',
                 borderRadius: 8,
@@ -64,7 +64,7 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 cursor: 'pointer',
-                fontSize: 16,
+                fontSize: 'var(--text-body)',
                 fontFamily: tokens.fontFamily.sans,
                 color: relatedTicketId ? tokens.colors.semantic.text.primary : tokens.colors.semantic.text.tertiary,
               }}
@@ -103,7 +103,7 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
                   }}
                   style={{
                     width: '100%',
-                    padding: '12px 16px',
+                    padding: '9px 10px',
                     backgroundColor: relatedTicketId === null ? 'rgba(248,250,252,0.8)' : 'white',
                     border: 'none',
                     borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -111,7 +111,7 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
                     alignItems: 'center',
                     gap: 12,
                     cursor: 'pointer',
-                    fontSize: 14,
+                    fontSize: 'var(--text-small)',
                     fontFamily: tokens.fontFamily.sans,
                     color: '#0a0a0a',
                   }}
@@ -138,7 +138,7 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
                     }}
                     style={{
                       width: '100%',
-                      padding: '12px 16px',
+                      padding: '9px 10px',
                       backgroundColor: relatedTicketId === issue.id ? 'rgba(248,250,252,0.8)' : 'white',
                       border: 'none',
                       borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -146,7 +146,7 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
                       alignItems: 'flex-start',
                       gap: 12,
                       cursor: 'pointer',
-                      fontSize: 14,
+                      fontSize: 'var(--text-small)',
                       fontFamily: tokens.fontFamily.sans,
                       color: '#0a0a0a',
                       textAlign: 'left',
@@ -165,12 +165,12 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
                     {relatedTicketId === issue.id && <Check size={16} style={{ marginTop: 2 }} />}
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600, marginBottom: 4 }}>{issue.key}</div>
-                      <div style={{ fontSize: 13, color: tokens.colors.neutral[600] }}>{issue.title}</div>
+                      <div style={{ fontSize: 'var(--text-body)', color: tokens.colors.neutral[600] }}>{issue.title}</div>
                     </div>
                   </button>
                 ))}
                 {parentIssues.length === 0 && (
-                  <div style={{ padding: 20, textAlign: 'center', color: tokens.colors.neutral[500], fontSize: 14 }}>
+                  <div style={{ padding: 20, textAlign: 'center', color: tokens.colors.neutral[500], fontSize: 'var(--text-body-lg)' }}>
                     No tickets available to link.
                   </div>
                 )}
@@ -180,7 +180,7 @@ export function RelatedTicketField(props: RelatedTicketFieldProps) {
               <div
                 style={{
                   marginTop: 8,
-                  fontSize: 13,
+                  fontSize: 'var(--text-body)',
                   color: tokens.colors.neutral[500],
                   fontFamily: tokens.fontFamily.sans,
                 }}

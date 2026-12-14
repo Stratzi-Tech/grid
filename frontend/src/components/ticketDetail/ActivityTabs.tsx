@@ -24,7 +24,7 @@ export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, his
                   <h4
                     style={{
                       margin: '0 0 20px',
-                      fontSize: 14,
+                      fontSize: 'var(--text-body-lg)',
                       fontWeight: 600,
                       color: tokens.colors.neutral[900],
                     }}
@@ -56,7 +56,7 @@ export function ActivityTabs({ activeTab, setActiveTab, projectId, ticketId, his
                             border: 'none',
                             backgroundColor: 'transparent',
                             color: activeTab === tab.id ? tokens.colors.primary[600] : tokens.colors.neutral[600],
-                            fontSize: 14,
+                            fontSize: 'var(--text-body-lg)',
                             fontWeight: 600,
                             cursor: 'pointer',
                             borderBottom: `2px solid ${activeTab === tab.id ? tokens.colors.primary[600] : 'transparent'}`,

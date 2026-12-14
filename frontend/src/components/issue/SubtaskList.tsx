@@ -36,11 +36,7 @@ export default function SubtaskList({
 }: SubtaskListProps) {
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [quickAddActive, setQuickAddActive] = useState(false);
-  const [quickAddTitle, setQuickAddTitle] = useState('');
-  const [quickAddSaving, setQuickAddSaving] = useState(false);
-  const quickAddInputRef = useRef<HTMLInputElement>(null);
+  const [showCreateInline, setShowCreateInline] = useState(false);
   // Set when completing a subtask is blocked for lack of evidence; drives the evidence modal.
   const [doneEvidenceCtx, setDoneEvidenceCtx] = useState<{ subtaskId: number; subtaskKey: string } | null>(null);
 
@@ -71,12 +67,6 @@ export default function SubtaskList({
     } finally {
       if (!silent) setLoading(false);
     }
-  };
-
-  const handleSubtaskCreated = async (subtaskId: number) => {
-    await loadSubtasks();
-    // Open the detail modal for the newly created subtask
-    onSubtaskClick(subtaskId);
   };
 
   const handleToggleComplete = async (subtaskId: number, completed: boolean) => {
@@ -177,29 +167,6 @@ export default function SubtaskList({
     }
   };
 
-  const handleQuickAddSubmit = async () => {
-    const title = quickAddTitle.trim();
-    if (!title || quickAddSaving) return;
-    setQuickAddSaving(true);
-    try {
-      await subtasksAPI.create(projectId, parentIssueId, { title });
-      setQuickAddTitle('');
-      await loadSubtasks();
-      // keep input focused for next add
-      requestAnimationFrame(() => quickAddInputRef.current?.focus());
-    } catch (error) {
-      console.error('Failed to create subtask:', error);
-      alert('Failed to create subtask. Please try again.');
-    } finally {
-      setQuickAddSaving(false);
-    }
-  };
-
-  const handleQuickAddCancel = () => {
-    setQuickAddActive(false);
-    setQuickAddTitle('');
-  };
-
   // Archived subtasks are shown for restore only; they don't count toward progress
   // (mirrors the parent card's rollup, which also excludes archived).
   const activeSubtasks = subtasks.filter((s) => !s.archived);
@@ -235,7 +202,7 @@ export default function SubtaskList({
             <ButtonCore
               variant="secondary"
               size="sm"
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => setShowCreateInline(true)}
               leftIcon={<Plus size={14} />}
             >
               Add subtask
@@ -299,91 +266,13 @@ export default function SubtaskList({
         </div>
       )}
 
-      {/* Inline quick-add row — low-friction, title-only; the header button opens the full modal */}
+      {/* Both add buttons lead to the same inline composer. */}
       {canEdit && (
         <div style={{ marginTop: 8 }}>
-          {quickAddActive ? (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '8px 12px',
-                border: `1px solid ${tokens.colors.primary[500]}`,
-                borderRadius: 6,
-                backgroundColor: '#FFFFFF',
-              }}
-            >
-              <Plus size={14} color={tokens.colors.neutral[500]} />
-              <input
-                ref={quickAddInputRef}
-                autoFocus
-                value={quickAddTitle}
-                onChange={(e) => setQuickAddTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleQuickAddSubmit();
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    handleQuickAddCancel();
-                  }
-                }}
-                onBlur={() => {
-                  // If user clicks away without text, collapse the row
-                  if (!quickAddTitle.trim() && !quickAddSaving) {
-                    setQuickAddActive(false);
-                  }
-                }}
-                placeholder="Subtask title (Enter to save, Esc to cancel)"
-                disabled={quickAddSaving}
-                style={{
-                  flex: 1,
-                  border: 'none',
-                  outline: 'none',
-                  fontSize: 14,
-                  color: tokens.colors.neutral[900],
-                  background: 'transparent',
-                  fontFamily: 'inherit',
-                }}
-              />
-              {quickAddSaving && (
-                <span style={{ fontSize: 12, color: tokens.colors.neutral[500] }}>Saving…</span>
-              )}
-            </div>
+          {showCreateInline ? (
+            <CreateSubtaskModal inline isOpen onClose={() => setShowCreateInline(false)} projectId={projectId} parentIssueId={parentIssueId} onSubtaskCreated={() => { void loadSubtasks(); emitTicketsChanged(projectId); }} />
           ) : (
-            <button
-              onClick={() => setQuickAddActive(true)}
-              style={{
-                width: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '8px 12px',
-                border: `1px dashed ${tokens.colors.neutral[300]}`,
-                borderRadius: 6,
-                background: 'transparent',
-                color: tokens.colors.neutral[600],
-                fontSize: 13,
-                fontWeight: 500,
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                transition: 'all 0.15s',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = tokens.colors.neutral[50];
-                e.currentTarget.style.borderColor = tokens.colors.primary[400];
-                e.currentTarget.style.color = tokens.colors.primary[600];
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
-                e.currentTarget.style.borderColor = tokens.colors.neutral[300];
-                e.currentTarget.style.color = tokens.colors.neutral[600];
-              }}
-            >
-              <Plus size={14} />
-              Add subtask
-            </button>
+            <button type="button" onClick={() => setShowCreateInline(true)} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '8px 12px', border: '1px dashed #dfe4ec', borderRadius: 6, background: 'transparent', color: '#5e6c84', font: 'inherit', fontSize: 13, cursor: 'pointer' }}><Plus size={14} /> Add subtask</button>
           )}
         </div>
       )}
@@ -423,15 +312,6 @@ export default function SubtaskList({
           ))}
         </div>
       )}
-
-      {/* Create Subtask Modal */}
-      <CreateSubtaskModal
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        projectId={projectId}
-        parentIssueId={parentIssueId}
-        onSubtaskCreated={handleSubtaskCreated}
-      />
 
       {/* Evidence prompt shown when completing a subtask is blocked for lack of an MR link/comment */}
       {doneEvidenceCtx && (

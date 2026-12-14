@@ -48,15 +48,15 @@ function SprintTicketRow({ ticket, onSelectTicket }: { ticket: BacklogTicket; on
         e.currentTarget.style.borderColor = COLORS.border;
       }}
     >
-      <div style={{ fontSize: 12, fontWeight: 600, color: COLORS.primary, minWidth: 80 }}>{ticket.key}</div>
+      <div style={{ fontSize: 'var(--text-small)', fontWeight: 600, color: COLORS.primary, minWidth: 80 }}>{ticket.key}</div>
       {getTypeBadge(ticket.type)}
-      <div style={{ flex: 1, fontSize: 14, color: COLORS.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <div style={{ flex: 1, fontSize: 'var(--text-body-lg)', color: COLORS.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {ticket.title}
       </div>
       {ticket.priority && getPriorityBadge(ticket.priority)}
       {ticket.story_points !== null && ticket.story_points !== undefined && (
         <div style={{
-          fontSize: 12,
+          fontSize: 'var(--text-small)',
           fontWeight: 600,
           color: '#6554C0',
           background: '#EAE6FF',
@@ -90,14 +90,14 @@ export function SprintPanel({
 }: SprintPanelProps) {
   return (
     <div style={{ flex: '0 0 40%', overflow: 'auto', padding: 16, background: '#FAFBFC' }}>
-      <div style={{ marginBottom: 12, fontSize: 12, fontWeight: 600, color: COLORS.textSecondary, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+      <div style={{ marginBottom: 12, fontSize: 'var(--text-small)', fontWeight: 600, color: COLORS.textSecondary, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
         Sprints
       </div>
 
       {/* Future Sprints */}
       {futureSprints.length > 0 && (
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: COLORS.textSecondary, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <div style={{ fontSize: 'var(--text-caption)', fontWeight: 600, color: COLORS.textSecondary, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Future Sprints
           </div>
           {futureSprints.map((sprint) => {
@@ -129,9 +129,9 @@ export function SprintPanel({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                     {isExpanded ? <ChevronDown size={14} color={COLORS.textSecondary} /> : <ChevronRight size={14} color={COLORS.textSecondary} />}
-                    <div style={{ flex: 1, fontSize: 14, fontWeight: 600, color: COLORS.textPrimary }}>{sprint.name}</div>
+                    <div style={{ flex: 1, fontSize: 'var(--text-body-lg)', fontWeight: 600, color: COLORS.textPrimary }}>{sprint.name}</div>
                     <div style={{
-                      fontSize: 10,
+                      fontSize: 'var(--text-caption)',
                       fontWeight: 600,
                       color: '#5243AA',
                       background: '#EAE6FF',
@@ -143,9 +143,9 @@ export function SprintPanel({
                     </div>
                   </div>
                   {sprint.goal && (
-                    <div style={{ fontSize: 12, color: COLORS.textSecondary, marginBottom: 8 }}>{sprint.goal}</div>
+                    <div style={{ fontSize: 'var(--text-small)', color: COLORS.textSecondary, marginBottom: 8 }}>{sprint.goal}</div>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: COLORS.textSecondary }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 'var(--text-small)', color: COLORS.textSecondary }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <Target size={12} />
                       {sprint.capacity?.total_story_points || 0} pts
@@ -175,7 +175,7 @@ export function SprintPanel({
                         color: '#FFFFFF',
                         border: 'none',
                         borderRadius: 3,
-                        fontSize: 13,
+                        fontSize: 'var(--text-body)',
                         fontWeight: 500,
                         cursor: 'pointer',
                         transition: 'background 150ms',
@@ -196,7 +196,7 @@ export function SprintPanel({
       {/* Active Sprints */}
       {activeSprints.length > 0 && (
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: COLORS.textSecondary, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <div style={{ fontSize: 'var(--text-caption)', fontWeight: 600, color: COLORS.textSecondary, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             {activeSprints.length > 1 ? 'Active Sprints' : 'Active Sprint'}
           </div>
           {activeSprints.map((activeSprint) => (
@@ -216,9 +216,9 @@ export function SprintPanel({
           >
             <div style={{ padding: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                <div style={{ flex: 1, fontSize: 14, fontWeight: 600, color: COLORS.textPrimary }}>{activeSprint.name}</div>
+                <div style={{ flex: 1, fontSize: 'var(--text-body-lg)', fontWeight: 600, color: COLORS.textPrimary }}>{activeSprint.name}</div>
                 <div style={{
-                  fontSize: 10,
+                  fontSize: 'var(--text-caption)',
                   fontWeight: 600,
                   color: '#FFFFFF',
                   background: '#36B37E',
@@ -230,13 +230,13 @@ export function SprintPanel({
                 </div>
               </div>
               {activeSprint.goal && (
-                <div style={{ fontSize: 12, color: COLORS.textSecondary, marginBottom: 8 }}>{activeSprint.goal}</div>
+                <div style={{ fontSize: 'var(--text-small)', color: COLORS.textSecondary, marginBottom: 8 }}>{activeSprint.goal}</div>
               )}
 
               {/* Progress Bar */}
               {activeSprint.capacity && (
                 <div style={{ marginBottom: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: COLORS.textSecondary, marginBottom: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-small)', color: COLORS.textSecondary, marginBottom: 4 }}>
                     <span>{activeSprint.capacity.completed_story_points} / {activeSprint.capacity.total_story_points} pts</span>
                     <span>{activeSprint.capacity.progress_percentage}%</span>
                   </div>
@@ -251,7 +251,7 @@ export function SprintPanel({
                 </div>
               )}
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: COLORS.textSecondary, marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 'var(--text-small)', color: COLORS.textSecondary, marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <Users size={12} />
                   {activeSprint.capacity?.total_issues || 0} issues
@@ -282,7 +282,7 @@ export function SprintPanel({
                   color: COLORS.textPrimary,
                   border: `1px solid ${COLORS.border}`,
                   borderRadius: 3,
-                  fontSize: 13,
+                  fontSize: 'var(--text-body)',
                   fontWeight: 500,
                   cursor: 'pointer',
                   transition: 'all 150ms',
@@ -314,7 +314,7 @@ export function SprintPanel({
           color: COLORS.primary,
           border: `2px dashed ${COLORS.border}`,
           borderRadius: 3,
-          fontSize: 13,
+          fontSize: 'var(--text-body)',
           fontWeight: 500,
           cursor: 'pointer',
           display: 'flex',
@@ -339,7 +339,7 @@ export function SprintPanel({
       {/* Closed Sprints */}
       {closedSprints.length > 0 && (
         <div style={{ marginTop: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: COLORS.textSecondary, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <div style={{ fontSize: 'var(--text-caption)', fontWeight: 600, color: COLORS.textSecondary, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Closed Sprints ({closedSprints.length})
           </div>
           {closedSprints.map((sprint) => {
@@ -367,9 +367,9 @@ export function SprintPanel({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                     {isExpanded ? <ChevronDown size={14} color={COLORS.textSecondary} /> : <ChevronRight size={14} color={COLORS.textSecondary} />}
-                    <div style={{ flex: 1, fontSize: 14, fontWeight: 600, color: COLORS.textPrimary }}>{sprint.name}</div>
+                    <div style={{ flex: 1, fontSize: 'var(--text-body-lg)', fontWeight: 600, color: COLORS.textPrimary }}>{sprint.name}</div>
                     <div style={{
-                      fontSize: 10,
+                      fontSize: 'var(--text-caption)',
                       fontWeight: 600,
                       color: '#5E6C84',
                       background: '#F4F5F7',
@@ -381,9 +381,9 @@ export function SprintPanel({
                     </div>
                   </div>
                   {sprint.goal && (
-                    <div style={{ fontSize: 12, color: COLORS.textSecondary, marginBottom: 8 }}>{sprint.goal}</div>
+                    <div style={{ fontSize: 'var(--text-small)', color: COLORS.textSecondary, marginBottom: 8 }}>{sprint.goal}</div>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: COLORS.textSecondary }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 'var(--text-small)', color: COLORS.textSecondary }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <Target size={12} />
                       {sprint.capacity?.completed_story_points || 0} / {sprint.capacity?.total_story_points || 0} pts completed
@@ -404,7 +404,7 @@ export function SprintPanel({
                         ))}
                       </div>
                     ) : (
-                      <div style={{ textAlign: 'center', padding: 16, fontSize: 12, color: COLORS.textSecondary }}>
+                      <div style={{ textAlign: 'center', padding: 16, fontSize: 'var(--text-small)', color: COLORS.textSecondary }}>
                         No issues in this sprint
                       </div>
                     )}

@@ -46,7 +46,7 @@ export function CardDeleteDialog({
               borderRadius: 6,
               padding: '10px 12px',
               marginBottom: 12,
-              fontSize: 13,
+              fontSize: 'var(--text-body)',
               color: tokens.colors.error[700],
             }}
           >
@@ -79,7 +79,7 @@ export function CardDeleteDialog({
             </ul>
           </div>
         ) : null)}
-      <p style={{ margin: 0, fontSize: 13, color: tokens.colors.neutral[500] }}>
+      <p style={{ margin: 0, fontSize: 'var(--text-body)', color: tokens.colors.neutral[500] }}>
         To keep it but hide it from the board, use <strong>Archive</strong> instead.
       </p>
     </ConfirmDialog>

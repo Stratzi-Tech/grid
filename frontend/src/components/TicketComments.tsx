@@ -33,6 +33,17 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
     loadComments(refreshKey === 0);
   }, [projectId, ticketId, refreshKey]);
 
+  useEffect(() => {
+    let active = true;
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectId: number; ticketId: number }>).detail;
+      if (detail?.projectId !== projectId || detail?.ticketId !== ticketId) return;
+      ticketsAPI.getComments(projectId, ticketId).then(value => { if (active) setComments(value); }).catch(() => {});
+    };
+    window.addEventListener('agent-handoff-updated', refresh);
+    return () => { active = false; window.removeEventListener('agent-handoff-updated', refresh); };
+  }, [projectId, ticketId]);
+
   const loadComments = async (showSpinner = true) => {
     try {
       if (showSpinner) setLoading(true);

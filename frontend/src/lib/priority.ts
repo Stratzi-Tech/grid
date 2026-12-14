@@ -51,7 +51,7 @@ export const PRIORITY_OPTIONS: { value: Priority; label: string }[] = PRIORITIES
 // Badge palette (background / text / border).
 export const PRIORITY_BADGE: Record<Priority, { bg: string; text: string; border: string }> = {
   urgent: { bg: '#FFEBE6', text: '#BF2600', border: '#FFBDAD' },
-  high: { bg: '#FFF0B3', text: '#974F0C', border: '#FFE380' },
+  high: { bg: '#FFF7D6', text: '#8C6500', border: '#F5D773' },
   medium: { bg: '#DEEBFF', text: '#0747A6', border: '#B3D4FF' },
   low: { bg: '#E3FCEF', text: '#006644', border: '#ABF5D1' },
 };
@@ -59,9 +59,9 @@ export const PRIORITY_BADGE: Record<Priority, { bg: string; text: string; border
 // Single accent hex per priority (dots, left borders, etc.).
 export const PRIORITY_COLOR: Record<Priority, string> = {
   urgent: '#E34935',
-  high: '#FF8B00',
+  high: '#D99A00',
   medium: '#0052CC',
-  low: '#36B37E',
+  low: '#22A06B',
 };
 
 const NEUTRAL_BADGE = { bg: '#F4F5F7', text: '#5E6C84', border: '#DFE1E6' };

@@ -74,7 +74,7 @@ export function LabelPicker({
           padding: '4px 8px',
           textAlign: 'left',
           borderRadius: 4,
-          fontSize: 13,
+          fontSize: 'var(--text-body)',
           fontFamily: 'inherit',
           cursor: disabled ? 'default' : 'pointer',
           display: 'flex',
@@ -91,7 +91,7 @@ export function LabelPicker({
               <span
                 key={label.id}
                 style={{
-                  fontSize: 11,
+                  fontSize: 'var(--text-caption)',
                   padding: '2px 8px',
                   borderRadius: 10,
                   background: label.color || tokens.colors.neutral[200],

@@ -26,11 +26,10 @@ export function StatusPipeline({ statuses, editStatusId, ticket, isAdmin, isMemb
                     gap: 4,
                     marginBottom: 28,
                     overflowX: 'auto',
-                    // Sticks to the top of the scrolling column, so status stays one
-                    // click away however far down the issue you are.
-                    position: 'sticky',
-                    top: -32,
-                    zIndex: 5,
+                    // Scroll with the document to avoid colliding with formatting controls.
+                    position: 'relative',
+                    top: 0,
+                    zIndex: 0,
                     background: '#FFFFFF',
                     padding: '10px 0',
                     borderBottom: `1px solid ${tokens.colors.neutral[200]}`,
@@ -62,7 +61,7 @@ export function StatusPipeline({ statuses, editStatusId, ticket, isAdmin, isMemb
                           whiteSpace: 'nowrap',
                           padding: '6px 11px',
                           borderRadius: 6,
-                          fontSize: 12.5,
+                          fontSize: 'var(--text-small)',
                           fontWeight: isCurrent ? 600 : 450,
                           fontFamily: 'inherit',
                           cursor: interactive ? 'pointer' : (isCurrent || allowed ? 'default' : 'not-allowed'),
@@ -100,7 +99,7 @@ export function StatusPipeline({ statuses, editStatusId, ticket, isAdmin, isMemb
                   style={{
                     marginTop: -20,
                     marginBottom: 24,
-                    fontSize: 11.5,
+                    fontSize: 'var(--text-caption)',
                     color: tokens.colors.neutral[500],
                   }}
                 >

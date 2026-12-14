@@ -5,7 +5,6 @@ import { tokens } from '../../design-system/tokens';
 import { ButtonCore, useToast } from '../ui';
 import IssueHierarchyBreadcrumb from '../issue/IssueHierarchyBreadcrumb';
 import { PRIORITIES, priorityColor, priorityLabel, type Priority } from '../../lib/priority';
-import { canMoveTo, transitionBlockReason } from '../../lib/statusFlow';
 import { Ticket } from '../../lib/api/tickets';
 import { WorkflowStatus } from '../../lib/api/settings';
 import { EpicListItem } from '../../lib/api/epics';
@@ -111,8 +110,8 @@ export function StickyHeader({
                         borderRadius: 4,
                         backgroundColor: ticket.status_color ? `${ticket.status_color}20` : tokens.colors.info[100],
                         color: ticket.status_color ?? tokens.colors.info[600],
-                        fontSize: 11,
-                        fontWeight: 700,
+                        fontSize: 'var(--text-caption)',
+                        fontWeight: 600,
                         letterSpacing: '0.04em',
                         textTransform: 'uppercase',
                         whiteSpace: 'nowrap',
@@ -124,7 +123,7 @@ export function StickyHeader({
                     {/* Issue Key */}
                     <span
                       style={{
-                        fontSize: 14,
+                        fontSize: 'var(--text-body-lg)',
                         fontWeight: 600,
                         color: tokens.colors.neutral[700],
                       }}
@@ -171,139 +170,6 @@ export function StickyHeader({
                     ) : null;
                   })()}
 
-                  {/* Status Dropdown - Inline */}
-                  <div style={{ position: 'relative' }} ref={statusDropdownRef}>
-                    {isAdmin || isMember ? (
-                      <button
-                        ref={statusButtonRef}
-                        onClick={() => {
-                          if (!showStatusDropdown) {
-                            const rect = statusButtonRef.current?.getBoundingClientRect();
-                            if (rect) setStatusMenuPos({ top: rect.bottom + 4, left: rect.left });
-                          }
-                          setShowStatusDropdown(!showStatusDropdown);
-                          setShowPriorityDropdown(false);
-                          setShowAssigneeDropdown(false);
-                          setShowLabelsDropdown(false);
-                          setShowEpicDropdown(false);
-                          setShowSprintDropdown(false);
-                        }}
-                        style={{
-                          padding: '5px 10px 5px 9px',
-                          borderRadius: 6,
-                          border: `1px solid ${currentStatusColor}33`,
-                          backgroundColor: `${currentStatusColor}14`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 7,
-                          cursor: 'pointer',
-                          fontSize: 13,
-                          fontWeight: 550,
-                          color: tokens.colors.neutral[900],
-                          transition: 'background-color 0.12s',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = `${currentStatusColor}24`;
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = `${currentStatusColor}14`;
-                        }}
-                      >
-                        <span
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            background: currentStatusColor,
-                            flexShrink: 0,
-                          }}
-                        />
-                        <span>{statuses.find((s) => s.id === editStatusId)?.name || ticket.status_name}</span>
-                        <ChevronDown size={13} style={{ opacity: 0.5 }} />
-                      </button>
-                    ) : (
-                      <span
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          backgroundColor: tokens.colors.neutral[100],
-                          fontSize: 13,
-                          fontWeight: 500,
-                          color: tokens.colors.neutral[700],
-                        }}
-                      >
-                        {ticket.status_name}
-                      </span>
-                    )}
-                    {showStatusDropdown && statusMenuPos && createPortal(
-                      <div
-                        ref={statusMenuRef}
-                        style={{
-                          position: 'fixed',
-                          top: statusMenuPos.top,
-                          left: statusMenuPos.left,
-                          minWidth: 180,
-                          backgroundColor: 'white',
-                          border: `1px solid ${tokens.colors.neutral[300]}`,
-                          borderRadius: 8,
-                          boxShadow: tokens.shadows.lg,
-                          zIndex: 100000,
-                          maxHeight: 240,
-                          overflowY: 'auto',
-                        }}
-                      >
-                        {statuses.map((status) => {
-                          const isCurrentOpt = editStatusId === status.id;
-                          const allowedOpt =
-                            isCurrentOpt ||
-                            canMoveTo(statuses, editStatusId, status.id, ticket.pre_block_status_id);
-                          const reasonOpt = allowedOpt
-                            ? undefined
-                            : transitionBlockReason(statuses, editStatusId, status.id, ticket.pre_block_status_id) || undefined;
-                          return (
-                            <button
-                              key={status.id}
-                              onClick={() => {
-                                if (allowedOpt) handleStatusChange(status.id);
-                              }}
-                              disabled={!allowedOpt && !isCurrentOpt}
-                              title={reasonOpt}
-                              style={{
-                                width: '100%',
-                                padding: '10px 12px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 8,
-                                backgroundColor: isCurrentOpt ? tokens.colors.primary[50] : 'white',
-                                border: 'none',
-                                cursor: allowedOpt && !isCurrentOpt ? 'pointer' : 'not-allowed',
-                                fontSize: 13,
-                                textAlign: 'left',
-                                color: allowedOpt ? tokens.colors.neutral[900] : tokens.colors.neutral[400],
-                                opacity: allowedOpt || isCurrentOpt ? 1 : 0.7,
-                              }}
-                              onMouseEnter={(e) => {
-                                if (!isCurrentOpt && allowedOpt) {
-                                  e.currentTarget.style.backgroundColor = tokens.colors.neutral[50];
-                                }
-                              }}
-                              onMouseLeave={(e) => {
-                                if (!isCurrentOpt) {
-                                  e.currentTarget.style.backgroundColor = 'white';
-                                }
-                              }}
-                            >
-                              {isCurrentOpt && <Check size={14} color={tokens.colors.primary[600]} />}
-                              <span>{status.name}</span>
-                            </button>
-                          );
-                        })}
-                      </div>,
-                      document.body
-                    )}
-                  </div>
-
-                  {/* Priority Dropdown - Inline */}
                   <div style={{ position: 'relative' }} ref={priorityDropdownRef}>
                     {isAdmin || isMember ? (
                       <button
@@ -329,7 +195,7 @@ export function StickyHeader({
                           alignItems: 'center',
                           gap: 6,
                           cursor: 'pointer',
-                          fontSize: 13,
+                          fontSize: 'var(--text-body)',
                           fontWeight: 500,
                           color: tokens.colors.neutral[700],
                           transition: 'all 0.15s',
@@ -360,7 +226,7 @@ export function StickyHeader({
                           padding: '6px 12px',
                           borderRadius: 6,
                           backgroundColor: tokens.colors.neutral[100],
-                          fontSize: 13,
+                          fontSize: 'var(--text-body)',
                           fontWeight: 500,
                           color: tokens.colors.neutral[700],
                           display: 'flex',
@@ -409,7 +275,7 @@ export function StickyHeader({
                               backgroundColor: editPriority === priority ? tokens.colors.primary[50] : 'white',
                               border: 'none',
                               cursor: 'pointer',
-                              fontSize: 13,
+                              fontSize: 'var(--text-body)',
                               textAlign: 'left',
                               color: tokens.colors.neutral[900],
                             }}
@@ -502,7 +368,7 @@ export function StickyHeader({
                         border: `1px solid ${tokens.colors.neutral[300]}`,
                         backgroundColor: 'white',
                         color: tokens.colors.neutral[700],
-                        fontSize: 13,
+                        fontSize: 'var(--text-body)',
                         fontWeight: 500,
                         cursor: 'pointer',
                         display: 'flex',
@@ -604,7 +470,7 @@ export function StickyHeader({
                                   padding: '8px 12px',
                                   border: 'none',
                                   background: 'none',
-                                  fontSize: 13,
+                                  fontSize: 'var(--text-body)',
                                   fontFamily: 'inherit',
                                   textAlign: 'left',
                                   cursor: 'pointer',

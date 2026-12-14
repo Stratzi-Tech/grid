@@ -1,0 +1,61 @@
+.addFiles {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px dashed #cfd7e3;
+  border-radius: 6px;
+  color: #0052cc;
+  background: #fff;
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+.dropHint { color: #8993a4; font-size: var(--text-caption); }
+.addFiles:hover, .dragging { background: #edf4ff; border-color: #4c9aff; }
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 194px;
+  padding: 6px 5px 2px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 8px;
+}
+.row {
+  position: relative;
+  flex: 0 0 72px;
+  width: 72px;
+  height: 88px;
+  box-sizing: border-box;
+  padding: 4px;
+  border: 0;
+  border-radius: 7px;
+  background: #fff;
+}
+.thumbnail, .fileIcon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  box-sizing: border-box;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 4px;
+  overflow: hidden;
+  background: #f1f4f8;
+  color: #7a869a;
+}
+.thumbnail { cursor: zoom-in; }
+.thumbnail img { display: block; width: 54px; height: 54px; object-fit: cover; }
+.fileInfo { width: 64px; margin-top: 3px; }
+.fileInfo span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); line-height: 14px; color: #5e6c84; }
+.fileInfo small { display: none; }
+.remove { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid #dfe4ec; border-radius: 50%; padding: 2px; background: #fff; color: #5e6c84; cursor: pointer; }
+.remove:hover { color: #de350b; background: #fff1ed; }
+.addFiles:focus-visible, .thumbnail:focus-visible, .remove:focus-visible { outline: 2px solid #4c9aff; outline-offset: 2px; }
+
+.download { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid #dfe4ec; border-radius: 50%; background: #fff; color: #0052cc; text-decoration: none; }
+.download:hover { background: #edf4ff; }
+.download:focus-visible { outline: 2px solid #4c9aff; outline-offset: 2px; }

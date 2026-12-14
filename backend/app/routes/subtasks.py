@@ -464,6 +464,7 @@ async def update_subtask(
         message=f"Subtask updated: {updated_subtask.get('key')}",
         actor_user_id=current_user.id,
         mention_text=subtask_update.description,
+        previous_mention_text=subtask.get("description"),
     )
 
     return {
