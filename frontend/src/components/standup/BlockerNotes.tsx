@@ -3,6 +3,7 @@
 import React from 'react';
 import { CornerDownRight, Trash2 } from 'lucide-react';
 import type { BlockerNote } from '@/lib/api/standup';
+import type { DragHandlers } from './StandupTicketRow';
 import { C, IST_TIME, RADIUS, space } from './tokens';
 
 export const isPending = (item: { id: string }) => item.id.startsWith('pending-');
@@ -13,17 +14,28 @@ interface Props {
   nameFor: (email: string) => string;
   readOnly: boolean;
   onRemove: (note: BlockerNote) => void;
+  /** Lets a note be dragged to Yesterday/Today, where it becomes an adhoc task. */
+  dragFor?: (note: BlockerNote) => DragHandlers | undefined;
 }
 
 /** Free-text blockers as plain cards. */
-export function BlockerNotes({ notes, nameFor, readOnly, onRemove }: Props) {
+export function BlockerNotes({ notes, nameFor, readOnly, onRemove, dragFor }: Props) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: space(1), padding: `${space(0.5)}px ${space(0.5)}px` }}>
       {notes.map((note) => {
         const pending = isPending(note);
+        const drag = pending ? undefined : dragFor?.(note);
         return (
           <div
             key={note.id}
+            draggable={Boolean(drag)}
+            onDragStart={(event) => {
+              if (!drag) return;
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', note.text);
+              drag.onStart();
+            }}
+            onDragEnd={() => drag?.onEnd()}
             style={{
               position: 'relative',
               padding: `${space(1)}px ${space(1.5)}px`,
@@ -31,7 +43,8 @@ export function BlockerNotes({ notes, nameFor, readOnly, onRemove }: Props) {
               background: C.surface,
               border: `1px solid ${C.border}`,
               borderRadius: RADIUS.md,
-              opacity: pending ? 0.7 : 1,
+              opacity: drag?.active ? 0.45 : pending ? 0.7 : 1,
+              cursor: drag ? 'grab' : undefined,
             }}
           >
             <div style={{ fontSize: 14, lineHeight: '20px', color: C.text, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{note.text}</div>

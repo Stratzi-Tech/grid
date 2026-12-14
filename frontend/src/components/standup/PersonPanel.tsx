@@ -38,6 +38,10 @@ export interface PersonPanelHandlers {
   onRemoveBlockerTicket: (person: StandupPerson, row: Row) => void;
   /** A ticket dragged from Yesterday or Today onto Blockers. Adds it as a blocker; it stays where it was. */
   onDropToBlockers: (person: StandupPerson, row: Row) => void;
+  /** An adhoc task dragged onto Blockers: it becomes a blocker note and leaves its column. */
+  onTaskToBlocker: (person: StandupPerson, task: StandupTask) => void;
+  /** A blocker note dragged onto Yesterday/Today: it becomes an adhoc task there and leaves Blockers. */
+  onBlockerToColumn: (person: StandupPerson, note: BlockerNote, to: 'yesterday' | 'today') => void;
   /** Open the create-ticket flow and link the new ticket into the given column. */
   onCreateTicket: (person: StandupPerson, target: PickerSection) => void;
   onCarryTicket: (person: StandupPerson, row: Row) => void;
@@ -51,10 +55,11 @@ export interface PersonPanelHandlers {
   onMove: (person: StandupPerson, card: MovingCard, to: 'yesterday' | 'today') => void;
 }
 
-/** A card being moved between Yesterday and Today. */
+/** A card being dragged between columns. */
 export type MovingCard =
   | { kind: 'ticket'; row: Row; from: 'yesterday' | 'today' }
-  | { kind: 'task'; task: StandupTask; from: 'yesterday' | 'today' };
+  | { kind: 'task'; task: StandupTask; from: 'yesterday' | 'today' }
+  | { kind: 'note'; note: BlockerNote; from: 'blockers' };
 
 interface Props extends PersonPanelHandlers {
   board: StandupBoard;
@@ -148,20 +153,25 @@ export function PersonPanel(props: Props) {
   const [dragging, setDragging] = useState<MovingCard | null>(null);
   const [dropTarget, setDropTarget] = useState<'yesterday' | 'today' | 'blockers' | null>(null);
 
-  const cardKey = (card: MovingCard) => (card.kind === 'ticket' ? `ticket-${card.row.id}` : `task-${card.task.id}`);
+  const cardKey = (card: MovingCard) =>
+    card.kind === 'ticket' ? `ticket-${card.row.id}` : card.kind === 'task' ? `task-${card.task.id}` : `note-${card.note.id}`;
 
-  /** Columns a card can be dropped on. Blockers accepts tickets only. */
+  /** Columns a card can be dropped on. */
   type DropColumn = 'yesterday' | 'today' | 'blockers';
 
-  /** Already in the target column: the same ticket, or this task's linked copy. */
+  /** Already in the target column, so the drop would do nothing. */
   const alreadyThere = (card: MovingCard, to: DropColumn) => {
-    if (to === 'blockers') {
-      // Only tickets can be blockers, so a task is never already there.
-      return card.kind === 'ticket' && person.blockers.some((row) => row.id === card.row.id);
+    if (card.kind === 'ticket') {
+      return to === 'blockers'
+        ? person.blockers.some((row) => row.id === card.row.id)
+        : (to === 'today' ? person.today.items : person.yesterday.items).some((row) => row.id === card.row.id);
     }
-    return card.kind === 'ticket'
-      ? (to === 'today' ? person.today.items : person.yesterday.items).some((row) => row.id === card.row.id)
-      : continuedTaskIds.has(card.task.id);
+    if (card.kind === 'task') {
+      // Dropping a task on Blockers turns it into a new note — never a duplicate.
+      return to === 'blockers' ? false : continuedTaskIds.has(card.task.id);
+    }
+    // A note dropped on Yesterday/Today becomes a new task — never a duplicate.
+    return false;
   };
 
   const dragFor = (card: MovingCard): DragHandlers | undefined =>
@@ -178,14 +188,12 @@ export function PersonPanel(props: Props) {
 
   const dropZone = (column: DropColumn): DropZone | undefined => {
     if (!dragging || dragging.from === column) return undefined;
-    // Adhoc tasks have no place in Blockers; only tickets can go there.
-    const unsupported = column === 'blockers' && dragging.kind === 'task';
-    const duplicate = !unsupported && alreadyThere(dragging, column);
-    const invalid = unsupported || duplicate;
+    const duplicate = alreadyThere(dragging, column);
+    const invalid = duplicate;
     const name = column === 'today' ? 'Today' : column === 'blockers' ? 'Blockers' : board.yesterday_window.since_label;
     return {
       state: dropTarget === column ? (invalid ? 'invalid' : 'valid') : 'idle',
-      message: unsupported ? 'Only tickets can be blockers' : duplicate ? `Already in ${name}` : undefined,
+      message: duplicate ? `Already in ${name}` : undefined,
       onDragOver: (event) => {
         if (!invalid) {
           event.preventDefault(); // allows the drop
@@ -209,6 +217,9 @@ export function PersonPanel(props: Props) {
         if (!card || invalid) return;
         if (column === 'blockers') {
           if (card.kind === 'ticket') props.onDropToBlockers(person, card.row);
+          else if (card.kind === 'task') props.onTaskToBlocker(person, card.task);
+        } else if (card.kind === 'note') {
+          props.onBlockerToColumn(person, card.note, column);
         } else {
           props.onMove(person, card, column);
         }
@@ -481,6 +492,7 @@ export function PersonPanel(props: Props) {
                     nameFor={nameFor}
                     readOnly={readOnly}
                     onRemove={(note) => props.onRemoveBlocker(person, note)}
+                    dragFor={(note) => dragFor({ kind: 'note', note, from: 'blockers' })}
                   />
                 </div>
               )}

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar,
   CheckSquare,
@@ -159,20 +160,47 @@ export const IssueCard: React.FC<IssueCardProps> = ({
   const [isHovered, setIsHovered] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  // The menu renders in a portal (fixed to the viewport) so the column's
+  // overflow:auto never clips it — cards at the bottom of a column used to lose
+  // the lower half of this menu behind the column edge.
+  const portalMenuRef = React.useRef<HTMLDivElement>(null);
+  const [menuCoords, setMenuCoords] = React.useState<{ top?: number; bottom?: number; right: number } | null>(null);
+
+  const openMenu = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (rect) {
+      // ~34px per item plus padding; flip above the button when there's no room below.
+      const estHeight = menuItems.length * 34 + 8;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUp = spaceBelow < estHeight + 8 && rect.top > spaceBelow;
+      setMenuCoords({
+        top: openUp ? undefined : rect.bottom + 4,
+        bottom: openUp ? window.innerHeight - rect.top + 4 : undefined,
+        right: window.innerWidth - rect.right,
+      });
+    }
+    setMenuOpen(true);
+  };
 
   React.useEffect(() => {
     if (!menuOpen) return;
     const close = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+      const target = e.target as Node;
+      if (!menuRef.current?.contains(target) && !portalMenuRef.current?.contains(target)) setMenuOpen(false);
     };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenuOpen(false);
     };
+    // A fixed menu would drift from its card once the column scrolls; close it instead.
+    const onScroll = () => setMenuOpen(false);
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', onEsc);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('mousedown', close);
       document.removeEventListener('keydown', onEsc);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [menuOpen]);
 
@@ -339,9 +367,11 @@ export const IssueCard: React.FC<IssueCardProps> = ({
         {(isHovered || menuOpen) && menuItems.length > 0 && (
           <div ref={menuRef} style={{ position: 'absolute', top: 4, right: 4 }}>
             <button
+              ref={buttonRef}
               onClick={(e) => {
                 e.stopPropagation();
-                setMenuOpen((v) => !v);
+                if (menuOpen) setMenuOpen(false);
+                else openMenu();
               }}
               title="Issue actions"
               style={{
@@ -369,60 +399,63 @@ export const IssueCard: React.FC<IssueCardProps> = ({
             >
               <MoreHorizontal size={14} color="#42526E" />
             </button>
+          </div>
+        )}
 
-            {menuOpen && (
-              <div
-                onClick={(e) => e.stopPropagation()}
+        {menuOpen && menuCoords && createPortal(
+          <div
+            ref={portalMenuRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              top: menuCoords.top,
+              bottom: menuCoords.bottom,
+              right: menuCoords.right,
+              minWidth: 168,
+              background: '#FFFFFF',
+              border: '1px solid rgba(9,30,66,0.08)',
+              borderRadius: 8,
+              boxShadow: '0 8px 24px rgba(9,30,66,0.18)',
+              zIndex: 1200,
+              padding: '4px 0',
+            }}
+          >
+            {menuItems.map((item) => (
+              <button
+                key={item.label}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuOpen(false);
+                  item.run();
+                }}
                 style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 4px)',
-                  right: 0,
-                  minWidth: 168,
-                  background: '#FFFFFF',
-                  border: '1px solid rgba(9,30,66,0.08)',
-                  borderRadius: 8,
-                  boxShadow: '0 8px 24px rgba(9,30,66,0.18)',
-                  zIndex: 1200,
-                  padding: '4px 0',
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '7px 12px',
+                  border: 'none',
+                  background: 'transparent',
+                  textAlign: 'left',
+                  fontSize: 13,
+                  fontWeight: 500,
+                  color: item.danger ? '#DE350B' : '#42526E',
+                  cursor: 'pointer',
+                  fontFamily: tokens.fontFamily.sans,
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = item.danger ? '#FFEBE6' : '#F4F5F7';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
                 }}
               >
-                {menuItems.map((item) => (
-                  <button
-                    key={item.label}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMenuOpen(false);
-                      item.run();
-                    }}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '7px 12px',
-                      border: 'none',
-                      background: 'transparent',
-                      textAlign: 'left',
-                      fontSize: 13,
-                      fontWeight: 500,
-                      color: item.danger ? '#DE350B' : '#42526E',
-                      cursor: 'pointer',
-                      fontFamily: tokens.fontFamily.sans,
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = item.danger ? '#FFEBE6' : '#F4F5F7';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'transparent';
-                    }}
-                  >
-                    {item.icon}
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+                {item.icon}
+                {item.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
         )}
       </div>
 

@@ -2,12 +2,12 @@
 
 import React from 'react';
 import { format, parseISO } from 'date-fns';
-import { ArrowLeft, ArrowRight, CornerDownRight, Undo2, X } from 'lucide-react';
+import { ArrowRight, CornerDownRight, Undo2, X } from 'lucide-react';
 import type { StandupTicketRow as Row } from '@/lib/api/standup';
 import { TypeTile } from '@/components/import/issueMeta';
 import { RowActionMenu, type RowMenuItem } from './RowActionMenu';
 import { StatusPill } from './StatusPill';
-import { C, FONT_MONO } from './tokens';
+import { C } from './tokens';
 
 export type RowVariant = 'yesterday' | 'today' | 'blocker';
 
@@ -57,19 +57,6 @@ export interface LinkState {
   color: { bg: string; ring: string };
   highlighted: boolean;
   onHover: (on: boolean) => void;
-}
-
-/** Says that the same work is in both columns, and which way it runs. */
-export function LinkMarker({ side }: { side: 'yesterday' | 'today' }) {
-  const forward = side === 'yesterday';
-  return (
-    <span
-      style={{ ...META_TEXT, color: C.textBody, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-      title={forward ? 'Still on today\u2019s plan' : 'Carried on from yesterday'}
-    >
-      {forward ? <><ArrowRight size={11} aria-hidden /> Continues today</> : <><ArrowLeft size={11} aria-hidden /> From yesterday</>}
-    </span>
-  );
 }
 
 /**
@@ -180,10 +167,6 @@ export function StandupTicketRow({ row, variant, onOpen, actions, plannedIds, li
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, marginTop: 4, paddingLeft: 24 }}>
         <StatusPill status={row.status} />
-        <span style={{ ...META_TEXT, fontFamily: FONT_MONO, color: C.textMuted, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          {row.key}
-        </span>
-        {link && <LinkMarker side={link.side} />}
         {due}
         {/* The link marker already says it came from yesterday. */}
         {variant !== 'yesterday' && row.carried_from_date && !link && (

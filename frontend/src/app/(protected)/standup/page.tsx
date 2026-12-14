@@ -170,6 +170,10 @@ function StandupPage() {
     const all = board?.people ?? [];
     if (filter === 'blocked') return all.filter((person) => person.health === 'blocked');
     if (filter === 'no_update') return all.filter((person) => person.health === 'no_update');
+    // "Updated" mirrors the summary count: anyone with something in yesterday.
+    if (filter === 'updated') return all.filter((person) => person.yesterday.items.length + person.yesterday.tasks.length > 0);
+    if (filter === 'completed') return all.filter((person) => person.counts.completed > 0);
+    if (filter === 'planned') return all.filter((person) => person.counts.today > 0);
     return all;
   }, [board, filter]);
 
@@ -456,6 +460,87 @@ function StandupPage() {
     [mutate, addBlocker, toast],
   );
 
+  /**
+   * Drag an adhoc task onto Blockers: it becomes a free-text blocker note with the
+   * same text and leaves its column. A note has no status, so the task's status is
+   * dropped. Done as create-note-then-delete-task so a failure never loses the text.
+   */
+  const convertTaskToBlocker = useCallback(
+    async (person: StandupPerson, task: StandupTask) => {
+      const first = person.name.split(' ')[0];
+      const temp: BlockerNote = { id: pendingId(), text: task.text, created_by: null, created_at: new Date().toISOString(), carried_from_date: null };
+      setBoard((current) =>
+        current
+          ? patchPerson(current, person.email, (p) => ({
+              ...patchTasks(p, task.section, (tasks) => tasks.filter((t) => t.id !== task.id)),
+              blocker_notes: [...p.blocker_notes, temp],
+            }))
+          : current,
+      );
+      try {
+        const saved = await standupAPI.addBlockerNote({ email: person.email, date, text: task.text });
+        try {
+          await standupAPI.removeTask(task.id);
+        } catch (err) {
+          // Roll the note back so the text isn't duplicated, then surface the failure.
+          await standupAPI.removeBlockerNote(saved.id).catch(() => {});
+          throw err;
+        }
+        setBoard((current) =>
+          current ? patchPerson(current, person.email, (p) => ({ ...p, blocker_notes: p.blocker_notes.map((n) => (n.id === temp.id ? saved : n)) })) : current,
+        );
+        load({ silent: true });
+        toast.success(`Moved "${task.text.slice(0, 40)}" to ${first}'s blockers`);
+      } catch {
+        load({ silent: true }); // reconcile the optimistic removal with the server
+        toast.error("Couldn't move that to blockers. Try again.");
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [date, load, toast],
+  );
+
+  /**
+   * Drag a blocker note onto Yesterday/Today: it becomes an adhoc task (status "to do")
+   * in that column and leaves Blockers. Create-task-then-delete-note, same as above.
+   */
+  const convertBlockerToTask = useCallback(
+    async (person: StandupPerson, note: BlockerNote, section: TaskSection) => {
+      const first = person.name.split(' ')[0];
+      const where = section === 'today' ? 'today' : board?.yesterday_window.since_label ?? 'yesterday';
+      const temp: StandupTask = {
+        id: pendingId(), section, text: note.text, status: 'todo', created_by: null, created_at: new Date().toISOString(), carried_from: null, carried_forward: false,
+      };
+      setBoard((current) =>
+        current
+          ? patchPerson(current, person.email, (p) => ({
+              ...patchTasks(p, section, (tasks) => [...tasks, temp]),
+              blocker_notes: p.blocker_notes.filter((n) => n.id !== note.id),
+            }))
+          : current,
+      );
+      try {
+        const saved = await standupAPI.addTask({ email: person.email, date, section, text: note.text, status: 'todo' });
+        try {
+          await standupAPI.removeBlockerNote(note.id);
+        } catch (err) {
+          await standupAPI.removeTask(saved.id).catch(() => {});
+          throw err;
+        }
+        setBoard((current) =>
+          current ? patchPerson(current, person.email, (p) => patchTasks(p, section, (tasks) => tasks.map((t) => (t.id === temp.id ? saved : t)))) : current,
+        );
+        load({ silent: true });
+        toast.success(`Moved "${note.text.slice(0, 40)}" to ${first}'s ${where}`);
+      } catch {
+        load({ silent: true });
+        toast.error("Couldn't move that out of blockers. Try again.");
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [board, date, load, toast],
+  );
+
   const exportWork = useCallback(
     async (person: StandupPerson) => {
       setExporting(true);
@@ -482,6 +567,8 @@ function StandupPage() {
   const moveCard = useCallback(
     (person: StandupPerson, card: MovingCard, to: 'yesterday' | 'today', { withUndo = true } = {}) => {
       if (!board) return;
+      // Notes are converted by convertBlockerToTask, never moved as-is.
+      if (card.kind === 'note') return;
       const from = card.from;
       const columnName = (column: 'yesterday' | 'today') => (column === 'today' ? 'Today' : board.yesterday_window.since_label);
       const label = card.kind === 'ticket' ? card.row.key : `"${card.task.text.slice(0, 40)}"`;
@@ -619,7 +706,7 @@ function StandupPage() {
           {board && board.people.length > 0 && <TeamSummary summary={board.summary} filter={filter} onFilter={setFilter} />}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: space(1) }}>
-            <button type="button" className="su-icon-btn su-icon-btn--bordered" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen((v) => !v)}>
+            <button type="button" className="su-icon-btn su-icon-btn--bordered" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setHelpOpen((v) => !v)} style={{ borderRadius: 3 }}>
               <Keyboard size={16} />
             </button>
             {selected?.can_edit && (
@@ -728,8 +815,8 @@ function StandupPage() {
         ) : board && people.length === 0 ? (
           <CenteredState
             icon={<Users size={24} />}
-            title={filter === 'blocked' ? 'No one is blocked' : 'Everyone has an update'}
-            detail="Nobody matches this filter."
+            title="Nobody matches this filter"
+            detail="Try a different stat or show everyone."
             action={<ButtonCore variant="secondary" size="lg" onClick={() => setFilter('all')}>Show Everyone</ButtonCore>}
           />
         ) : board && selected ? (
@@ -754,6 +841,8 @@ function StandupPage() {
               onAddBlockerTicket={(person, ticket) => addTicket('blockers', person, rowFromOption(ticket))}
               onRemoveBlockerTicket={(person, row) => removeTicket('blockers', person, row)}
               onDropToBlockers={(person, row) => addTicket('blockers', person, row)}
+              onTaskToBlocker={convertTaskToBlocker}
+              onBlockerToColumn={convertBlockerToTask}
               onCreateTicket={startCreateTicket}
               onAddTask={(person, section, text) => addTask(person, section, text)}
               onTaskStatus={setTaskStatus}

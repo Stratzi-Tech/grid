@@ -6,7 +6,7 @@ import { Select, SelectOption, ButtonCore } from '@/components/ui';
 import { TASK_TEXT_MAX, type StandupTask, type TaskStatus } from '@/lib/api/standup';
 import { isPending } from './BlockerNotes';
 import { RowActionMenu, type RowMenuItem } from './RowActionMenu';
-import { type DragHandlers, LinkMarker, type LinkState } from './StandupTicketRow';
+import { type DragHandlers, type LinkState } from './StandupTicketRow';
 import { C, CATEGORY_STYLE, RADIUS } from './tokens';
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = { todo: 'To Do', in_progress: 'In Progress', done: 'Done' };
@@ -204,7 +204,6 @@ export function StandupTaskRow({ task, readOnly, carryLabel, link, drag, onStatu
         ) : (
           <StatusChip status={task.status} interactive={false} />
         )}
-        {link && <LinkMarker side={link.side} />}
         {pending && <span style={{ ...META_TEXT, color: C.textMuted }}>Saving…</span>}
         {/* The link marker already says where it came from or went, so don't repeat it. */}
         {task.carried_from && !link && (
