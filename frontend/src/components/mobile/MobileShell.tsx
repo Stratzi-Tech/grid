@@ -51,19 +51,20 @@ export function MobileShell({ user, onCreate, children }: Props) {
 
   const logout = async () => {
     try {
-      await apiFetch('/auth/logout', { method: 'POST', silent: true });
+      // credentials: 'include' is what lets the server clear the session cookie: the API is on another origin.
+      await apiFetch('/auth/logout', { method: 'POST', credentials: 'include' });
     } catch {
-      // Nothing to show: the session is cleared locally and the login page opens either way.
-    } finally {
-      // Same clean-up as the desktop menu so one person's state never leaks into the next login.
-      try {
-        window.localStorage.clear();
-        window.sessionStorage.clear();
-      } catch {
-        /* storage blocked: nothing to clear */
-      }
-      window.location.href = '/login';
+      // The global toast has already said why. Stay signed in: opening /login now would just bounce back.
+      return;
     }
+    // Same clean-up as the desktop menu so one person's state never leaks into the next login.
+    try {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+    } catch {
+      /* storage blocked: nothing to clear */
+    }
+    window.location.href = '/login';
   };
 
   let content: React.ReactNode;
