@@ -44,7 +44,7 @@ export function CollapsibleSidebar() {
   // The catalogue lives in code (src/lib/navigation.ts); the backend only says which
   // ids are hidden. So the labels and hrefs here cannot be broken by a bad config.
   const navigationItems: NavigationItem[] = selectedProject
-    ? NAV_CATALOG.filter((item) => isNavItemVisible(item, navigationConfig)).map((item) => ({
+    ? NAV_CATALOG.filter((item) => isNavItemVisible(item, navigationConfig, selectedProject.my_role)).map((item) => ({
         id: item.id,
         label: item.label,
         icon: item.icon,

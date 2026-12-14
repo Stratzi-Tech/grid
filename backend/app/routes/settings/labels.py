@@ -66,9 +66,10 @@ async def create_label(
     project_id: int,
     label_in: LabelCreate,
     db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
-    current_user: Annotated[CurrentUser, Depends(require_project_admin)],
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
-    """Create a new label (project admin or global admin only)."""
+    """Create a new label (any project member or global admin)."""
+    await verify_project_member(project_id, current_user, db)
     labels_collection = db["labels"]
     counters_collection = db["counters"]
 
@@ -114,9 +115,10 @@ async def update_label(
     label_id: int,
     label_update: LabelUpdate,
     db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
-    current_user: Annotated[CurrentUser, Depends(require_project_admin)],
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
-    """Update a label (project admin or global admin only)."""
+    """Update a label (any project member or global admin)."""
+    await verify_project_member(project_id, current_user, db)
     labels_collection = db["labels"]
 
     # Build update dict

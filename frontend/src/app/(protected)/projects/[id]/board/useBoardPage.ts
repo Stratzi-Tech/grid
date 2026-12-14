@@ -650,6 +650,8 @@ export function useBoardPage() {
     statuses,
     members,
     labels,
+    setLabels,
+    refreshBoard,
     epics,
     boardSprints,
     tickets,

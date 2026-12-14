@@ -27,6 +27,14 @@ export interface NavCatalogItem {
    * from being offered.
    */
   alwaysVisible?: boolean;
+  /**
+   * Permission gate, separate from visibility above. Visibility is an install-wide
+   * admin toggle ("hide Wiki for everyone"); this is per-user access ("you may not
+   * open this"). The item is shown only to users whose role on the current project is
+   * admin (global admin, or project admin), the same rule the route and API enforce.
+   * Hiding the link is a courtesy; the server remains the actual guard.
+   */
+  requiresProjectAdmin?: boolean;
 }
 
 /**
@@ -53,7 +61,7 @@ export const NAV_CATALOG: NavCatalogItem[] = [
   { id: 'wiki', label: 'Wiki', icon: FileText, section: 'operations', href: (id) => `/projects/${id}/wiki` },
   { id: 'members', label: 'Members', icon: Users, section: 'operations', href: (id) => `/projects/${id}/members` },
 
-  { id: 'settings', label: 'Settings', icon: Settings, section: 'project', href: (id) => `/projects/${id}/settings`, alwaysVisible: true },
+  { id: 'settings', label: 'Settings', icon: Settings, section: 'project', href: (id) => `/projects/${id}/settings`, alwaysVisible: true, requiresProjectAdmin: true },
 ];
 
 export const NAV_SECTION_LABELS: Record<NavSection, string> = {
@@ -71,7 +79,10 @@ export const NAV_SECTION_LABELS: Record<NavSection, string> = {
 export function isNavItemVisible(
   item: NavCatalogItem,
   config: Record<string, boolean> | null,
+  /** The signed-in user's role on the current project ("admin", "member", "viewer"). */
+  projectRole?: string,
 ): boolean {
+  if (item.requiresProjectAdmin && projectRole !== 'admin') return false;
   if (item.alwaysVisible) return true;
   if (!config) return true;
   return config[item.id] !== false;

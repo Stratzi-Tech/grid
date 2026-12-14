@@ -20,6 +20,8 @@ import {
   Archive,
 } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
+import { Label } from '../../lib/api/settings';
+import { LabelFilterDropdown } from './LabelFilterDropdown';
 
 interface FilterOption {
   id: number | string;
@@ -53,6 +55,13 @@ interface BoardToolbarProps {
   labelFilter?: string | 'all';
   onLabelFilterChange?: (label: string | 'all') => void;
   labels?: FilterOption[];
+  // When these are supplied, the label filter becomes the pill menu with inline
+  // create / rename / recolour / delete (same as the ticket modal). Without them it
+  // falls back to the plain read-only list.
+  projectId?: number;
+  projectLabels?: Label[];
+  onProjectLabelsChange?: React.Dispatch<React.SetStateAction<Label[]>>;
+  onLabelsMutated?: () => void;
   sprintFilter?: number | 'all';
   onSprintFilterChange?: (sprintId: number | 'all') => void;
   sprints?: FilterOption[];
@@ -85,6 +94,10 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
   labelFilter = 'all',
   onLabelFilterChange,
   labels = [],
+  projectId,
+  projectLabels,
+  onProjectLabelsChange,
+  onLabelsMutated,
   sprintFilter = 'all',
   onSprintFilterChange,
   sprints = [],
@@ -505,7 +518,25 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
             allLabel="All priorities"
           />
 
-          {onLabelFilterChange && (
+          {onLabelFilterChange && projectId != null && projectLabels && onProjectLabelsChange && (
+            <LabelFilterDropdown
+              projectId={projectId}
+              labels={projectLabels}
+              onLabelsChange={onProjectLabelsChange}
+              value={labelFilter}
+              onChange={onLabelFilterChange}
+              isOpen={showLabelDropdown}
+              onToggle={() => {
+                const next = !showLabelDropdown;
+                closeAllExcept('label');
+                setShowLabelDropdown(next);
+              }}
+              onMutated={onLabelsMutated}
+              allLabel="All labels"
+            />
+          )}
+
+          {onLabelFilterChange && !(projectId != null && projectLabels && onProjectLabelsChange) && (
             <Dropdown
               label="Label"
               icon={<Tag size={14} />}

@@ -160,6 +160,10 @@ export default function BoardPage() {
         labelFilter={b.labelFilter}
         onLabelFilterChange={(v) => b.setFilter('label', v)}
         labels={b.labelOptions}
+        projectId={b.projectId}
+        projectLabels={b.labels}
+        onProjectLabelsChange={b.setLabels}
+        onLabelsMutated={b.refreshBoard}
         sprintFilter={b.sprintFilter}
         onSprintFilterChange={(v) => b.setFilter('sprint', v)}
         sprints={b.sprintOptions}

@@ -5,6 +5,7 @@ import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { Label, labelsAPI } from '../../lib/api/settings';
 import { labelChipColors } from '../../lib/labelColors';
+import { useProjectContext } from '../../hooks/useProjectContext';
 
 /** Light shades only, so the dark label text always stays readable. */
 export const PASTEL_LABEL_COLORS = [
@@ -78,6 +79,11 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
   const [editColor, setEditColor] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [hoverId, setHoverId] = useState<number | null>(null);
+
+  // The API only lets project admins delete a label (it strips it from every ticket),
+  // so don't offer the button to anyone else.
+  const { projects } = useProjectContext();
+  const canDelete = projects.find((p) => p.id === projectId)?.my_role === 'admin';
 
   const trimmed = query.trim();
   const filtered = useMemo(
@@ -304,19 +310,21 @@ export function LabelMenu({ projectId, labels, selectedIds, onToggle, onCreated,
               >
                 <Pencil size={13} />
               </button>
-              <button
-                type="button"
-                title="Delete label"
-                aria-label={`Delete label ${label.name}`}
-                style={{ ...iconBtn, color: '#DC2626' }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setConfirmDeleteId(label.id);
-                  setError(null);
-                }}
-              >
-                <Trash2 size={13} />
-              </button>
+              {canDelete && (
+                <button
+                  type="button"
+                  title="Delete label"
+                  aria-label={`Delete label ${label.name}`}
+                  style={{ ...iconBtn, color: '#DC2626' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setConfirmDeleteId(label.id);
+                    setError(null);
+                  }}
+                >
+                  <Trash2 size={13} />
+                </button>
+              )}
             </span>
           </div>
         );
