@@ -1,61 +1,151 @@
-"""Modules inside one stage: imported from the global list or local to the stage.
+"""Modules inside one stage.
 
-Each carries the teams working on it and how far each team has got, so a module
-added by Product and Design shows one line of progress per team.
+Every global module is in every stage by default; a stage can take one out and put
+it back. A stage can also have modules of its own. Each carries a status for the
+stage's team and its own due date, and only people assigned to that team (or an
+admin) may change them.
 """
 
-from typing import Annotated, Dict, List, Optional
+from datetime import datetime, timezone
+from typing import Annotated, Dict, List, Optional, Tuple
 
 from fastapi import Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
+from pymongo.errors import DuplicateKeyError
 
 from ...core.security import CurrentUser, get_current_user
 from ...db.mongo import get_mongo_db
 from ...schemas.lifecycle import (
+    RemovedStageModule,
     StageModuleIn,
     StageModuleOut,
     StageModulesOut,
-    StageModuleTeamOut,
     StageModuleUpdate,
+    normalize_team,
 )
 from ...services.project_lifecycle import MODULES, STAGE_MODULES, get_or_create, record_event
-
-from ._shared import *  # noqa: F401,F403
-from ._shared import _as_date, _next_number, _now, _project, _stage_or_404, _text, _to_datetime, stage_team
 from ...services.standup_time import ist_today
 
+from ._shared import *  # noqa: F401,F403
+from ._shared import (
+    _as_date,
+    _next_number,
+    _now,
+    _project,
+    _stage_or_404,
+    _text,
+    _to_datetime,
+    can_edit_team_modules,
+    stage_team,
+)
 
-async def _listing(db: AsyncIOMotorDatabase, project_id: int, stage_key: str) -> StageModulesOut:
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _when(value) -> datetime:
+    if not isinstance(value, datetime):
+        return _EPOCH
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+async def _stages(db: AsyncIOMotorDatabase, project_id: int) -> List[dict]:
     lifecycle = await get_or_create(db, project_id)
-    stage = next((item for item in lifecycle.get("stages") or [] if item["key"] == stage_key), None)
-    team = stage_team(stage) if stage else None
-    rows = await db[STAGE_MODULES].find({"project_id": project_id, "stage_key": stage_key}).sort("stage_module_number", -1).to_list(length=None)
-    globals_ = {
-        row["module_number"]: row
-        async for row in db[MODULES].find({"project_id": project_id}, {"_id": 0, "module_number": 1, "name": 1, "deadline": 1})
-    }
+    return sorted(lifecycle.get("stages") or [], key=lambda item: item.get("position", 0))
+
+
+async def _listing(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, user: CurrentUser) -> StageModulesOut:
+    stages = await _stages(db, project_id)
+    stage = next((item for item in stages if item["key"] == stage_key), None)
+    label = stage_team(stage) if stage else None
     today = ist_today()
 
-    out = []
+    rows = await db[STAGE_MODULES].find({"project_id": project_id, "stage_key": stage_key}).to_list(length=None)
+    by_global = {row["global_module_id"]: row for row in rows if row.get("global_module_id") is not None}
+    globals_ = await db[MODULES].find({"project_id": project_id}).to_list(length=None)
+
+    items: List[Tuple[datetime, StageModuleOut]] = []
+    removed: List[RemovedStageModule] = []
+
+    def build(ref: str, number: int, name: str, glob: Optional[int], row: Optional[dict]) -> StageModuleOut:
+        value = (row or {}).get("status") or "not_started"
+        due = _as_date((row or {}).get("deadline"))
+        return StageModuleOut(
+            ref=ref, id=number, stage_key=stage_key, name=name,
+            global_module_id=glob, is_local=glob is None, team=label,
+            status=value, deadline=due, is_overdue=bool(due and due < today and value != "done"),
+        )
+
+    for module in globals_:
+        row = by_global.get(module["module_number"])
+        name = module.get("name") or ""
+        if row and row.get("excluded"):
+            removed.append(RemovedStageModule(global_module_id=module["module_number"], name=name))
+            continue
+        items.append((_when(module.get("created_at")), build(f"g{module['module_number']}", module["module_number"], name, module["module_number"], row)))
+
     for row in rows:
-        glob = row.get("global_module_id")
-        linked = globals_.get(glob) if glob is not None else None
-        status_value = row.get("status") or "not_started"
-        due = _as_date(linked.get("deadline") if linked else row.get("deadline"))
-        out.append(StageModuleOut(
-            id=row["stage_module_number"],
-            stage_key=stage_key,
-            # An imported module follows the global name, so a rename shows up here too.
-            name=(linked.get("name") if linked else None) or row.get("name") or "",
-            global_module_id=glob,
-            is_local=glob is None,
-            team=team,
-            status=status_value,
-            deadline=due,
-            is_overdue=bool(due and due < today and status_value != "done"),
-            teams=[StageModuleTeamOut(team=team, status=status_value)] if team else [],
-        ))
-    return StageModulesOut(stage_key=stage_key, modules=out)
+        if row.get("global_module_id") is None:
+            items.append((_when(row.get("created_at")), build(f"l{row['stage_module_number']}", row["stage_module_number"], row.get("name") or "", None, row)))
+
+    # Newest first, so something added later shows at the top rather than under the pile.
+    items.sort(key=lambda pair: pair[0], reverse=True)
+    allowed = bool(stage) and await can_edit_team_modules(db, project_id, stages, stage, user)
+    return StageModulesOut(stage_key=stage_key, team=label, can_edit=allowed, modules=[item for _, item in items], removed=removed)
+
+
+async def _require_team(db: AsyncIOMotorDatabase, project_id: int, stage: dict, user: CurrentUser) -> None:
+    stages = await _stages(db, project_id)
+    if not await can_edit_team_modules(db, project_id, stages, stage, user):
+        team = normalize_team(stage.get("team"))
+        detail = (
+            f"Only people assigned to the {team} team can change its modules."
+            if team else "This stage has no team, so only an admin can change its modules."
+        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+async def _row_for(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, ref: str) -> Tuple[Optional[dict], Optional[dict]]:
+    """(global module or None, the row holding its progress here or None) for a module ref."""
+    kind, digits = ref[:1], ref[1:]
+    if kind not in ("g", "l") or not digits.isdigit():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module not found")
+    number = int(digits)
+    if kind == "g":
+        glob = await db[MODULES].find_one({"project_id": project_id, "module_number": number})
+        if not glob:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module not found")
+        row = await db[STAGE_MODULES].find_one({"project_id": project_id, "stage_key": stage_key, "global_module_id": number})
+        return glob, row
+    row = await db[STAGE_MODULES].find_one(
+        {"project_id": project_id, "stage_key": stage_key, "stage_module_number": number, "global_module_id": None},
+    )
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module not found")
+    return None, row
+
+
+async def _ensure_row(db: AsyncIOMotorDatabase, project_id: int, stage_key: str, glob: dict, user: CurrentUser) -> dict:
+    """The row that holds a global module's progress in this stage, made when first needed."""
+    where = {"project_id": project_id, "stage_key": stage_key, "global_module_id": glob["module_number"]}
+    row = await db[STAGE_MODULES].find_one(where)
+    if row:
+        return row
+    doc = {
+        "stage_module_number": await _next_number(db, f"stage_modules_{project_id}"),
+        **where,
+        "name": glob.get("name"),
+        "status": "not_started",
+        "excluded": False,
+        "created_by": user.email,
+        "created_at": _now(),
+        "updated_at": _now(),
+    }
+    try:
+        await db[STAGE_MODULES].insert_one(doc)
+    except DuplicateKeyError:
+        # Two requests raced to create it: the other one's row is the row.
+        return await db[STAGE_MODULES].find_one(where)
+    return doc
 
 
 @router.get("/{project_id}/lifecycle/stages/{stage_key}/modules", response_model=StageModulesOut)
@@ -67,7 +157,7 @@ async def list_stage_modules(
 ):
     await _project(db, project_id, current_user)
     await _stage_or_404(db, project_id, stage_key, current_user.email)
-    return await _listing(db, project_id, stage_key)
+    return await _listing(db, project_id, stage_key, current_user)
 
 
 @router.post("/{project_id}/lifecycle/stages/{stage_key}/modules", response_model=StageModulesOut, status_code=status.HTTP_201_CREATED)
@@ -78,100 +168,125 @@ async def add_stage_module(
     db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
-    """Import a global module into the stage, or create one that lives only here."""
+    """Create a module that lives only in this stage, or put back a global one the stage took out."""
     await _project(db, project_id, current_user)
     stage = await _stage_or_404(db, project_id, stage_key, current_user.email)
+    await _require_team(db, project_id, stage, current_user)
 
-    name: Optional[str] = (payload.name or "").strip() or None
     if payload.global_module_id is not None:
         glob = await db[MODULES].find_one({"project_id": project_id, "module_number": payload.global_module_id})
         if not glob:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Global module not found")
-        if await db[STAGE_MODULES].find_one({"project_id": project_id, "stage_key": stage_key, "global_module_id": payload.global_module_id}):
+        row = await db[STAGE_MODULES].find_one(
+            {"project_id": project_id, "stage_key": stage_key, "global_module_id": payload.global_module_id},
+        )
+        if not (row and row.get("excluded")):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That module is already in this stage")
+        await db[STAGE_MODULES].update_one({"_id": row["_id"]}, {"$set": {"excluded": False, "updated_at": _now()}})
         name = glob.get("name") or ""
-    elif not name:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Name the module, or pick a global one.")
+    else:
+        name = (payload.name or "").strip()
+        if not name:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Name the module.")
+        await db[STAGE_MODULES].insert_one({
+            "stage_module_number": await _next_number(db, f"stage_modules_{project_id}"),
+            "project_id": project_id,
+            "stage_key": stage_key,
+            "global_module_id": None,
+            "name": name,
+            "status": "not_started",
+            "created_by": current_user.email,
+            "created_at": _now(),
+            "updated_at": _now(),
+        })
 
-    await db[STAGE_MODULES].insert_one({
-        "stage_module_number": await _next_number(db, f"stage_modules_{project_id}"),
-        "project_id": project_id,
-        "stage_key": stage_key,
-        "global_module_id": payload.global_module_id,
-        "name": name,
-        "status": "not_started",
-        "created_by": current_user.email,
-        "created_at": _now(),
-        "updated_at": _now(),
-    })
     await record_event(
         db, project_id, action="stage_module_added", actor=current_user.email,
         stage_key=stage_key, stage_name=stage["name"], new_value=name,
     )
-    return await _listing(db, project_id, stage_key)
+    return await _listing(db, project_id, stage_key, current_user)
 
 
-@router.patch("/{project_id}/lifecycle/stages/{stage_key}/modules/{module_id}", response_model=StageModulesOut)
+@router.patch("/{project_id}/lifecycle/stages/{stage_key}/modules/{ref}", response_model=StageModulesOut)
 async def update_stage_module(
     project_id: int,
     stage_key: str,
-    module_id: int,
+    ref: str,
     payload: StageModuleUpdate,
     db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
+    """Change a module's status or due date in this stage; a stage's own module can also be renamed."""
     await _project(db, project_id, current_user)
     stage = await _stage_or_404(db, project_id, stage_key, current_user.email)
-    where = {"project_id": project_id, "stage_key": stage_key, "stage_module_number": module_id}
-    row = await db[STAGE_MODULES].find_one(where)
-    if not row:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module not found")
+    await _require_team(db, project_id, stage, current_user)
+
+    glob, row = await _row_for(db, project_id, stage_key, ref)
+    if glob is not None:
+        row = await _ensure_row(db, project_id, stage_key, glob, current_user)
+        if row.get("excluded"):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Module not found")
+    shown_name = (glob.get("name") if glob else row.get("name")) or ""
 
     changes: Dict[str, object] = {}
-
     events: List[tuple] = []
     new_name = (payload.name or "").strip()
-    if new_name and row.get("global_module_id") is None and new_name != row.get("name"):
+    if glob is None and new_name and new_name != row.get("name"):
         changes["name"] = new_name
         events.append(("name", row.get("name"), new_name))
     if payload.status is not None and payload.status != (row.get("status") or "not_started"):
         changes["status"] = payload.status
         events.append(("status", row.get("status") or "not_started", payload.status))
-    if row.get("global_module_id") is None:
-        if "deadline" in payload.clear:
-            if row.get("deadline") is not None:
-                changes["deadline"] = None
-                events.append(("deadline", _text(row.get("deadline")), None))
-        elif payload.deadline is not None and _as_date(row.get("deadline")) != payload.deadline:
-            changes["deadline"] = _to_datetime(payload.deadline)
-            events.append(("deadline", _text(row.get("deadline")), _text(payload.deadline)))
+    if "deadline" in payload.clear:
+        if row.get("deadline") is not None:
+            changes["deadline"] = None
+            events.append(("deadline", _text(row.get("deadline")), None))
+    elif payload.deadline is not None and _as_date(row.get("deadline")) != payload.deadline:
+        changes["deadline"] = _to_datetime(payload.deadline)
+        events.append(("deadline", _text(row.get("deadline")), _text(payload.deadline)))
 
     if changes:
         changes["updated_at"] = _now()
-        await db[STAGE_MODULES].update_one(where, {"$set": changes})
+        await db[STAGE_MODULES].update_one({"_id": row["_id"]}, {"$set": changes})
         for field, old_value, new_value in events:
             await record_event(
                 db, project_id, action="stage_module_updated", actor=current_user.email,
                 stage_key=stage_key, stage_name=stage["name"], field=field,
-                old_value=old_value, new_value=new_value, note=row.get("name"),
+                old_value=old_value, new_value=new_value, note=shown_name,
             )
-    return await _listing(db, project_id, stage_key)
+    return await _listing(db, project_id, stage_key, current_user)
 
 
-@router.delete("/{project_id}/lifecycle/stages/{stage_key}/modules/{module_id}", response_model=StageModulesOut)
+@router.delete("/{project_id}/lifecycle/stages/{stage_key}/modules/{ref}", response_model=StageModulesOut)
 async def remove_stage_module(
     project_id: int,
     stage_key: str,
-    module_id: int,
+    ref: str,
     db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
+    """Take a module out of this stage. A global one can be put back; a stage's own is deleted."""
     await _project(db, project_id, current_user)
     stage = await _stage_or_404(db, project_id, stage_key, current_user.email)
-    removed = await db[STAGE_MODULES].find_one_and_delete({"project_id": project_id, "stage_key": stage_key, "stage_module_number": module_id})
-    if removed:
-        await record_event(
-            db, project_id, action="stage_module_removed", actor=current_user.email,
-            stage_key=stage_key, stage_name=stage["name"], old_value=removed.get("name"),
+    await _require_team(db, project_id, stage, current_user)
+
+    glob, row = await _row_for(db, project_id, stage_key, ref)
+    if glob is not None:
+        row = await _ensure_row(db, project_id, stage_key, glob, current_user)
+        if row.get("excluded"):
+            return await _listing(db, project_id, stage_key, current_user)
+        # Progress recorded here goes with it: putting it back starts clean.
+        await db[STAGE_MODULES].update_one(
+            {"_id": row["_id"]},
+            {"$set": {"excluded": True, "status": "not_started", "deadline": None, "updated_at": _now()}},
         )
-    return await _listing(db, project_id, stage_key)
+        name = glob.get("name")
+    else:
+        await db[STAGE_MODULES].delete_one({"_id": row["_id"]})
+        name = row.get("name")
+
+    await record_event(
+        db, project_id, action="stage_module_removed", actor=current_user.email,
+        stage_key=stage_key, stage_name=stage["name"], old_value=name,
+    )
+    return await _listing(db, project_id, stage_key, current_user)

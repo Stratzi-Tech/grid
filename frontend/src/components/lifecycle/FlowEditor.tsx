@@ -2,7 +2,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Flag, Plus, Trash2, X } from 'lucide-react';
+import { TEAMS } from '@/lib/api/lifecycle';
 import type { LifecycleStage, StageDraft } from '@/lib/api/lifecycle';
+import { ButtonCore, Select } from '@/components/ui';
 import { C, LAYER, RADIUS, SHADOW, VISUALLY_HIDDEN, space } from './tokens';
 
 interface Props {
@@ -18,7 +20,8 @@ type Draft = StageDraft & { rowId: string };
 let rowSeq = 0;
 const asDraft = (stage: LifecycleStage): Draft => ({
   rowId: `row-${rowSeq++}`, key: stage.key, codename: stage.codename ?? '', name: stage.name,
-  team: stage.team ?? '', description: stage.description ?? '', is_milestone: stage.is_milestone,
+  // Only the four teams are allowed; a stage with anything else starts blank until one is picked.
+  team: (TEAMS as readonly string[]).includes(stage.team ?? '') ? stage.team ?? '' : '', description: stage.description ?? '', is_milestone: stage.is_milestone,
 });
 
 /**
@@ -44,6 +47,9 @@ export function FlowEditor({ open, stages, saving, onClose, onSave }: Props) {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // This listener runs before the menu's own, so while a team menu is open the Escape is
+        // left to reach it: it closes the menu, and the dialog and its unsaved edits stay.
+        if (document.querySelector('[role="combobox"][aria-expanded="true"]')) return;
         event.stopPropagation();
         onClose();
         return;
@@ -135,7 +141,7 @@ export function FlowEditor({ open, stages, saving, onClose, onSave }: Props) {
           {drafts.map((draft, index) => (
             <div key={draft.rowId} style={{ display: 'flex', alignItems: 'flex-start', gap: space(1) }}>
               <span style={{ width: 20, paddingTop: 12, fontSize: 12, color: C.textMuted, fontVariantNumeric: 'tabular-nums' }}>{index + 1}</span>
-              <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr)', gap: space(1) }}>
+              <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(144px, 1fr)', gap: space(1) }}>
                 <div>
                   <label style={VISUALLY_HIDDEN} htmlFor={`${draft.rowId}-codename`}>Codename</label>
                   <input
@@ -159,14 +165,13 @@ export function FlowEditor({ open, stages, saving, onClose, onSave }: Props) {
                   />
                 </div>
                 <div>
-                  <label style={VISUALLY_HIDDEN} htmlFor={`${draft.rowId}-team`}>Team</label>
-                  <input
-                    id={`${draft.rowId}-team`}
-                    className="lc-input"
-                    value={draft.team ?? ''}
-                    maxLength={60}
+                  <Select<string>
+                    value={draft.team || null}
+                    onChange={(team) => setDrafts(drafts.map((item) => (item.rowId === draft.rowId ? { ...item, team: team ?? '' } : item)))}
+                    options={TEAMS.map((team) => ({ value: team, label: team }))}
                     placeholder="Team"
-                    onChange={(event) => setDrafts(drafts.map((item) => (item.rowId === draft.rowId ? { ...item, team: event.target.value } : item)))}
+                    ariaLabel={`Team for ${draft.name || 'this stage'}`}
+                    fullWidth
                   />
                 </div>
               </div>
@@ -195,14 +200,16 @@ export function FlowEditor({ open, stages, saving, onClose, onSave }: Props) {
             </div>
           ))}
 
-          <button
-            type="button"
-            className="lc-btn lc-btn--sm"
-            style={{ alignSelf: 'flex-start', marginTop: space(1) }}
-            onClick={() => setDrafts([...drafts, { rowId: `row-${rowSeq++}`, name: '', team: '', description: '' }])}
-          >
-            <Plus size={14} aria-hidden /> Add Stage
-          </button>
+          <div style={{ alignSelf: 'flex-start', marginTop: space(1) }}>
+            <ButtonCore
+              variant="secondary"
+              size="lg"
+              leftIcon={<Plus size={16} aria-hidden />}
+              onClick={() => setDrafts([...drafts, { rowId: `row-${rowSeq++}`, name: '', team: '', description: '' }])}
+            >
+              Add Stage
+            </ButtonCore>
+          </div>
 
           {recorded.length > 0 && (
             <p role="status" style={{ margin: `${space(1)}px 0 0`, fontSize: 13, color: C.danger, lineHeight: 1.5 }}>

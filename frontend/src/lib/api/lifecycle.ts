@@ -71,40 +71,47 @@ export interface StageDetail {
 
 export type TeamStatus = 'not_started' | 'in_progress' | 'done' | 'blocked';
 
+/** The teams a stage can belong to. Anything else is refused by the server. */
+export const TEAMS = ['Product', 'Design', 'Development', 'QA'] as const;
+export type Team = (typeof TEAMS)[number];
+
 export interface StageModule {
+  /** "g<id>" for a global module, "l<id>" for one made in this stage: how it is addressed. */
+  ref: string;
   id: number;
   stage_key: string;
   name: string;
-  /** Set when imported from the global modules; null when it lives only in this stage. */
+  /** Set for a global module; null when it lives only in this stage. */
   global_module_id: number | null;
   is_local: boolean;
   /** The stage's team, and where it has got to on this module. */
   team: string | null;
   status: TeamStatus;
-  /** Stage-only modules own it; a global module shows the global date. */
+  /** Every module has its own due date in every stage. */
   deadline: string | null;
   is_overdue: boolean;
-  /** Every team that has this module in its stage, this one included. */
-  teams: { team: string; status: TeamStatus }[];
 }
 
 export interface StageModules {
   stage_key: string;
+  team: string | null;
+  /** False when the caller is not assigned to this stage's team. */
+  can_edit: boolean;
   modules: StageModule[];
+  /** Global modules this stage took out, which can be put back. */
+  removed: { global_module_id: number; name: string }[];
 }
 
 export interface LifecycleModule {
   id: number;
   name: string;
   assignees: Person[];
-  deadline: string | null;
   done: boolean;
   done_at: string | null;
   position: number;
-  is_overdue: boolean;
   /** Each team that has pulled this module into its stage, and where it has got to. */
   teams: { team: string; status: TeamStatus }[];
-  /** How many stages have imported this module. */
+  /** How many stages carry this module (every stage does unless it took it out). */
   stage_count: number;
 }
 
@@ -168,9 +175,8 @@ export interface ModulePatch {
   name?: string;
   /** The whole list, not a delta: send what the module should end up with. */
   assignees?: string[];
-  deadline?: string | null;
   done?: boolean;
-  clear?: ('assignees' | 'deadline')[];
+  clear?: 'assignees'[];
 }
 
 const REQUEST_TIMEOUT_MS = 15000;
@@ -227,7 +233,7 @@ export const lifecycleAPI = {
   replaceFlow: (projectId: number, stages: StageDraft[]) =>
     apiPut<{ stages: StageDraft[] }, Lifecycle>(`${base(projectId)}/flow`, { stages }, { signal: withTimeout() }),
 
-  addModule: (projectId: number, module: { name: string; assignees?: string[]; deadline?: string | null }) =>
+  addModule: (projectId: number, module: { name: string; assignees?: string[] }) =>
     apiPost<typeof module, Lifecycle>(`${base(projectId)}/modules`, module, { signal: withTimeout() }),
 
   updateModule: (projectId: number, moduleId: number, patch: ModulePatch) =>
@@ -248,12 +254,12 @@ export const lifecycleAPI = {
     apiPost<typeof body, StageModules>(`${stageBase(projectId, stageKey)}/modules`, body, { signal: withTimeout() }),
 
   updateStageModule: (
-    projectId: number, stageKey: string, moduleId: number,
+    projectId: number, stageKey: string, ref: string,
     patch: { name?: string; status?: TeamStatus; deadline?: string | null; clear?: 'deadline'[] },
-  ) => apiPatch<typeof patch, StageModules>(`${stageBase(projectId, stageKey)}/modules/${moduleId}`, patch, { signal: withTimeout() }),
+  ) => apiPatch<typeof patch, StageModules>(`${stageBase(projectId, stageKey)}/modules/${ref}`, patch, { signal: withTimeout() }),
 
-  removeStageModule: async (projectId: number, stageKey: string, moduleId: number): Promise<StageModules> => {
-    const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/modules/${moduleId}`, {
+  removeStageModule: async (projectId: number, stageKey: string, ref: string): Promise<StageModules> => {
+    const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/modules/${ref}`, {
       method: 'DELETE', credentials: 'include', cache: 'no-store', signal: withTimeout(),
     });
     if (!response.ok) throw new Error(`Delete failed with status ${response.status}`);

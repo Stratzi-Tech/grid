@@ -3,7 +3,7 @@
 import React, { useId, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Check, GripVertical, ListChecks, Plus, Trash2 } from 'lucide-react';
-import type { LifecycleModule, ModulePatch } from '@/lib/api/lifecycle';
+import type { LifecycleModule, ModulePatch, TeamStatus } from '@/lib/api/lifecycle';
 import { AssigneePicker, type MemberOption } from './AssigneePicker';
 import { ConfirmDialog } from '@/components/ui';
 import { STATUS } from './StageModules';
@@ -17,6 +17,33 @@ interface Props {
   onChange: (module: LifecycleModule, patch: ModulePatch) => void;
   onRemove: (module: LifecycleModule) => void;
   onReorder: (moduleIds: number[]) => void;
+}
+
+/** One team's standing on a module: a dot and tint in the status colour, the team, then the status. */
+function TeamChip({ team, status }: { team: string; status: TeamStatus }) {
+  const style = STATUS[status];
+  return (
+    <span
+      title={`${team}: ${style.label}`}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        height: 26,
+        padding: '0 10px 0 8px',
+        borderRadius: 999,
+        background: style.bg,
+        color: style.fg,
+        fontSize: 12,
+        fontWeight: 600,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: style.fg, flexShrink: 0 }} />
+      {team}
+      <span style={{ fontWeight: 500, opacity: 0.8, marginLeft: 'auto', paddingLeft: 6 }}>{style.label}</span>
+    </span>
+  );
 }
 
 /**
@@ -187,39 +214,30 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
                       disabled={saving}
                       onChange={(emails) => onChange(module, emails.length ? { assignees: emails } : { clear: ['assignees'] })}
                     />
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <span style={VISUALLY_HIDDEN}>Deadline for {module.name}</span>
-                      <input
-                        type="date"
-                        value={module.deadline ?? ''}
-                        disabled={saving}
-                        onChange={(event) => onChange(module, event.target.value ? { deadline: event.target.value } : { clear: ['deadline'] })}
-                        style={{
-                          height: 28,
-                          padding: '0 6px',
-                          border: `1px solid ${module.is_overdue ? C.dangerDot : 'transparent'}`,
-                          borderRadius: RADIUS.md,
-                          background: module.is_overdue ? C.dangerSoft : 'transparent',
-                          color: module.is_overdue ? C.danger : C.textSubtle,
-                          font: 'inherit',
-                          fontSize: 12,
-                          fontWeight: module.is_overdue ? 600 : 400,
-                        }}
-                      />
-                    </label>
                     {module.done && module.done_at && (
                       <span style={{ fontSize: 12, color: C.textMuted }}>Done {format(parseISO(module.done_at), 'd MMM')}</span>
                     )}
                   </div>
                   {module.teams.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }} aria-label={`Team progress on ${module.name}`}>
+                    <ul
+                      aria-label={`Team progress on ${module.name}`}
+                      style={{
+                        listStyle: 'none',
+                        display: 'grid',
+                        // Two even columns on a normal card, one on a narrow one, so the four teams line up.
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+                        gap: 6,
+                        maxWidth: 360,
+                        margin: `${space(1)}px 0 0`,
+                        padding: 0,
+                      }}
+                    >
                       {module.teams.map(({ team, status }) => (
-                        <span key={team} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: C.textSubtle }}>
-                          <span style={{ fontWeight: 600 }}>{team}</span>
-                          <span style={{ padding: '2px 8px', borderRadius: 999, fontWeight: 600, background: STATUS[status].bg, color: STATUS[status].fg }}>{STATUS[status].label}</span>
-                        </span>
+                        <li key={team}>
+                          <TeamChip team={team} status={status} />
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   )}
                 </div>
 
@@ -287,8 +305,8 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
             <p style={{ margin: 0 }}>
               <strong>{pendingRemove.name}</strong>{' '}
               {pendingRemove.stage_count > 0
-                ? `is imported in ${pendingRemove.stage_count} ${pendingRemove.stage_count === 1 ? 'stage' : 'stages'}.`
-                : 'is not imported in any stage yet.'}
+                ? `is tracked in ${pendingRemove.stage_count} ${pendingRemove.stage_count === 1 ? 'stage' : 'stages'}.`
+                : 'is not in any stage.'}
             </p>
             {pendingRemove.stage_count > 0 && (
               <>
@@ -297,7 +315,7 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
                     <li key={team}>{team}: {STATUS[status].label}</li>
                   ))}
                 </ul>
-                <p style={{ margin: 0 }}>Deleting it removes it from all of them, along with each team&apos;s status.</p>
+                <p style={{ margin: 0 }}>Deleting it removes it from all of them, along with every team&apos;s status and due dates.</p>
               </>
             )}
             <p style={{ margin: '8px 0 0', fontWeight: 600 }}>This can&apos;t be undone.</p>

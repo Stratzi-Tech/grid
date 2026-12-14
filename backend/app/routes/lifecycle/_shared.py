@@ -46,6 +46,8 @@ from ...schemas.lifecycle import (
     StageAttachmentOut,
     StageDetailOut,
     StageModuleTeamOut,
+    TEAMS,
+    normalize_team,
     StageOut,
     StageRemarkOut,
     StageUpdate,
@@ -226,7 +228,7 @@ def _stage_out(
         codename=stage.get("codename") or DEFAULT_CODENAMES.get(stage["key"]),
         name=stage["name"],
         is_milestone=bool(stage.get("is_milestone", stage["key"] in DEFAULT_MILESTONES)),
-        team=stage.get("team"),
+        team=normalize_team(stage.get("team")),
         description=stage.get("description"),
         position=stage.get("position", 0),
         state=stage.get("state") or "not_started",
@@ -263,33 +265,59 @@ def _rollup(values: List[str]) -> str:
 
 def stage_team(stage: dict) -> str:
     """What a stage is labelled by in module progress: its team, else its own name."""
-    return stage.get("team") or stage.get("name") or stage["key"]
+    return normalize_team(stage.get("team")) or stage.get("name") or stage["key"]
 
 
-def _team_progress(stages: List[dict], links: List[dict]):
-    """Per global module: each team's status, and the statuses that decide 'done'.
+def _team_progress(stages: List[dict], module_ids: List[int], rows: List[dict]):
+    """Per global module: each team's status, the statuses that decide 'done', and the stage count.
 
-    Rows pointing at a stage that no longer exists are ignored. A team running the
-    module in several stages is shown once, rolled up. A skipped stage will never do
-    the work, so it must not keep the module from finishing.
+    Every global module is in every stage unless a stage took it out (an `excluded`
+    row). A team running the module in several stages is shown once, rolled up. A
+    skipped stage will never do the work, so it must not keep the module from finishing.
     """
-    by_key = {stage["key"]: (index, stage) for index, stage in enumerate(stages)}
-    grouped: Dict[int, Dict[str, List[str]]] = {}
+    recorded = {(row["stage_key"], row["global_module_id"]): row for row in rows if row.get("global_module_id") is not None}
+    spread: Dict[int, List[StageModuleTeamOut]] = {}
     deciding: Dict[int, List[str]] = {}
-    for row in sorted((item for item in links if item["stage_key"] in by_key), key=lambda item: by_key[item["stage_key"]][0]):
-        stage = by_key[row["stage_key"]][1]
-        value = row.get("status") or "not_started"
-        glob = row["global_module_id"]
-        grouped.setdefault(glob, {}).setdefault(stage_team(stage), []).append(value)
-        deciding.setdefault(glob, [])
-        if stage.get("state") != "skipped":
-            deciding[glob].append(value)
-    spread = {
-        glob: [StageModuleTeamOut(team=team, status=_rollup(values)) for team, values in teams.items()]
-        for glob, teams in grouped.items()
-    }
-    counts = {glob: sum(len(values) for values in teams.values()) for glob, teams in grouped.items()}
+    counts: Dict[int, int] = {}
+    for glob in module_ids:
+        grouped: Dict[str, List[str]] = {}
+        decide: List[str] = []
+        count = 0
+        for stage in stages:
+            row = recorded.get((stage["key"], glob))
+            if row and row.get("excluded"):
+                continue
+            value = (row or {}).get("status") or "not_started"
+            count += 1
+            grouped.setdefault(stage_team(stage), []).append(value)
+            if stage.get("state") != "skipped":
+                decide.append(value)
+        order = sorted(grouped, key=lambda team: (TEAMS.index(team) if team in TEAMS else len(TEAMS)))
+        spread[glob] = [StageModuleTeamOut(team=team, status=_rollup(grouped[team])) for team in order]
+        deciding[glob] = decide
+        counts[glob] = count
     return spread, deciding, counts
+
+
+async def can_edit_team_modules(db: AsyncIOMotorDatabase, project_id: int, stages: List[dict], stage: dict, user) -> bool:
+    """Whether `user` may change the modules of `stage`.
+
+    Admins always may. Everyone else must be assigned to a stage owned by the same
+    team, so Design's modules are Design's people to change. A stage with no team
+    has nobody to own it, so only admins may.
+    """
+    if user.role == "admin":
+        return True
+    member = await db["project_members"].find_one(
+        {"project_id": project_id, "user_email": user.email, "role": "admin"}, {"_id": 1},
+    )
+    if member:
+        return True
+    team = normalize_team(stage.get("team"))
+    if not team:
+        return False
+    me = user.email.lower()
+    return any(normalize_team(item.get("team")) == team and me in stage_assignees(item) for item in stages)
 
 
 def _module_out(
@@ -300,11 +328,10 @@ def _module_out(
     stage_statuses: Optional[List[str]] = None,
     stage_count: int = 0,
 ) -> ModuleOut:
-    deadline = _as_date(module.get("deadline"))
     people = module_assignees(module)
 
-    # Once any stage has imported the module, its teams decide: done only when every
-    # stage that has it says done. A module no stage has pulled in keeps its tick box.
+    # While any stage carries the module, those stages decide: done only when every one
+    # that is still running says done. A module in no stage keeps its tick box.
     done = (bool(stage_statuses) and all(value == "done" for value in stage_statuses)) if stage_statuses is not None else bool(module.get("done"))
 
     return ModuleOut(
@@ -313,11 +340,9 @@ def _module_out(
         stage_count=stage_count,
         name=module.get("name") or "",
         assignees=[PersonOut(email=email, name=names.get(email) or email.split("@")[0]) for email in people],
-        deadline=deadline,
         done=done,
         done_at=None if stage_statuses is not None else module.get("done_at"),
         position=module.get("position", 0),
-        is_overdue=bool(deadline and deadline < today and not done),
     )
 
 
@@ -369,10 +394,10 @@ async def _lifecycle_response(db: AsyncIOMotorDatabase, project_id: int, project
     current = in_progress[0]["key"] if in_progress else (done[-1]["key"] if done else None)
 
     links = await db[STAGE_MODULES].find({"project_id": project_id, "global_module_id": {"$ne": None}}).to_list(length=None)
-    spread, statuses, counts = _team_progress(stages, links)
+    spread, statuses, counts = _team_progress(stages, [module["module_number"] for module in modules], links)
 
     shown = [
-        _module_out(module, names, today, teams=spread.get(module["module_number"]), stage_statuses=statuses.get(module["module_number"]), stage_count=counts.get(module["module_number"], 0))
+        _module_out(module, names, today, teams=spread.get(module["module_number"]), stage_statuses=statuses.get(module["module_number"]) if counts.get(module["module_number"]) else None, stage_count=counts.get(module["module_number"], 0))
         for module in modules
     ]
     return LifecycleOut(
@@ -576,6 +601,7 @@ __all__ = [
     "_rollup",
     "stage_team",
     "_team_progress",
+    "can_edit_team_modules",
     "_summary",
     "_lifecycle_response",
     "_aware",

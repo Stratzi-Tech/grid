@@ -8,6 +8,25 @@ from pydantic import BaseModel, Field, field_validator
 StageState = Literal["not_started", "in_progress", "done", "blocked", "skipped"]
 
 
+# The teams a stage can belong to. Anything else is refused, so a module's team
+# progress and who may edit it always refer to one of these.
+TEAMS = ("Product", "Design", "Development", "QA")
+_TEAM_ALIASES = {"account": "Product"}
+
+
+def normalize_team(value: Optional[str]) -> Optional[str]:
+    """The canonical team for a stored or submitted value, or None if it is not one.
+
+    Stages saved before the team list was fixed may say "Account", which is Product now.
+    """
+    text = (value or "").strip().lower()
+    if not text:
+        return None
+    if text in _TEAM_ALIASES:
+        return _TEAM_ALIASES[text]
+    return next((team for team in TEAMS if team.lower() == text), None)
+
+
 def _clean(value: Optional[str], field: str) -> Optional[str]:
     if value is None:
         return None
@@ -61,11 +80,9 @@ class ModuleOut(BaseModel):
     id: int
     name: str
     assignees: List[PersonOut] = []
-    deadline: Optional[date] = None
     done: bool = False
     done_at: Optional[datetime] = None
     position: int = 0
-    is_overdue: bool = False
     # Each team that has pulled this module into its stage, and where it has got to.
     teams: List[StageModuleTeamOut] = []
     # How many stages have imported this module, so removing it can say what goes with it.
@@ -135,6 +152,16 @@ class StageIn(BaseModel):
     def _name(cls, value: str) -> str:
         return _clean(value, "name")
 
+    @field_validator("team")
+    @classmethod
+    def _team(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or not value.strip():
+            return None
+        team = normalize_team(value)
+        if team is None:
+            raise ValueError(f"team must be one of: {', '.join(TEAMS)}")
+        return team
+
 
 class FlowIn(BaseModel):
     """Replaces the project's stage list, in order."""
@@ -153,7 +180,6 @@ class AdvanceIn(BaseModel):
 class ModuleIn(BaseModel):
     name: str = Field(..., max_length=200)
     assignees: Optional[List[str]] = Field(None, max_length=20)
-    deadline: Optional[date] = None
 
     @field_validator("name")
     @classmethod
@@ -165,9 +191,8 @@ class ModuleUpdate(BaseModel):
     name: Optional[str] = Field(None, max_length=200)
     # The whole list, not a delta: the picker sends what the module should end up with.
     assignees: Optional[List[str]] = Field(None, max_length=20)
-    deadline: Optional[date] = None
     done: Optional[bool] = None
-    clear: List[Literal["assignees", "deadline"]] = []
+    clear: List[Literal["assignees"]] = []
 
     @field_validator("name")
     @classmethod
@@ -249,29 +274,39 @@ class LifecycleActive(BaseModel):
 # ---------- modules inside one stage ----------
 
 class StageModuleOut(BaseModel):
+    # "g<id>" for a global module, "l<id>" for one made in this stage: how it is addressed.
+    ref: str
     id: int
     stage_key: str
     name: str
-    # Set when imported from the project's global modules; None when local to the stage.
+    # Set for a global module; None when the module lives only in this stage.
     global_module_id: Optional[int] = None
     is_local: bool = True
     # The stage's team, and where it has got to on this module.
     team: Optional[str] = None
     status: TeamStatus = "not_started"
-    # Stage-only modules own their date; a global module shows the global one.
+    # Every module carries its own due date in every stage.
     deadline: Optional[date] = None
     is_overdue: bool = False
-    # One entry per team that has this module in its stage, this one included.
-    teams: List[StageModuleTeamOut] = []
+
+
+class RemovedStageModule(BaseModel):
+    """A global module taken out of this stage, which can be put back."""
+    global_module_id: int
+    name: str
 
 
 class StageModulesOut(BaseModel):
     stage_key: str
+    team: Optional[str] = None
+    # False when the caller is not assigned to this stage's team.
+    can_edit: bool = True
     modules: List[StageModuleOut] = []
+    removed: List[RemovedStageModule] = []
 
 
 class StageModuleIn(BaseModel):
-    """Import a global module (`global_module_id`) or create a local one (`name`)."""
+    """Put a removed global module back (`global_module_id`), or create a local one (`name`)."""
     global_module_id: Optional[int] = None
     name: Optional[str] = Field(None, max_length=200)
 
@@ -279,6 +314,5 @@ class StageModuleIn(BaseModel):
 class StageModuleUpdate(BaseModel):
     name: Optional[str] = Field(None, max_length=200)
     status: Optional[TeamStatus] = None
-    # Only a stage-only module takes a date here; a global one follows the global date.
     deadline: Optional[date] = None
     clear: List[Literal["deadline"]] = []

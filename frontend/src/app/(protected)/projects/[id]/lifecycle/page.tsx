@@ -438,16 +438,15 @@ export default function ProjectLifecyclePage() {
             {dockTab === 'modules' ? (
               <StageModules
                 key={selected.key}
-                globalModules={board.modules}
                 data={stageModules?.stage_key === selected.key ? stageModules : null}
                 loading={stageModulesLoading}
                 saving={saving}
-                onImport={(id) => runStageModules(() => lifecycleAPI.addStageModule(projectId, selected.key, { global_module_id: id }), "Couldn't import that module. Try again.")}
+                onRestore={(id) => runStageModules(() => lifecycleAPI.addStageModule(projectId, selected.key, { global_module_id: id }), "Couldn't add that module back. Try again.")}
                 onCreate={(name) => runStageModules(() => lifecycleAPI.addStageModule(projectId, selected.key, { name }), "Couldn't add that module. Try again.")}
-                onStatus={(module: StageModule, status: TeamStatus) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.id, { status }), "Couldn't update that status. Try again.")}
-                onRename={(module: StageModule, name: string) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.id, { name }), "Couldn't rename that module. Try again.")}
-                onDeadline={(module: StageModule, deadline: string | null) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.id, deadline ? { deadline } : { clear: ['deadline'] }), "Couldn't set the due date. Try again.")}
-                onRemove={(module: StageModule) => runStageModules(() => lifecycleAPI.removeStageModule(projectId, selected.key, module.id), "Couldn't remove that module. Try again.")}
+                onStatus={(module: StageModule, status: TeamStatus) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, { status }), "Couldn't update that status. Try again.")}
+                onRename={(module: StageModule, name: string) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, { name }), "Couldn't rename that module. Try again.")}
+                onDeadline={(module: StageModule, deadline: string | null) => runStageModules(() => lifecycleAPI.updateStageModule(projectId, selected.key, module.ref, deadline ? { deadline } : { clear: ['deadline'] }), "Couldn't set the due date. Try again.")}
+                onRemove={(module: StageModule) => runStageModules(() => lifecycleAPI.removeStageModule(projectId, selected.key, module.ref), "Couldn't remove that module. Try again.")}
               />
             ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: space(3) }}>

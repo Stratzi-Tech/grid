@@ -72,6 +72,13 @@ logger = logging.getLogger(__name__)
 
 from ._shared import *  # noqa: F401,F403
 
+async def _carried_by_stages(db: AsyncIOMotorDatabase, project_id: int, module_id: int) -> bool:
+    """True while at least one stage still carries the module (it is in every stage by default)."""
+    lifecycle = await get_or_create(db, project_id)
+    taken_out = await db[STAGE_MODULES].count_documents({"project_id": project_id, "global_module_id": module_id, "excluded": True})
+    return len(lifecycle.get("stages") or []) > taken_out
+
+
 @router.post("/{project_id}/lifecycle/modules", response_model=LifecycleOut, status_code=status.HTTP_201_CREATED)
 async def add_module(
     project_id: int,
@@ -87,7 +94,6 @@ async def add_module(
         "project_id": project_id,
         "name": payload.name,
         "assignees": await _known_people(db, payload.assignees or []),
-        "deadline": _to_datetime(payload.deadline),
         "done": False,
         "done_at": None,
         "position": int((last or {}).get("position", -1)) + 1,
@@ -125,20 +131,18 @@ async def update_module(
             changes["owner_email"] = None
             events.append(("assignees", ", ".join(before) or None, ", ".join(wanted) or None))
 
-    if payload.done is not None and await db[STAGE_MODULES].find_one({"project_id": project_id, "global_module_id": module_id}):
+    if payload.done is not None and await _carried_by_stages(db, project_id, module_id):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="The teams working on this module decide when it is done.",
         )
 
-    for field in ("name", "deadline", "done"):
+    for field in ("name", "done"):
         value = getattr(payload, field, None)
         if field in payload.clear:
             value = None
         elif value is None:
             continue
-        if field == "deadline":
-            value = _to_datetime(value)
         if module.get(field) != value:
             changes[field] = value
             events.append((field, _text(module.get(field)), _text(value)))

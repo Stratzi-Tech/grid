@@ -37,7 +37,7 @@ ATTACHMENTS = "project_stage_attachments"
 # `team` is who usually owns the stage; it is a label, not a permission, so any
 # project member can move any stage.
 DEFAULT_STAGES: List[Dict[str, Any]] = [
-    {"key": "prd_received", "codename": "Signal", "name": "Requirement Intake", "team": "Account",
+    {"key": "prd_received", "codename": "Signal", "name": "Requirement Intake", "team": "Product",
      "description": "The brief, RFP or DPR arrives from the client and is logged with whatever came with it."},
     {"key": "product_prd", "codename": "Blueprint", "name": "Discovery & PRD", "team": "Product",
      "description": "Product digs into the requirement and writes the PRD: scope, flows, edge cases, what is out of scope."},
@@ -62,7 +62,7 @@ DEFAULT_STAGES: List[Dict[str, Any]] = [
      "description": "Deployed to dev/UAT for QA and the client to test in a real environment.", "milestone": True},
     {"key": "prod_deployment", "codename": "Launch", "name": "Production Release", "team": "Development",
      "description": "Released to production.", "milestone": True},
-    {"key": "delivery", "codename": "Summit", "name": "Handover & Sign-off", "team": "Account",
+    {"key": "delivery", "codename": "Summit", "name": "Handover & Sign-off", "team": "Product",
      "description": "Documentation, walkthrough and the client's sign-off that the work is delivered.", "milestone": True},
 ]
 
