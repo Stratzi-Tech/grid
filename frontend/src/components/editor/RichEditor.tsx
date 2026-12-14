@@ -254,11 +254,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   // The words shown for the link. null when the selection spans several blocks: replacing
   // that with one line of text would merge them, so only the address can be set then.
   const [linkText, setLinkText] = useState<string | null>('');
-  // The shared Input does not forward refs, so each field sits in a wrapper we can reach into.
-  const linkTextFieldRef = useRef<HTMLDivElement>(null);
-  const linkUrlFieldRef = useRef<HTMLDivElement>(null);
-  const linkTextInput = () => linkTextFieldRef.current?.querySelector('input') ?? null;
-  const linkUrlInput = () => linkUrlFieldRef.current?.querySelector('input') ?? null;
+  const linkTextInputRef = useRef<HTMLInputElement>(null);
+  const linkUrlInputRef = useRef<HTMLInputElement>(null);
   // Changing an existing link (offers Remove Link) rather than adding one.
   const [linkEditing, setLinkEditing] = useState(false);
   // Shown under the Link field. Checked ~300ms after typing stops; once shown, on every key.
@@ -546,8 +543,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   // content), and a plain focus scrolled the editor down to it, out of sight of the text.
   useEffect(() => {
     if (!linkMode) return;
-    const label = linkTextInput();
-    (label && !label.value ? label : linkUrlInput())?.focus({ preventScroll: true });
+    const label = linkTextInputRef.current;
+    (label && !label.value ? label : linkUrlInputRef.current)?.focus({ preventScroll: true });
   }, [linkMode]);
 
   // Place the bubble again whenever its size changes (it wraps to fit, or swaps formatting
@@ -665,7 +662,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     const error = linkUrl.trim() ? linkUrlError(linkUrl) : 'Paste or type a link to add';
     if (error) {
       setLinkError(error);
-      linkUrlInput()?.focus({ preventScroll: true });
+      linkUrlInputRef.current?.focus({ preventScroll: true });
       return;
     }
     const href = normalizeUrl(linkUrl);
@@ -1009,30 +1006,28 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
                 }}
               >
                 {linkText !== null && (
-                  <div ref={linkTextFieldRef}>
-                    <Input
-                      label="Text"
-                      value={linkText}
-                      placeholder="Text to show"
-                      onChange={(event) => setLinkText(event.target.value)}
-                      onKeyDown={onLinkInputKeyDown}
-                    />
-                  </div>
-                )}
-                <div ref={linkUrlFieldRef}>
                   <Input
-                    label="Link"
-                    type="url"
-                    inputMode="url"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={linkUrl}
-                    placeholder="Paste or type a link"
-                    error={linkError ?? undefined}
-                    onChange={(event) => onLinkUrlChange(event.target.value)}
+                    ref={linkTextInputRef}
+                    label="Text"
+                    value={linkText}
+                    placeholder="Text to show"
+                    onChange={(event) => setLinkText(event.target.value)}
                     onKeyDown={onLinkInputKeyDown}
                   />
-                </div>
+                )}
+                <Input
+                  ref={linkUrlInputRef}
+                  label="Link"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={linkUrl}
+                  placeholder="Paste or type a link"
+                  error={linkError ?? undefined}
+                  onChange={(event) => onLinkUrlChange(event.target.value)}
+                  onKeyDown={onLinkInputKeyDown}
+                />
                 {/* One primary action on the right; Remove (editing only) sits apart on the left.
                     Wraps in a narrow editor column instead of cutting a button off. */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spacing[2] }}>
