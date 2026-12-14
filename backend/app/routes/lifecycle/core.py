@@ -65,7 +65,9 @@ from ...services.project_lifecycle import (
     days_in_stage,
     derived_state,
     get_or_create,
+    is_pinned,
     new_stage,
+    pin_state,
     record_event,
     stage_module_counts,
 )
@@ -130,21 +132,30 @@ async def update_stage(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stage not found")
 
     changes: List[tuple] = []
+    # A pin added or dropped is saved even when the state it holds does not move.
+    pin_changed = False
     current = stage.get("state") or "not_started"
-    if payload.state in ("in_progress", "done"):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="A stage starts and finishes on its own as its modules do. Only blocked and skipped can be set by hand.",
-        )
-    if payload.state in MANUAL_STATES and payload.state != current:
-        changes.append(("state", current, payload.state))
-        apply_state(stage, payload.state)
-    elif payload.state == "not_started" and current in MANUAL_STATES:
-        # Releasing a blocked or skipped stage hands it back to its modules.
+    if payload.release and (current in MANUAL_STATES or is_pinned(stage)):
+        # Releasing a stage set by hand hands it back to its modules.
         counts = await stage_module_counts(db, project_id)
-        released = derived_state(counts_for(counts, stage_key)) or "not_started"
-        changes.append(("state", current, released))
-        apply_state(stage, released)
+        fallback = "not_started" if current in MANUAL_STATES else current
+        released = derived_state(counts_for(counts, stage_key)) or fallback
+        pin_state(stage, None)
+        pin_changed = True
+        if released != current:
+            changes.append(("state", current, released))
+            apply_state(stage, released)
+    elif payload.state:
+        if payload.state != current:
+            changes.append(("state", current, payload.state))
+            apply_state(stage, payload.state)
+        if payload.state in MANUAL_STATES:
+            pin_state(stage, None)
+        else:
+            # Set by hand: it holds until the stage's modules next move.
+            counts = await stage_module_counts(db, project_id)
+            pin_state(stage, counts_for(counts, stage_key))
+        pin_changed = True
 
     if payload.assignees is not None or "assignees" in payload.clear:
         wanted = [] if "assignees" in payload.clear else await _known_people(db, payload.assignees or [])
@@ -170,7 +181,7 @@ async def update_stage(
     if any(field in ("started_at", "completed_at") for field, _old, _new in changes):
         _rebuild_clock(stage)
 
-    if changes:
+    if changes or pin_changed:
         await db[LIFECYCLES].update_one(
             {"project_id": project_id}, {"$set": {"stages": stages, "updated_at": _now()}},
         )

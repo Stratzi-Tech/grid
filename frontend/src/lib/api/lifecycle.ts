@@ -20,6 +20,8 @@ export interface LifecycleStage {
   /** A checkpoint the team watches for: flagged on the route. */
   is_milestone: boolean;
   state: StageState;
+  /** Not started / in progress / done set by hand: held until a module next moves. */
+  is_pinned?: boolean;
   /** Everyone carrying this stage, in the order they were picked. */
   assignees: Person[];
   target_date: string | null;
@@ -180,10 +182,12 @@ export interface StageDraft {
 /** Fields left out are unchanged; `clear` empties a field. */
 export interface StagePatch {
   /**
-   * Only 'blocked' and 'skipped' are set by hand. 'not_started' releases one of those
-   * back to its modules; 'in_progress' and 'done' follow the modules and are refused.
+   * Any state can be set by hand. 'blocked' and 'skipped' hold until released; the
+   * others hold until the stage's modules next move, then the modules decide.
    */
   state?: StageState;
+  /** Hand a blocked or skipped stage back to its modules. */
+  release?: boolean;
   /** The whole list, not a delta: send what the stage should end up with. */
   assignees?: string[];
   target_date?: string | null;

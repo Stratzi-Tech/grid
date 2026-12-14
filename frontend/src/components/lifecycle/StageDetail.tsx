@@ -32,7 +32,7 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
   // A different stage (or someone else's edit) replaces what's in the box.
   useEffect(() => setNote(stage.note ?? ''), [stage.key, stage.note]);
 
-  const manual = stage.state === 'blocked' || stage.state === 'skipped';
+  const manual = stage.state === 'blocked' || stage.state === 'skipped' || Boolean(stage.is_pinned);
   const noteChanged = note.trim() !== (stage.note ?? '').trim();
 
   return (
@@ -48,24 +48,16 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
             {STATE_ORDER.map((state) => {
               const style = STATE_STYLE[state];
               const active = stage.state === state;
-              // Only blocked and skipped are a person's call; the rest follow the modules.
-              const byHand = state === 'blocked' || state === 'skipped';
               return (
                 <button
                   key={state}
                   type="button"
-                  className={`lc-state-opt${byHand ? '' : ' lc-state-opt--locked'}`}
+                  className="lc-state-opt"
                   aria-pressed={active}
-                  aria-disabled={!byHand || undefined}
-                  disabled={saving && byHand}
-                  title={
-                    !byHand
-                      ? 'Follows the modules in this stage'
-                      : active
-                        ? `Release ${stage.name} from ${style.label.toLowerCase()}`
-                        : `Mark ${stage.name} ${style.label.toLowerCase()}`
-                  }
-                  onClick={() => byHand && onChange({ state: active ? 'not_started' : state })}
+                  disabled={saving}
+                  title={active ? `${stage.name} is ${style.label.toLowerCase()}` : `Mark ${stage.name} ${style.label.toLowerCase()}`}
+                  // Clicking the status it already has leaves it as it is.
+                  onClick={() => !active && onChange({ state })}
                 >
                   <span className="lc-state-swatch" style={{ background: style.dot }} aria-hidden />
                   {style.label}
@@ -75,8 +67,10 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
           </div>
           <p style={{ margin: `${space(1)}px 0 0`, fontSize: 12, color: C.textMuted, lineHeight: 1.5 }}>
             {manual
-              ? 'Set by hand. Click it again to let the modules decide.'
-              : 'You can only set Blocked or Skipped. The other statuses follow the modules'}
+              ? stage.state === 'blocked' || stage.state === 'skipped'
+                ? 'Set by hand. It stays until you pick another status.'
+                : 'Set by hand. It stays until you pick another status or a module changes.'
+              : 'Follows the modules. Pick any status to set it by hand'}
             {!manual && stage.modules_total > 0 ? ` (${stage.modules_done}/${stage.modules_total} done).` : !manual ? '.' : ''}
           </p>
         </div>

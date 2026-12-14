@@ -247,11 +247,29 @@ def apply_state(stage: Dict[str, Any], state: str, now: Optional[datetime] = Non
     stage["state"] = state
 
 
-# A person decides these two. Every other state is read off the stage's modules.
+# A person decides these two, and the modules never move them.
 MANUAL_STATES = ("blocked", "skipped")
 
+# The other states are read off the stage's modules, but a person may set one by
+# hand. That choice holds while the modules stand where they stood when it was
+# made (kept here as each module's status); the first module change hands the
+# stage back.
+PINNED_MODULES = "pinned_modules"
 
-async def stage_module_counts(db: AsyncIOMotorDatabase, project_id: int) -> Dict[str, Dict[str, int]]:
+
+def pin_state(stage: Dict[str, Any], tally: Optional[Dict[str, Any]]) -> None:
+    """Keep a hand-set state until the modules move, or drop the pin when `tally` is None."""
+    if tally is None:
+        stage.pop(PINNED_MODULES, None)
+    else:
+        stage[PINNED_MODULES] = tally["modules"]
+
+
+def is_pinned(stage: Dict[str, Any]) -> bool:
+    return stage.get(PINNED_MODULES) is not None and (stage.get("state") or "not_started") not in MANUAL_STATES
+
+
+async def stage_module_counts(db: AsyncIOMotorDatabase, project_id: int) -> Dict[str, Dict[str, Any]]:
     """Per stage key: how many modules it carries and where they stand.
 
     A stage carries every global module unless it took one out (an `excluded` row),
@@ -264,23 +282,29 @@ async def stage_module_counts(db: AsyncIOMotorDatabase, project_id: int) -> Dict
     for row in rows:
         by_stage.setdefault(row.get("stage_key"), []).append(row)
 
-    counts: Dict[str, Dict[str, int]] = {}
+    counts: Dict[str, Dict[str, Any]] = {}
     for stage_key, stage_rows in by_stage.items():
         recorded = {row["global_module_id"]: row for row in stage_rows if row.get("global_module_id") is not None}
-        statuses: List[str] = []
+        modules: List[tuple] = []
         for glob in global_ids:
             row = recorded.get(glob)
             if row and row.get("excluded"):
                 continue
-            statuses.append((row or {}).get("status") or "not_started")
-        statuses += [row.get("status") or "not_started" for row in stage_rows if row.get("global_module_id") is None]
-        counts[stage_key] = _tally(statuses)
+            modules.append((f"g{glob}", (row or {}).get("status") or "not_started"))
+        modules += [
+            (f"s{row.get('_id')}", row.get("status") or "not_started")
+            for row in stage_rows if row.get("global_module_id") is None
+        ]
+        counts[stage_key] = _tally(modules)
     # A stage with no rows at all still carries every global module, untouched.
-    return {"__default__": _tally(["not_started"] * len(global_ids)), **counts}
+    return {"__default__": _tally([(f"g{glob}", "not_started") for glob in global_ids]), **counts}
 
 
-def _tally(statuses: List[str]) -> Dict[str, int]:
+def _tally(modules: List[tuple]) -> Dict[str, Any]:
+    """Counts by status, plus each module's own status so a pin can tell any move apart."""
+    statuses = [status for _ref, status in modules]
     return {
+        "modules": [f"{ref}={status}" for ref, status in modules],
         "total": len(statuses),
         "in_progress": sum(1 for value in statuses if value == "in_progress"),
         "done": sum(1 for value in statuses if value == "done"),
@@ -288,7 +312,7 @@ def _tally(statuses: List[str]) -> Dict[str, int]:
     }
 
 
-def counts_for(counts: Dict[str, Dict[str, int]], stage_key: str) -> Dict[str, int]:
+def counts_for(counts: Dict[str, Dict[str, Any]], stage_key: str) -> Dict[str, Any]:
     return counts.get(stage_key) or counts["__default__"]
 
 
@@ -309,7 +333,7 @@ def derived_state(tally: Dict[str, int]) -> Optional[str]:
 
 
 async def sync_stage_states(db: AsyncIOMotorDatabase, project_id: int, actor: str) -> bool:
-    """Bring every stage a person has not blocked or skipped in line with its modules."""
+    """Bring every stage a person has not blocked, skipped or set by hand in line with its modules."""
     lifecycle = await db[LIFECYCLES].find_one({"project_id": project_id})
     if not lifecycle:
         return False
@@ -317,16 +341,25 @@ async def sync_stage_states(db: AsyncIOMotorDatabase, project_id: int, actor: st
     counts = await stage_module_counts(db, project_id)
 
     moves = []
+    unpinned = False
     for stage in stages:
         current = stage.get("state") or "not_started"
         if current in MANUAL_STATES:
             continue
-        wanted = derived_state(counts_for(counts, stage["key"]))
+        tally = counts_for(counts, stage["key"])
+        pinned = stage.get(PINNED_MODULES)
+        if pinned is not None:
+            if pinned == tally["modules"]:
+                continue   # set by hand, and the modules have not moved since
+            # The modules moved since: they decide again.
+            pin_state(stage, None)
+            unpinned = True
+        wanted = derived_state(tally)
         if wanted is None or wanted == current:
             continue
         moves.append((stage, current, wanted))
         apply_state(stage, wanted)
-    if not moves:
+    if not moves and not unpinned:
         return False
 
     await db[LIFECYCLES].update_one({"project_id": project_id}, {"$set": {"stages": stages}})

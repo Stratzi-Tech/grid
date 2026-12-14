@@ -149,16 +149,11 @@ async def test_a_stage_follows_its_modules(api, mongo_db):
     assert moves[0]["actor"] == ADMIN and moves[0]["new_value"] == "in_progress"
 
 
-async def test_only_blocked_and_skipped_can_be_set_by_hand(api, mongo_db):
+async def test_blocked_and_skipped_hold_until_released(api, mongo_db):
     await seed(mongo_db)
     as_admin(api)
     url = f"/projects/{PROJECT}/lifecycle/stages/design"
     await _global(api, "Layout page")
-
-    for state in ("in_progress", "done"):
-        refused = await api.patch(url, json={"state": state})
-        assert refused.status_code == 422 and "modules" in refused.json()["detail"]
-    assert stage((await api.get(BOARD)).json(), "design")["state"] == "not_started"
 
     board = (await api.patch(url, json={"state": "blocked"})).json()
     assert stage(board, "design")["state"] == "blocked"
@@ -166,13 +161,73 @@ async def test_only_blocked_and_skipped_can_be_set_by_hand(api, mongo_db):
     await api.patch(f"{_modules_url('design')}/g1", json={"status": "in_progress"})
     assert stage((await api.get(BOARD)).json(), "design")["state"] == "blocked"
     # ...and when released it goes back to what they say
-    board = (await api.patch(url, json={"state": "not_started"})).json()
+    board = (await api.patch(url, json={"release": True})).json()
     assert stage(board, "design")["state"] == "in_progress"
 
     board = (await api.patch(url, json={"state": "skipped"})).json()
     assert stage(board, "design")["state"] == "skipped"
-    board = (await api.patch(url, json={"state": "not_started"})).json()
+    board = (await api.patch(url, json={"release": True})).json()
     assert stage(board, "design")["state"] == "in_progress"
+
+    # releasing a stage nobody blocked or skipped changes nothing
+    board = (await api.patch(url, json={"release": True})).json()
+    assert stage(board, "design")["state"] == "in_progress"
+
+
+async def test_any_state_can_be_set_by_hand(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    url = f"/projects/{PROJECT}/lifecycle/stages/design"
+    await _global(api, "Layout page")
+
+    # straight out of blocked or skipped into each of the other states
+    for manual in ("blocked", "skipped"):
+        for wanted in ("not_started", "in_progress", "done"):
+            assert stage((await api.patch(url, json={"state": manual})).json(), "design")["state"] == manual
+            board = (await api.patch(url, json={"state": wanted})).json()
+            assert stage(board, "design")["state"] == wanted
+            # and it holds when read back, though the modules say otherwise
+            assert stage((await api.get(BOARD)).json(), "design")["state"] == wanted
+
+    # between the module-driven states too
+    board = (await api.patch(url, json={"state": "in_progress"})).json()
+    assert stage(board, "design")["state"] == "in_progress" and stage(board, "design")["started_at"]
+    board = (await api.patch(url, json={"state": "done"})).json()
+    assert stage(board, "design")["state"] == "done" and stage(board, "design")["completed_at"]
+
+    # the move is in the trail
+    moves = [e for e in (await api.get(f"{BOARD}/activity")).json() if e["action"] == "stage_moved" and e["stage_key"] == "design"]
+    assert any(e["old_value"] == "in_progress" and e["new_value"] == "done" and e["actor"] == ADMIN for e in moves)
+    assert stage(board, "design")["is_pinned"] is True
+
+    # releasing a hand-set status hands it back to the modules
+    board = (await api.patch(url, json={"release": True})).json()
+    assert stage(board, "design")["state"] == "not_started" and stage(board, "design")["is_pinned"] is False
+    board = (await api.patch(url, json={"state": "done"})).json()
+    assert stage(board, "design")["state"] == "done"
+
+    # once a module moves, the modules decide again
+    await api.patch(f"{_modules_url('design')}/g1", json={"status": "in_progress"})
+    assert stage((await api.get(BOARD)).json(), "design")["state"] == "in_progress"
+    await api.patch(f"{_modules_url('design')}/g1", json={"status": "done"})
+    assert stage((await api.get(BOARD)).json(), "design")["state"] == "done"
+
+
+async def test_a_hand_set_status_yields_to_any_module_move(api, mongo_db):
+    await seed(mongo_db)
+    as_admin(api)
+    url = f"/projects/{PROJECT}/lifecycle/stages/design"
+    first, second = await _global(api, "Layout page"), await _global(api, "Login page")
+    await api.patch(f"{_modules_url('design')}/g{first}", json={"status": "in_progress"})
+    await api.patch(f"{_modules_url('design')}/g{second}", json={"status": "blocked"})
+    assert stage((await api.get(BOARD)).json(), "design")["state"] == "in_progress"
+
+    assert stage((await api.patch(url, json={"state": "done"})).json(), "design")["state"] == "done"
+    # the two modules swap statuses: the counts are the same, but the modules moved
+    await api.patch(f"{_modules_url('design')}/g{first}", json={"status": "blocked"})
+    await api.patch(f"{_modules_url('design')}/g{second}", json={"status": "in_progress"})
+    board = (await api.get(BOARD)).json()
+    assert stage(board, "design")["state"] == "in_progress" and stage(board, "design")["is_pinned"] is False
 
 
 async def test_stage_days_are_banked_and_kept(api, mongo_db):

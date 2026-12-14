@@ -66,6 +66,7 @@ from ...services.project_lifecycle import (
     days_in_stage,
     derived_state,
     get_or_create,
+    is_pinned,
     new_stage,
     record_event,
     stage_module_counts,
@@ -250,6 +251,7 @@ def _stage_out(
         completed_at=stage.get("completed_at"),
         days=days_in_stage(stage),
         is_overdue=bool(target and target < today and stage.get("state") not in ("done", "skipped")),
+        is_pinned=is_pinned(stage),
     )
 
 

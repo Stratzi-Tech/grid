@@ -63,6 +63,8 @@ class StageOut(BaseModel):
     # Whole days spent in this stage, including a run still in progress.
     days: int = 0
     is_overdue: bool = False
+    # A not started / in progress / done set by hand, held until a module next moves.
+    is_pinned: bool = False
     # So a card can show there is something to read without loading it.
     remark_count: int = 0
     attachment_count: int = 0
@@ -130,7 +132,11 @@ class LifecycleOut(BaseModel):
 
 class StageUpdate(BaseModel):
     """Any subset of a stage's own fields; only what is sent is changed."""
+    # Any state can be set by hand. Blocked and skipped hold until released; the
+    # others hold until the stage's modules next move, then the modules decide.
     state: Optional[StageState] = None
+    # Hand a blocked or skipped stage back to its modules.
+    release: bool = False
     # The whole list, not a delta: the picker sends what the stage should end up with.
     assignees: Optional[List[str]] = Field(None, max_length=20)
     target_date: Optional[date] = None
