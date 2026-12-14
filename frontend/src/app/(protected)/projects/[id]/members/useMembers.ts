@@ -15,10 +15,9 @@ export function useMembers() {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('');
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
   const [availableUsers, setAvailableUsers] = useState<AvailableUser[]>([]);
   const [stagedMembers, setStagedMembers] = useState<{ user: AvailableUser; role: 'admin' | 'member' | 'viewer' }[]>([]);
-  const [userSearch, setUserSearch] = useState('');
-  const [showDropdown, setShowDropdown] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [sortField, setSortField] = useState<SortField>('name');
@@ -79,7 +78,6 @@ export function useMembers() {
   const handleOpenInviteModal = () => {
     setShowInviteModal(true);
     setStagedMembers([]);
-    setUserSearch('');
     setInviteError('');
     fetchAvailableUsers();
   };
@@ -87,7 +85,6 @@ export function useMembers() {
   const closeInviteModal = () => {
     setShowInviteModal(false);
     setStagedMembers([]);
-    setUserSearch('');
     setInviteError('');
   };
 
@@ -102,16 +99,11 @@ export function useMembers() {
   }, [showInviteModal]);
 
   const stagedIds = new Set(stagedMembers.map(s => s.user.user_id));
-  const filteredAvailableUsers = availableUsers.filter(u =>
-    !stagedIds.has(u.user_id) &&
-    (u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
-      u.email.toLowerCase().includes(userSearch.toLowerCase()))
-  );
+  // Users still available to add: everyone not already staged. The picker filters by text itself.
+  const unstagedUsers = availableUsers.filter(u => !stagedIds.has(u.user_id));
 
   const stageMember = (user: AvailableUser) => {
     setStagedMembers(prev => [...prev, { user, role: 'member' }]);
-    setUserSearch('');
-    setShowDropdown(false);
   };
 
   const unstageMember = (userId: number) => {
@@ -139,8 +131,7 @@ export function useMembers() {
       await fetchMembers();
       setShowInviteModal(false);
       setStagedMembers([]);
-      setUserSearch('');
-      showToast('success', `${count} member${count === 1 ? '' : 's'} added to the project`);
+        showToast('success', `${count} member${count === 1 ? '' : 's'} added to the project`);
     } catch (error) {
       console.error('Failed to add members:', error);
       setInviteError('Failed to add members. Please try again.');
@@ -192,11 +183,15 @@ export function useMembers() {
     setMembers(prev => prev.map(m => m.user_id === userId ? { ...m, selected: checked } : m));
   };
 
-  const handleBulkDelete = async () => {
+  /** Opens the confirmation dialog; the removal runs in confirmBulkDelete. */
+  const handleBulkDelete = () => {
+    if (members.some(m => m.selected)) setShowBulkConfirm(true);
+  };
+
+  const confirmBulkDelete = async () => {
+    setShowBulkConfirm(false);
     const selectedMembers = members.filter(m => m.selected);
     if (selectedMembers.length === 0) return;
-
-    if (!confirm(`Are you sure you want to remove ${selectedMembers.length} member(s)?`)) return;
 
     try {
       await Promise.all(selectedMembers.map(m =>
@@ -302,10 +297,6 @@ export function useMembers() {
     setRoleFilter,
     showInviteModal,
     stagedMembers,
-    userSearch,
-    setUserSearch,
-    showDropdown,
-    setShowDropdown,
     inviteError,
     loadingUsers,
     sortField,
@@ -318,7 +309,7 @@ export function useMembers() {
     itemsPerPage,
     isProjectAdmin,
     stats,
-    filteredAvailableUsers,
+    availableUsers: unstagedUsers,
     filteredAndSortedMembers,
     paginatedMembers,
     totalPages,
@@ -335,6 +326,9 @@ export function useMembers() {
     handleSelectAll,
     handleSelectMember,
     handleBulkDelete,
+    confirmBulkDelete,
+    showBulkConfirm,
+    setShowBulkConfirm,
     handleExport,
   };
 }

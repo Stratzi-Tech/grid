@@ -1,8 +1,16 @@
 import React from 'react';
 import { Users, Crown, ChevronUp, ChevronDown, ChevronsUpDown, Trash2 } from 'lucide-react';
 import { tokens } from '../../../../../design-system/tokens';
+import { Select } from '@/components/ui';
+import { Avatar } from '@/design-system/components';
 import { Member, SortField, SortDirection } from './types';
 import { getRoleBadgeConfig, formatLastActive } from './helpers';
+
+const ROLE_OPTIONS = [
+  { value: 'viewer' as const, label: 'Viewer' },
+  { value: 'member' as const, label: 'Member' },
+  { value: 'admin' as const, label: 'Project Admin' },
+];
 
 interface MembersTableProps {
   members: Member[];
@@ -227,21 +235,7 @@ export function MembersTable({
                         alignItems: 'center',
                         gap: tokens.spacing[3],
                       }}>
-                        <div style={{
-                          width: '40px',
-                          height: '40px',
-                          borderRadius: tokens.borderRadius.full,
-                          background: `linear-gradient(135deg, ${tokens.colors.primary[400]} 0%, ${tokens.colors.primary[600]} 100%)`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: tokens.typography.sizes.sm,
-                          fontWeight: tokens.typography.weights.semibold,
-                          color: '#fff',
-                          flexShrink: 0,
-                        }}>
-                          {member.initials}
-                        </div>
+                        <Avatar name={member.name} size={40} colorful />
                         <div style={{ minWidth: 0 }}>
                           <div style={{
                             fontSize: tokens.typography.sizes.sm,
@@ -268,31 +262,33 @@ export function MembersTable({
                     </td>
                     <td style={{ padding: tokens.spacing[4] }}>
                       {isProjectAdmin && member.user_id !== 0 && !member.is_global_admin ? (
-                        <select
+                        <Select<'admin' | 'member' | 'viewer'>
                           value={member.role}
-                          onChange={(e) => onRoleChange(member.user_id, e.target.value as 'admin' | 'member' | 'viewer')}
-                          style={{
-                            padding: `${tokens.spacing[1.5]} ${tokens.spacing[8]} ${tokens.spacing[1.5]} ${tokens.spacing[3]}`,
-                            fontSize: tokens.typography.sizes.xs,
-                            fontWeight: tokens.typography.weights.semibold,
-                            color: roleBadge.color,
-                            background: roleBadge.bg,
-                            border: `1px solid ${roleBadge.border}`,
-                            borderRadius: tokens.borderRadius.full,
-                            cursor: 'pointer',
-                            outline: 'none',
-                            appearance: 'none',
-                            WebkitAppearance: 'none',
-                            MozAppearance: 'none',
-                            backgroundImage: `url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%23666' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
-                            backgroundRepeat: 'no-repeat',
-                            backgroundPosition: 'right 8px center',
-                          }}
-                        >
-                          <option value="viewer">Viewer</option>
-                          <option value="member">Member</option>
-                          <option value="admin">Project Admin</option>
-                        </select>
+                          onChange={(next) => next && onRoleChange(member.user_id, next)}
+                          options={ROLE_OPTIONS}
+                          size="sm"
+                          variant="ghost"
+                          fullWidth={false}
+                          minMenuWidth={160}
+                          ariaLabel={`Role for ${member.name}`}
+                          renderTrigger={() => (
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: tokens.spacing[1.5],
+                              padding: `${tokens.spacing[1]} ${tokens.spacing[2]}`,
+                              fontSize: tokens.typography.sizes.xs,
+                              fontWeight: tokens.typography.weights.semibold,
+                              color: roleBadge.color,
+                              background: roleBadge.bg,
+                              border: `1px solid ${roleBadge.border}`,
+                              borderRadius: tokens.borderRadius.full,
+                            }}>
+                              <RoleIcon size={12} />
+                              {roleBadge.label}
+                            </span>
+                          )}
+                        />
                       ) : (
                         <div style={{
                           display: 'inline-flex',
