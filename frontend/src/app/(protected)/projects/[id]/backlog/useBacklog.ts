@@ -5,6 +5,7 @@ import { ticketsAPI, TicketBulkUpdateFields, TicketFilters } from '../../../../.
 import { sprintsAPI, Sprint, SprintState } from '../../../../../lib/api/sprints';
 import { membersAPI, ProjectMember, workflowAPI, WorkflowStatus, labelsAPI, Label } from '../../../../../lib/api/settings';
 import { epicsApi, EpicListItem } from '../../../../../lib/api/epics';
+import { apiErrorMessage } from '../../../../../lib/api/client';
 import { BacklogTicket, SprintWithCapacity } from './types';
 import { BACKLOG_PAGE_SIZE } from './constants';
 
@@ -111,7 +112,7 @@ export function useBacklog() {
       setPageIndex(index);
     } catch (err) {
       console.error('Failed to load backlog:', err);
-      setError('Failed to load backlog. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to load backlog. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -308,7 +309,6 @@ export function useBacklog() {
       }
     } catch (err) {
       console.error('Bulk update failed:', err);
-      alert('Bulk update failed. Please try again.');
     }
   };
 
@@ -344,7 +344,6 @@ export function useBacklog() {
       await refreshAll();
     } catch (err) {
       console.error('Failed to move ticket to sprint:', err);
-      alert('Failed to move ticket. Please try again.');
     } finally {
       setDraggedTicket(null);
       setDragOverSprint(null);
@@ -359,7 +358,6 @@ export function useBacklog() {
       await refreshAll();
     } catch (err) {
       console.error('Failed to update story points:', err);
-      alert('Failed to update story points. Please try again.');
     } finally {
       setEditingStoryPoints(null);
     }

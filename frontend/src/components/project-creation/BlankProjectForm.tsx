@@ -8,7 +8,7 @@ import { Input } from '@/design-system/components/Input';
 import { colors } from '@/design-system/tokens';
 import { membersAPI, AvailableUser } from '@/lib/api/settings';
 import { useRouter } from 'next/navigation';
-import { API_BASE_URL } from '@/lib/api/client';
+import { apiPost, apiErrorMessage } from '@/lib/api/client';
 
 type ProjectRole = 'admin' | 'member' | 'viewer';
 
@@ -95,34 +95,22 @@ export const BlankProjectForm: React.FC<BlankProjectFormProps> = ({ onBack }) =>
     setError(null);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/projects`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: projectName,
-          key: projectKey,
-          description: description || undefined,
-          visibility: 'private',
-          members: Object.entries(memberRoles).map(([id, role]) => ({ user_id: Number(id), role })),
-          deadline: deadline ? new Date(deadline).toISOString() : undefined,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ detail: 'Failed to create project' }));
-        throw new Error(errorData.detail || 'Failed to create project');
-      }
-
-      const result = await response.json();
+      const result = await apiPost<unknown, { id: number }>('/projects', {
+        name: projectName,
+        key: projectKey,
+        description: description || undefined,
+        visibility: 'private',
+        members: Object.entries(memberRoles).map(([id, role]) => ({ user_id: Number(id), role })),
+        deadline: deadline ? new Date(deadline).toISOString() : undefined,
+      }, { silent: true });
 
       // Save the project ID to localStorage
       localStorage.setItem('selectedProjectId', result.id.toString());
 
       // Redirect to the new project's board page
       router.push(`/projects/${result.id}/board`);
-    } catch (err: any) {
-      setError(err.message || 'Failed to create project. Please try again.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to create project. Please try again.'));
     } finally {
       setIsCreating(false);
     }

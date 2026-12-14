@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { apiErrorMessage } from '@/lib/api/client';
 import { epicsApi, EpicWithStats } from '@/lib/api/epics';
 import { ticketsAPI } from '@/lib/api/tickets';
 import { membersAPI, ProjectMember } from '@/lib/api/settings';
@@ -73,7 +74,7 @@ export function useEpicDetail({ isOpen, onClose, projectId, epicId, onEpicUpdate
       const data = await epicsApi.getEpic(projectId, epicId);
       setEpic(data);
     } catch (err: any) {
-      setError(err.message || 'Failed to load epic');
+      setError(apiErrorMessage(err, 'Failed to load epic'));
     } finally {
       setIsLoading(false);
     }
@@ -158,7 +159,7 @@ export function useEpicDetail({ isOpen, onClose, projectId, epicId, onEpicUpdate
         onEpicUpdated();
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to update epic owner');
+      setError(apiErrorMessage(err, 'Failed to update epic owner'));
     } finally {
       setIsUpdatingOwner(false);
     }
@@ -186,7 +187,7 @@ export function useEpicDetail({ isOpen, onClose, projectId, epicId, onEpicUpdate
       onEpicUpdated?.();
     } catch (err: any) {
       console.error('Failed to update epic status:', err);
-      setError(err.message || 'Failed to update epic status');
+      setError(apiErrorMessage(err, 'Failed to update epic status'));
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -218,7 +219,6 @@ export function useEpicDetail({ isOpen, onClose, projectId, epicId, onEpicUpdate
       onEpicUpdated?.();
     } catch (err) {
       console.error('Failed to remove ticket from epic:', err);
-      alert('Failed to remove ticket from epic. Please try again.');
     }
   };
 

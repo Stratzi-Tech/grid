@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiGet } from '../../../../lib/api/client';
+import { apiGet, apiErrorMessage } from '../../../../lib/api/client';
 import { lifecycleAPI } from '../../../../lib/api/lifecycle';
 import { settingsAPI } from '../../../../lib/api/settings';
 import { tokens } from '../../../../design-system/tokens';
@@ -175,8 +175,8 @@ function DueDateEditor({
       await settingsAPI.updateProjectSettings(project.id, { project_deadline: iso });
       onSaved(iso);
       setOpen(false);
-    } catch {
-      setError('Could not save. Try again.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not save. Try again.'));
     } finally {
       setSaving(false);
     }
@@ -591,7 +591,7 @@ export default function ProjectTimelinePage() {
         setProjects(data);
       } catch (err) {
         console.error('Failed to fetch projects:', err);
-        setError('Could not load projects. Please try again.');
+        setError(apiErrorMessage(err, 'Could not load projects. Please try again.'));
       } finally {
         setLoading(false);
       }

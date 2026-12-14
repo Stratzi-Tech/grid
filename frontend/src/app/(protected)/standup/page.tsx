@@ -11,6 +11,7 @@ import { Avatar } from '@/design-system/components';
 import { useProjectContext } from '@/hooks/useProjectContext';
 import { useAnyTicketsChanged } from '@/lib/ticketEvents';
 import type { Ticket } from '@/lib/api/tickets';
+import { apiErrorMessage } from '@/lib/api/client';
 import {
   AddedSection,
   BlockerNote,
@@ -41,10 +42,10 @@ function describeLoadError(error: unknown): LoadError {
   const code = errorStatus(error);
   if (code === 'offline') return { title: "You're offline", detail: 'Reconnect to load the standup.', offline: true };
   if (code === 'timeout') return { title: 'The standup is taking too long to load', detail: 'Check your connection and try again.' };
-  if (code === 400) return { title: "That date can't be shown", detail: 'Standups are available up to today.' };
-  if (code === 403) return { title: "You don't have access to the standup", detail: 'Ask an admin if you think this is wrong.' };
+  if (code === 400) return { title: "That date can't be shown", detail: apiErrorMessage(error, 'Standups are available up to today.') };
+  if (code === 403) return { title: "You don't have access to the standup", detail: apiErrorMessage(error, 'Ask an admin if you think this is wrong.') };
   if (typeof code === 'number' && code >= 500) return { title: 'Something went wrong on our side', detail: 'Try again in a moment.' };
-  return { title: "Couldn't load the standup", detail: 'Try again in a moment.' };
+  return { title: "Couldn't load the standup", detail: apiErrorMessage(error, 'Try again in a moment.') };
 }
 
 /** A row for a ticket picked from a picker, until the board reloads with the full details. */
@@ -232,7 +233,7 @@ function StandupPage() {
         setBoard(before);
         const code = errorStatus(error);
         const message = typeof failure === 'function' ? failure(code) : failure;
-        toast.error(code === 'offline' ? `You're offline. ${message}` : message);
+        toast.error(code === 'offline' ? `You're offline. ${message}` : apiErrorMessage(error, message));
       }
     },
     [board, load, toast],
@@ -491,9 +492,9 @@ function StandupPage() {
         );
         load({ silent: true });
         toast.success(`Moved "${task.text.slice(0, 40)}" to ${first}'s blockers`);
-      } catch {
+      } catch (err) {
         load({ silent: true }); // reconcile the optimistic removal with the server
-        toast.error("Couldn't move that to blockers. Try again.");
+        toast.error(apiErrorMessage(err, "Couldn't move that to blockers. Try again."));
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -532,9 +533,9 @@ function StandupPage() {
         );
         load({ silent: true });
         toast.success(`Moved "${note.text.slice(0, 40)}" to ${first}'s ${where}`);
-      } catch {
+      } catch (err) {
         load({ silent: true });
-        toast.error("Couldn't move that out of blockers. Try again.");
+        toast.error(apiErrorMessage(err, "Couldn't move that out of blockers. Try again."));
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -552,9 +553,10 @@ function StandupPage() {
         toast.error(
           code === 'offline'
             ? "You're offline. The export needs a connection."
-            : code === 403
-              ? "You can only export your own standup work."
-              : "Couldn't build the export. Try again.",
+            : apiErrorMessage(
+                error,
+                code === 403 ? "You can only export your own standup work." : "Couldn't build the export. Try again.",
+              ),
         );
       } finally {
         setExporting(false);

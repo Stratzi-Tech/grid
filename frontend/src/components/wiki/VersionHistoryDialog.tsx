@@ -55,7 +55,6 @@ export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored }: Ve
       .catch(() => {
         if (!cancelled) {
           setVersions([]);
-          toast.error('Could not load the version history');
         }
       });
     return () => {
@@ -73,7 +72,7 @@ export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored }: Ve
         if (!cancelled) setDetail(loaded);
       })
       .catch(() => {
-        if (!cancelled) toast.error('Could not load that version');
+        // Already reported by the global API error toast.
       })
       .finally(() => {
         if (!cancelled) setLoadingDetail(false);
@@ -104,8 +103,8 @@ export function VersionHistoryDialog({ pageId, isOpen, onClose, onRestored }: Ve
       toast.success('Version restored');
       onRestored(page);
       onClose();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not restore that version');
+    } catch {
+      // Already reported by the global API error toast.
     } finally {
       setRestoring(false);
     }

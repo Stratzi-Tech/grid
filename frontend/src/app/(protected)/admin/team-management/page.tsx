@@ -10,6 +10,7 @@ import { useHasGoogleWorkspace } from '@/hooks/useCapabilities';
 import { ButtonCore, ConfirmDialog, useToast } from '@/components/ui';
 import { Switch } from '../../../../design-system/components';
 import { useAuth } from '@/hooks/useAuth';
+import { apiGet, apiPost, apiErrorMessage } from '@/lib/api/client';
 
 type SortMode = 'default' | 'name-asc' | 'name-desc';
 
@@ -89,7 +90,7 @@ export default function TeamManagementPage() {
       setUsers(usersData);
     } catch (err) {
       console.error('Failed to load data:', err);
-      setError('Failed to load team members');
+      setError(apiErrorMessage(err, 'Failed to load team members'));
     } finally {
       setLoading(false);
     }
@@ -114,7 +115,7 @@ export default function TeamManagementPage() {
       setUsers(await getAllUsers());
       toast.success(active ? `${name} can sign in again.` : `${name} was deactivated.`);
     } catch {
-      toast.error('Could not update this account. Please try again.');
+      // The global API error toast already reports the failure.
     } finally {
       setTogglingEmail(null);
       setPendingDeactivate(null);
@@ -136,25 +137,18 @@ export default function TeamManagementPage() {
       });
       setEmployees(prev => prev.map(e => e.id === updated.id ? updated : e));
       setShowEditProfile(false);
-    } catch (err: any) {
-      alert(err.message || 'Failed to update profile');
+    } catch {
+      // The global API error toast already reports the failure.
     }
   };
 
   const handleTestGoogleConnection = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/google-sync/test-connection`, {
-        method: 'GET', credentials: 'include',
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: 'Unknown error' }));
-        throw new Error(err.detail || `HTTP ${res.status}`);
-      }
-      const result = await res.json();
+      const result = await apiGet<{ message: string }>('/google-sync/test-connection');
       alert(`✓ Google Workspace connection successful!\n\n${result.message}`);
-    } catch (err: any) {
-      alert(`✗ Google Workspace connection failed:\n\n${err.message}`);
+    } catch {
+      // The global API error toast already reports the failure.
     } finally {
       setLoading(false);
     }
@@ -164,18 +158,11 @@ export default function TeamManagementPage() {
     if (!confirm('This will sync users from Google Workspace. Continue?')) return;
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/google-sync/users`, {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: 'Unknown error' }));
-        throw new Error(err.detail || `HTTP ${res.status}`);
-      }
-      const result = await res.json();
+      const result = await apiPost<undefined, { stats: { created: number; updated: number; skipped: number; errors: unknown[] } }>('/google-sync/users', undefined);
       alert(`✓ Sync complete!\n\nCreated: ${result.stats.created}\nUpdated: ${result.stats.updated}\nSkipped: ${result.stats.skipped}\nErrors: ${result.stats.errors.length}`);
       await loadData();
-    } catch (err: any) {
-      alert(`✗ Sync failed:\n\n${err.message}`);
+    } catch {
+      // The global API error toast already reports the failure.
     } finally {
       setLoading(false);
     }

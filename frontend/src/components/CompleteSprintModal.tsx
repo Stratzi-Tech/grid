@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { X, CheckCircle2 } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
 import { Sprint } from '../lib/api/sprints';
+import { apiErrorMessage } from '../lib/api/client';
 
 interface CompleteSprintModalProps {
   isOpen: boolean;
@@ -54,7 +55,7 @@ export default function CompleteSprintModal({
       onClose();
     } catch (err) {
       console.error('Failed to complete sprint:', err);
-      setError('Failed to complete sprint. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to complete sprint. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }

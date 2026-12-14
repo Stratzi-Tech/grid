@@ -7,6 +7,7 @@ import { Card } from '@/design-system/components/Card';
 import { ButtonCore, Select } from '@/components/ui';
 import { Input } from '@/design-system/components/Input';
 import { colors } from '@/design-system/tokens';
+import { apiErrorMessage } from '@/lib/api/client';
 import { useProjectContext } from '@/hooks/useProjectContext';
 import {
   projectImportAPI,
@@ -69,8 +70,8 @@ export const SpreadsheetImport: React.FC<SpreadsheetImportProps> = ({ onBack }) 
     setDownloadingTemplate(true);
     try {
       await projectImportAPI.downloadTemplate();
-    } catch (err: any) {
-      setError(err.message || 'Could not download the template.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not download the template.'));
     } finally {
       setDownloadingTemplate(false);
     }
@@ -85,8 +86,8 @@ export const SpreadsheetImport: React.FC<SpreadsheetImportProps> = ({ onBack }) 
       setParsed(result);
       setRows(result.rows);
       setPhase('preview');
-    } catch (err: any) {
-      setError(err.message || 'Could not read that spreadsheet.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not read that spreadsheet.'));
     } finally {
       setIsParsing(false);
     }
@@ -123,8 +124,8 @@ export const SpreadsheetImport: React.FC<SpreadsheetImportProps> = ({ onBack }) 
       // resolve it (the list is otherwise only fetched once per mount).
       await refresh();
       router.push(`/projects/${result.project_id}/board`);
-    } catch (err: any) {
-      setError(err.message || 'Could not create the project.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not create the project.'));
       setIsCreating(false);
     }
   };

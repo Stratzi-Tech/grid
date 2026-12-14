@@ -30,7 +30,7 @@ import { LabelsField } from './LabelsField';
 import { PriorityAssigneeRow } from './PriorityAssigneeRow';
 import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
 import { persistentDescription, hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
-import { API_BASE_URL } from '../../lib/api/client';
+import { API_BASE_URL, apiErrorMessage } from '../../lib/api/client';
 
 export interface UseCreateIssueParams {
   isOpen: boolean;
@@ -809,7 +809,7 @@ export function useCreateIssue({
       }
     } catch (err) {
       console.error('Failed to create issue:', err);
-      setError(createdTicketRef.current ? `${createdTicketRef.current.key} was created, but its attachments or description could not finish saving. Keep this window open and retry; the same ticket will be used.` : 'Failed to create issue. Please try again.');
+      setError(createdTicketRef.current ? `${createdTicketRef.current.key} was created, but its attachments or description could not finish saving. Keep this window open and retry; the same ticket will be used.` : apiErrorMessage(err, 'Failed to create issue. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }

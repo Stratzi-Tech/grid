@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiDelete, apiGet, apiPatch, apiPost, apiPut } from './client';
+import { apiDelete, apiFetch, apiGet, apiPatch, apiPost, apiPut } from './client';
 
 /* ---------- types (mirror backend/app/schemas/standup.py) ---------- */
 
@@ -219,12 +219,12 @@ export const standupAPI = {
    * rather than the JSON helpers because the response is a file, not JSON.
    */
   exportWork: async (email: string, name: string) => {
-    const response = await fetch(`${API_BASE_URL}/standup/export?email=${encodeURIComponent(email)}`, {
+    const response = await apiFetch(`/standup/export?email=${encodeURIComponent(email)}`, {
       credentials: 'include',
       cache: 'no-store',
       signal: withTimeout(),
+      silent: true,
     });
-    if (!response.ok) throw new Error(`API GET /standup/export failed with status ${response.status}`);
 
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);

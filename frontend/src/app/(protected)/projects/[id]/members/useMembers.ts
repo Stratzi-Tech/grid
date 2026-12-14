@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useAuth } from '../../../../../hooks/useAuth';
 import { membersAPI, AvailableUser } from '../../../../../lib/api/settings';
+import { apiErrorMessage } from '../../../../../lib/api/client';
 import { Member, SortField, SortDirection, Toast } from './types';
 import { getInitials } from './helpers';
 
@@ -47,7 +48,6 @@ export function useMembers() {
       setMembers(membersWithStats);
     } catch (error) {
       console.error('Failed to fetch members:', error);
-      showToast('error', 'Failed to load members');
     } finally {
       setLoading(false);
     }
@@ -69,7 +69,6 @@ export function useMembers() {
       setAvailableUsers(users);
     } catch (error) {
       console.error('Failed to fetch available users:', error);
-      showToast('error', 'Failed to load available users');
     } finally {
       setLoadingUsers(false);
     }
@@ -134,7 +133,7 @@ export function useMembers() {
         showToast('success', `${count} member${count === 1 ? '' : 's'} added to the project`);
     } catch (error) {
       console.error('Failed to add members:', error);
-      setInviteError('Failed to add members. Please try again.');
+      setInviteError(apiErrorMessage(error, 'Failed to add members. Please try again.'));
     }
   };
 
@@ -150,7 +149,6 @@ export function useMembers() {
       showToast('success', `${member.name} has been removed from the project`);
     } catch (error) {
       console.error('Failed to remove member:', error);
-      showToast('error', 'Failed to remove member. Please try again.');
     }
   };
 
@@ -161,7 +159,6 @@ export function useMembers() {
       showToast('success', 'Member role updated successfully');
     } catch (error) {
       console.error('Failed to update member role:', error);
-      showToast('error', 'Failed to update member role');
     }
   };
 
@@ -202,7 +199,8 @@ export function useMembers() {
       await fetchMembers();
       showToast('success', `${selectedMembers.length} member(s) removed successfully`);
     } catch (error) {
-      showToast('error', 'Failed to remove members');
+      // The global API error toast already reports the failure.
+      console.error('Failed to remove members:', error);
     }
   };
 

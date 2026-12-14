@@ -2,6 +2,7 @@
  * Tickets API client for backend integration
  */
 import type { Priority } from '../priority';
+import { apiFetch } from './client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -153,7 +154,7 @@ async function fetchAPI<T>(
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
 
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...options,
     credentials: 'include', // Include cookies for authentication
     headers: {
@@ -161,11 +162,6 @@ async function fetchAPI<T>(
       ...options.headers,
     },
   });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-    throw new Error(error.detail || `HTTP ${response.status}`);
-  }
 
   // Handle 204 No Content
   if (response.status === 204) {
@@ -403,16 +399,11 @@ export const ticketsAPI = {
     formData: FormData
   ): Promise<{ files: TicketFile[] }> => {
     const url = `${API_BASE_URL}/projects/${projectId}/tickets/${ticketId}/files`;
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       method: 'POST',
       credentials: 'include',
       body: formData,
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-      throw new Error(error.detail || `HTTP ${response.status}`);
-    }
 
     return response.json();
   },
@@ -493,16 +484,11 @@ export const ticketsAPI = {
 
     const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/projects/${projectId}/tickets/${ticketId}/files`;
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       method: 'POST',
       credentials: 'include',
       body: formData,
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-      throw new Error(error.detail || `HTTP ${response.status}`);
-    }
 
     return response.json();
   },

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useTicketsChanged } from '@/lib/ticketEvents';
+import { apiErrorMessage } from '@/lib/api/client';
 import { sprintsAPI, Sprint, SprintCapacity, SprintState } from '../../../../../lib/api/sprints';
 import { ticketsAPI } from '../../../../../lib/api/tickets';
 import { workflowAPI, WorkflowStatus, labelsAPI, Label } from '../../../../../lib/api/settings';
@@ -168,7 +169,7 @@ export function useSprintPage() {
       }
     } catch (err) {
       console.error('Failed to fetch sprint data:', err);
-      setError('Failed to load sprint data. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to load sprint data. Please try again.'));
     } finally {
       hasLoadedRef.current = true;
       setLoading(false);
@@ -277,7 +278,6 @@ export function useSprintPage() {
       setActiveSprint({ ...activeSprint, goal });
     } catch (err) {
       console.error('Failed to update sprint goal:', err);
-      alert('Failed to update sprint goal');
     }
   };
 

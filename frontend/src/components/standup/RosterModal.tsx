@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, GripVertical, Plus, Search, X } from 'lucide-react';
 import { Avatar } from '@/design-system/components';
 import { useToast, ButtonCore } from '@/components/ui';
+import { apiErrorMessage } from '@/lib/api/client';
 import { RosterMember, errorStatus, standupAPI } from '@/lib/api/standup';
 import { C, RADIUS, SHADOW, space } from './tokens';
 
@@ -20,7 +21,7 @@ function loadErrorCopy(error: unknown): string {
   if (code === 'offline') return "You're offline. Reconnect and try again.";
   if (code === 'timeout') return 'This is taking too long. Try again.';
   if (code === 403) return 'Only admins can change who is in the standup.';
-  return "Couldn't load people. Try again.";
+  return apiErrorMessage(error, "Couldn't load people. Try again.");
 }
 
 export function RosterModal({ isOpen, onClose, onSaved }: Props) {
@@ -113,7 +114,7 @@ export function RosterModal({ isOpen, onClose, onSaved }: Props) {
           ? 'Only admins can change who is in the standup.'
           : code === 'offline'
             ? "You're offline. Your changes are still here, reconnect and save again."
-            : "Couldn't save. Your changes are still here, try again.",
+            : apiErrorMessage(error, "Couldn't save. Your changes are still here, try again."),
       );
     } finally {
       setSaving(false);

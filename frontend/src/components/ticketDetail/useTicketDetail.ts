@@ -8,7 +8,7 @@ import { tokens } from '../../design-system/tokens';
 import { priorityColor, priorityLabel, PRIORITIES, type Priority } from '../../lib/priority';
 import { todayLocal } from '../../lib/date';
 import { sanitizeHtml } from '../../lib/sanitize';
-import { API_BASE_URL } from '../../lib/api/client';
+import { API_BASE_URL, apiDelete, apiErrorMessage, apiGet, apiPost } from '../../lib/api/client';
 import { splitAttachments } from '../../lib/attachments';
 import { hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
 import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
@@ -31,10 +31,6 @@ import WorklogModal from '../time/WorklogModal';
 import { issueLinksAPI, IssueLinkGrouped } from '../../lib/api/issue-links';
 import { Worklog } from '../time/WorklogList';
 import { canMoveTo, transitionBlockReason } from '../../lib/statusFlow';
-
-// Backend origin, with a localhost fallback so direct fetch() calls don't resolve
-// to `undefined/...` when NEXT_PUBLIC_API_URL isn't set (e.g. local dev).
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 interface TicketDetailModalProps {
   isOpen: boolean;
@@ -293,7 +289,6 @@ export function useTicketDetail({
           setFiles(freshFiles);
         } catch (err) {
           console.error('Failed to upload pasted images:', err);
-          toast.error('Failed to upload pasted screenshots. Please try again.');
         } finally {
           setUploadingScreenshot(false);
         }
@@ -364,10 +359,8 @@ export function useTicketDetail({
         epicsApi.listEpics(projectId).catch(() => []),
         sprintsAPI.getSprints(projectId).catch(() => []),
         ticketsAPI.getHistory(projectId, ticketId).catch(() => []),
-        fetch(`${API_URL}/projects/${projectId}/issues/${ticketId}/watchers`, {
-          credentials: 'include',
-        })
-          .then((r) => (r.ok ? r.json() : []))
+        // Optional panel data: a failure here must not block the modal, so it is silent.
+        apiGet<NonNullable<Ticket['watchers']>>(`/projects/${projectId}/issues/${ticketId}/watchers`, { silent: true })
           .catch(() => []),
         issueLinksAPI.list(projectId, ticketId).catch(() => ({
           blocks: [],
@@ -376,10 +369,7 @@ export function useTicketDetail({
           duplicates: [],
           duplicated_by: [],
         })),
-        fetch(`${API_URL}/projects/${projectId}/issues/${ticketId}/worklogs`, {
-          credentials: 'include',
-        })
-          .then((r) => (r.ok ? r.json() : []))
+        apiGet<Worklog[]>(`/projects/${projectId}/issues/${ticketId}/worklogs`, { silent: true })
           .catch(() => []),
       ]);
 
@@ -428,7 +418,7 @@ export function useTicketDetail({
       setEditMergeRequestUrl(ticketData.merge_request_url || '');
       setMrError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load ticket details');
+      setError(apiErrorMessage(err, 'Failed to load ticket details'));
     } finally {
       setLoading(false);
     }
@@ -536,7 +526,6 @@ export function useTicketDetail({
     } catch (err) {
       console.error('Failed to update priority:', err);
       setEditPriority(previousPriority);
-      toast.error('Failed to update priority');
     } finally {
       setSaving(false);
     }
@@ -612,8 +601,8 @@ export function useTicketDetail({
           ? { mergeRequestUrl: typedMr }
           : undefined;
       await performStatusChange(newStatusId, extra);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update status');
+    } catch {
+      // Already reported by the global API error toast; performStatusChange rolled the status back.
     }
   };
 
@@ -659,8 +648,8 @@ export function useTicketDetail({
       onTicketUpdated?.();
       onClose();
       toast.success(ticket.archived ? 'Issue restored' : 'Issue archived');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to archive ticket');
+    } catch {
+      // Already reported by the global API error toast.
     } finally {
       setArchiving(false);
     }
@@ -688,8 +677,8 @@ export function useTicketDetail({
       onTicketUpdated?.();
       onClose();
       toast.success('Issue deleted');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete ticket');
+    } catch {
+      // Already reported by the global API error toast.
     } finally {
       setDeleting(false);
     }
@@ -749,7 +738,6 @@ export function useTicketDetail({
       }
     } catch (err) {
       console.error('Failed to update ticket:', err);
-      toast.error('Failed to save ticket changes');
     } finally {
       setSaving(false);
     }
@@ -763,8 +751,8 @@ export function useTicketDetail({
       await ticketsAPI.updateTicket(projectId, ticketId, updates);
       if (onTicketUpdated) onTicketUpdated();
       loadTicketData({ silent: true });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save');
+    } catch {
+      // Already reported by the global API error toast.
     } finally {
       setSaving(false);
     }
@@ -799,8 +787,6 @@ export function useTicketDetail({
       setNewFiles([]);
     } catch (err) {
       console.error('Failed to upload files:', err);
-      // Surface the server's reason (e.g. unsupported type / too large) rather than a generic message.
-      toast.error(err instanceof Error ? err.message : 'Failed to upload files');
       // Drop the optimistic entries that never made it to the server.
       setNewFiles([]);
     } finally {
@@ -814,7 +800,6 @@ export function useTicketDetail({
       await loadTicketData({ silent: true });
     } catch (err) {
       console.error('Failed to delete file:', err);
-      toast.error('Failed to delete file');
     }
   };
 
@@ -838,12 +823,11 @@ export function useTicketDetail({
     if (!query.trim()) { setLinkSearchResults([]); return; }
     setLinkSearchLoading(true);
     try {
-      const resp = await fetch(
-        `${API_URL}/projects/${projectId}/tickets?include_subtasks=true`,
-        { credentials: 'include' }
+      // Typeahead lookup: a failure just shows no results, so it is silent.
+      const all = await apiGet<Array<{ id: number; key: string; title: string; type: string }>>(
+        `/projects/${projectId}/tickets?include_subtasks=true`,
+        { silent: true },
       );
-      if (!resp.ok) throw new Error('Failed to search');
-      const all: Array<{ id: number; key: string; title: string; type: string }> = await resp.json();
       const q = query.toLowerCase();
       setLinkSearchResults(
         all
@@ -870,30 +854,15 @@ export function useTicketDetail({
       setSelectedLinkTarget(null);
       await loadTicketData({ silent: true });
       toast.success(`Linked ${selectedLinkTarget.key}`);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to add link');
+    } catch {
+      // Already reported by the global API error toast.
     }
   };
 
   const handleLogWork = async (worklogData: any) => {
     try {
-      const response = await fetch(
-        `${API_URL}/projects/${projectId}/issues/${ticketId}/worklogs`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(worklogData),
-        }
-      );
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail || 'Failed to log work');
-      }
-
+      // silent: WorklogModal shows the error inline.
+      await apiPost(`/projects/${projectId}/issues/${ticketId}/worklogs`, worklogData, { silent: true });
       await loadTicketData({ silent: true });
     } catch (err) {
       console.error('Failed to log work:', err);
@@ -905,22 +874,10 @@ export function useTicketDetail({
     if (!confirm('Are you sure you want to delete this worklog?')) return;
 
     try {
-      const response = await fetch(
-        `${API_URL}/projects/${projectId}/issues/${ticketId}/worklogs/${worklogId}`,
-        {
-          method: 'DELETE',
-          credentials: 'include',
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to delete worklog');
-      }
-
+      await apiDelete(`/projects/${projectId}/issues/${ticketId}/worklogs/${worklogId}`);
       await loadTicketData({ silent: true });
     } catch (err) {
       console.error('Failed to delete worklog:', err);
-      toast.error('Failed to delete worklog');
     }
   };
 

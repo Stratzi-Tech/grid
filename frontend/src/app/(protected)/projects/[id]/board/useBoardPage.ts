@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { workflowAPI, WorkflowStatus, membersAPI, ProjectMember, labelsAPI, Label } from '../../../../../lib/api/settings';
+import { apiErrorMessage } from '@/lib/api/client';
 import { useTicketsChanged } from '@/lib/ticketEvents';
 import { PRIORITY_OPTIONS } from '@/lib/priority';
 import { ticketsAPI } from '../../../../../lib/api/tickets';
@@ -337,7 +338,6 @@ export function useBoardPage() {
       toast.success('Assigned to you');
     } catch (err) {
       console.error('Assign to me failed:', err);
-      toast.error(err instanceof Error ? err.message : 'Could not assign the issue.');
     }
   };
 
@@ -365,7 +365,6 @@ export function useBoardPage() {
       });
     } catch (err) {
       console.error('Archive toggle failed:', err);
-      toast.error(err instanceof Error ? err.message : 'Could not archive the issue.');
     }
   };
 
@@ -390,7 +389,6 @@ export function useBoardPage() {
       toast.success('Issue deleted');
     } catch (err) {
       console.error('Delete failed:', err);
-      toast.error(err instanceof Error ? err.message : 'Could not delete the issue.');
     } finally {
       setCardDeleting(false);
     }
@@ -453,7 +451,6 @@ export function useBoardPage() {
       }
     } catch (err) {
       console.error('Bulk update failed:', err);
-      toast.error('Bulk update failed. Please try again.');
     }
   };
 
@@ -481,7 +478,6 @@ export function useBoardPage() {
       await handleIssueCreated();
     } catch (err) {
       console.error('Bulk delete failed:', err);
-      toast.error('Bulk delete failed. Please try again.');
     } finally {
       setBulkDeleting(false);
     }
@@ -519,7 +515,7 @@ export function useBoardPage() {
       if (requestId !== boardRequestRef.current) return;
       console.error('Failed to refresh board:', err);
       // A failed refresh keeps the cards already on screen; only a board that never loaded is an error.
-      if (boardLoadedForRef.current !== projectId) setError('Failed to load board data. Please try again.');
+      if (boardLoadedForRef.current !== projectId) setError(apiErrorMessage(err, 'Failed to load board data. Please try again.'));
     }
   }, [projectId, boardQuery, applyBoard]);
 
@@ -554,7 +550,7 @@ export function useBoardPage() {
       } catch (err) {
         if (cancelled) return;
         console.error('Failed to fetch board data:', err);
-        setError('Failed to load board data. Please try again.');
+        setError(apiErrorMessage(err, 'Failed to load board data. Please try again.'));
       }
     })();
 
@@ -653,7 +649,6 @@ export function useBoardPage() {
       setColumnCursors((prev) => ({ ...prev, [columnKey]: page.next_cursor }));
     } catch (err) {
       console.error('Failed to load more issues:', err);
-      toast.error('Could not load more issues.');
     } finally {
       setLoadingColumn(null);
     }

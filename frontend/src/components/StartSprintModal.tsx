@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Calendar, Rocket } from 'lucide-react';
+import { apiErrorMessage } from '@/lib/api/client';
 import { ButtonCore } from '@/components/ui';
 
 interface StartSprintSprint {
@@ -97,7 +98,7 @@ export default function StartSprintModal({
       onClose();
     } catch (err) {
       console.error('Failed to start sprint:', err);
-      setError(err instanceof Error ? err.message : 'Failed to start sprint. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to start sprint. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }

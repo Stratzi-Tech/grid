@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useProjectContext, useProjectIdParam } from '@/hooks/useProjectContext';
 import { ButtonCore, ConfirmDialog } from '@/components/ui';
 import { SettingsField, SettingsNotice, SettingsPanel, settingsStyles as s } from '@/components/projectSettings/SettingsUI';
+import { apiErrorMessage } from '@/lib/api/client';
 import { settingsAPI, ProjectSettings } from '@/lib/api/settings';
 
 type Details = { name: string; description: string; status: 'active' | 'archived' };
@@ -30,7 +31,7 @@ export default function GeneralSettings() {
       if (!active) return;
       const details: Details = { name: data.name, description: data.description || '', status: data.status === 'archived' ? 'archived' : 'active' };
       setSettings(data); setDraft(details); setBaseline(details);
-    }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : 'Could not load project settings'); })
+    }).catch((e: unknown) => { if (active) setError(apiErrorMessage(e, 'Could not load project settings')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [projectId]);
@@ -51,7 +52,7 @@ export default function GeneralSettings() {
       await settingsAPI.updateProjectSettings(projectId, { ...submitted, visibility: settings.visibility });
       setDraft(submitted); setBaseline(submitted); setSaved(true);
       await refresh();
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Could not save settings'); }
+    } catch (e: unknown) { setError(apiErrorMessage(e, 'Could not save settings')); }
     finally { setSaving(false); }
   }
   async function archive() {
@@ -61,7 +62,7 @@ export default function GeneralSettings() {
       await settingsAPI.archiveProject(projectId);
       setConfirmArchive(false);
       await refresh(); router.push('/projects');
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Could not archive project'); setConfirmArchive(false); }
+    } catch (e: unknown) { setError(apiErrorMessage(e, 'Could not archive project')); setConfirmArchive(false); }
     finally { setArchiving(false); }
   }
   if (loading) return <div className={s.empty} role="status">Loading project details…</div>;

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { MessageSquare, Send, Edit2, Trash2, X, Check } from 'lucide-react';
+import { apiErrorMessage } from '../lib/api/client';
 import { ticketsAPI, TicketComment } from '../lib/api/tickets';
 import { tokens } from '../design-system/tokens';
 import { useAuth } from '../hooks/useAuth';
@@ -52,7 +53,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
       setComments(fetchedComments);
     } catch (err) {
       console.error('Failed to load comments:', err);
-      setError('Failed to load comments');
+      setError(apiErrorMessage(err, 'Failed to load comments'));
     } finally {
       setLoading(false);
     }
@@ -73,7 +74,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
       }
     } catch (err) {
       console.error('Failed to add comment:', err);
-      setError('Failed to add comment. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to add comment. Please try again.'));
     } finally {
       setSubmitting(false);
     }
@@ -100,7 +101,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
       setEditContent('');
     } catch (err) {
       console.error('Failed to update comment:', err);
-      setError('Failed to update comment. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to update comment. Please try again.'));
     }
   };
 
@@ -113,7 +114,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
       setComments(prev => prev.filter(c => c.id !== commentId));
     } catch (err) {
       console.error('Failed to delete comment:', err);
-      setError('Failed to delete comment. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to delete comment. Please try again.'));
     }
   };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
+import { apiErrorMessage } from '@/lib/api/client';
 import { parseTimeToSeconds, formatSecondsForInput } from '@/lib/timeUtils';
 
 interface WorklogModalProps {
@@ -69,8 +70,8 @@ export default function WorklogModal({ isOpen, onClose, onSubmit, issueKey }: Wo
       setAdjustEstimate('auto');
       setNewRemaining('');
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Failed to log work');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to log work'));
     } finally {
       setLoading(false);
     }

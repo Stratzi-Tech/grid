@@ -80,7 +80,6 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
       setRecentIds(recent);
     } catch (error) {
       console.error('Failed to load wiki pages:', error);
-      toast.error('Could not load wiki pages');
     } finally {
       setLoading(false);
     }
@@ -115,7 +114,6 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
           else next.delete(pageId);
           return next;
         });
-        toast.error('Could not update the star');
       }
     },
     [starredIds, toast],
@@ -202,8 +200,8 @@ export function WikiProvider({ projectId, children }: { projectId: number; child
             setCreateFor(null);
             toast.success(`Created “${page.title}”`);
             router.push(wikiPageHref(projectId, page));
-          } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Could not create the page');
+          } catch {
+            // Already reported by the global API error toast; the dialog stays open.
           }
         }}
       />

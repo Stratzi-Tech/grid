@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { reportsAPI, BurndownChartData } from '@/lib/api/reports';
 import { sprintsAPI, Sprint } from '@/lib/api/sprints';
+import { apiErrorMessage } from '@/lib/api/client';
 import BurndownChart from '@/components/reports/BurndownChart';
 import ReportFilters from '@/components/reports/ReportFilters';
 import ReportExport from '@/components/reports/ReportExport';
@@ -50,7 +51,7 @@ export default function BurndownReportPage() {
         }
       } catch (err) {
         console.error('Failed to fetch sprints:', err);
-        setError('Failed to load sprints');
+        setError(apiErrorMessage(err, 'Failed to load sprints'));
       }
     };
 
@@ -71,7 +72,7 @@ export default function BurndownReportPage() {
         console.error('Failed to fetch burndown data:', err);
         // Surface the backend's reason (e.g. "Sprint must have start and end
         // dates") rather than a generic message, so the user knows what to fix.
-        setError(err instanceof Error ? err.message : 'Failed to load burndown chart');
+        setError(apiErrorMessage(err, 'Failed to load burndown chart'));
       } finally {
         setLoading(false);
       }

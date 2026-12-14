@@ -113,7 +113,6 @@ export default function SubtaskList({
       await loadSubtasks();
       setDoneEvidenceCtx(null);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Failed to complete subtask.');
       throw error; // keep the modal open so the user can retry
     }
   };
@@ -162,7 +161,6 @@ export default function SubtaskList({
       await subtasksAPI.update(projectId, parentIssueId, subtaskId, { priority });
     } catch (error) {
       console.error('Failed to update subtask priority:', error);
-      alert('Failed to update subtask priority');
       await loadSubtasks(); // revert to server state
     }
   };

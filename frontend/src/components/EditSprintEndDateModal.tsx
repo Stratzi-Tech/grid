@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Calendar } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
+import { apiErrorMessage } from '@/lib/api/client';
 
 interface EditEndDateSprint {
   id: number;
@@ -82,7 +83,7 @@ export default function EditSprintEndDateModal({
       onClose();
     } catch (err) {
       console.error('Failed to update sprint end date:', err);
-      setError(err instanceof Error ? err.message : 'Failed to update the end date. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to update the end date. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { Plus, Bell, HelpCircle, ChevronDown, X, Trash2 } from 'lucide-react';
+import { API_BASE_URL } from '../lib/api/client';
 import { notificationsAPI, Notification } from '../lib/api/settings';
 import { ButtonCore, useToast } from './ui';
 import { GridLogo } from './GridLogo';
@@ -162,7 +163,6 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
       } catch (error) {
         console.error('Failed to delete notification:', error);
         restoreNotification(notif);
-        toast.error('Could not delete notification.');
       } finally {
         pendingDelete.current.delete(notif.id);
       }
@@ -199,7 +199,6 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
         console.error('Failed to clear notifications:', error);
         setNotifications(snapshot);
         setUnreadCount(prevUnread);
-        toast.error('Could not clear notifications.');
       } finally {
         snapshot.forEach(n => pendingDelete.current.delete(n.id));
       }
@@ -221,7 +220,7 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
 
   const handleLogout = async () => {
     try {
-      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+      // Bare fetch on purpose: a 401 here just means already logged out, not an expired session.
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
         credentials: 'include',

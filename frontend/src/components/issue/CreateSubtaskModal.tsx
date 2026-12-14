@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, GitBranch, Plus } from 'lucide-react';
 import { ButtonCore, Select, ConfirmDialog } from '@/components/ui';
+import { apiErrorMessage } from '../../lib/api/client';
 import { subtasksAPI, SubtaskPriority } from '../../lib/api/subtasks';
 import { RichEditor } from '../editor/RichEditor';
 import { membersAPI, ProjectMember } from '../../lib/api/settings';
@@ -118,7 +119,7 @@ export default function CreateSubtaskModal({
       onClose();
     } catch (err) {
       console.error('Failed to create subtask:', err);
-      setError(err instanceof Error ? err.message : 'Failed to create subtask');
+      setError(apiErrorMessage(err, 'Failed to create subtask'));
     } finally {
       setCreating(false);
     }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getRelease, getReleaseTickets, addReleaseTickets, removeReleaseTicket, updateRelease, deleteRelease, createDeployment, Release, ReleaseTicket, DeploymentCreateData } from '@/lib/api/releases';
+import { apiErrorMessage } from '@/lib/api/client';
 import { Tab } from './constants';
 
 interface UseReleaseDetailParams {
@@ -92,8 +93,8 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
           git_branch: data.git_branch || '',
         });
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to load release');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to load release'));
     } finally {
       if (!silent) setIsLoading(false);
     }
@@ -190,9 +191,9 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
       await updateRelease(projectId, releaseId, { status: newStatus as any });
       await loadRelease({ silent: true });
       onReleaseUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update release status:', err);
-      setError(err.message || 'Failed to update release status');
+      setError(apiErrorMessage(err, 'Failed to update release status'));
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -242,9 +243,9 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
       await loadRelease();
       setIsEditMode(false);
       onReleaseUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update release:', err);
-      setError(err.message || 'Failed to update release');
+      setError(apiErrorMessage(err, 'Failed to update release'));
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -266,9 +267,9 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
       await deleteRelease(projectId, releaseId);
       onReleaseUpdated?.();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to delete release:', err);
-      setError(err.message || 'Failed to delete release');
+      setError(apiErrorMessage(err, 'Failed to delete release'));
     } finally {
       setIsDeleting(false);
     }
@@ -290,9 +291,9 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
         notes: '',
       });
       onReleaseUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to create deployment:', err);
-      setError(err.message || 'Failed to create deployment');
+      setError(apiErrorMessage(err, 'Failed to create deployment'));
     } finally {
       setIsDeploying(false);
     }

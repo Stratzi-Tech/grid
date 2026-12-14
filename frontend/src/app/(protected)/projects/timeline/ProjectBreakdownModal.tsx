@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { tokens } from '../../../../design-system/tokens';
 import { epicsApi, type EpicListItem } from '../../../../lib/api/epics';
 import { ticketsAPI, type Page, type Ticket } from '../../../../lib/api/tickets';
+import { apiErrorMessage } from '../../../../lib/api/client';
 import { StatusPill as StatusPillBase } from '../../../../design-system/components/StatusPill';
 import type { StatusCategory } from '../../../../lib/statusVisual';
 import TicketDetailModal from '../../../../components/TicketDetailModal';
@@ -491,8 +492,8 @@ export function ProjectBreakdownModal({
       setSubtasks(new Map());
       setOpenEpicId(null);
       setOpenTicketId(null);
-    } catch {
-      setError('Could not load the breakdown. Please try again.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not load the breakdown. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -522,8 +523,8 @@ export function ProjectBreakdownModal({
         const page = await fetchPage(cursor);
         setPages((prev) => [...prev, page]);
         setIndex(next);
-      } catch {
-        setError('Could not load that page. Please try again.');
+      } catch (err) {
+        setError(apiErrorMessage(err, 'Could not load that page. Please try again.'));
       }
     },
     [],
@@ -542,8 +543,8 @@ export function ProjectBreakdownModal({
         );
         const store = kind === 'epic' ? setEpicChildren : setSubtasks;
         store((prev) => new Map(prev).set(id, rows));
-      } catch {
-        setError('Could not load those issues. Please try again.');
+      } catch (err) {
+        setError(apiErrorMessage(err, 'Could not load those issues. Please try again.'));
       } finally {
         setLoadingChildOf(null);
       }

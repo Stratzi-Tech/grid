@@ -230,7 +230,7 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
     try {
       adoptServerPage(await apiGet<WikiPage>(`/wiki/${initialPage.id}`));
     } catch {
-      toast.error('Could not reload the page');
+      // The global API error toast already told the user.
     }
   };
 
@@ -277,8 +277,8 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
       });
       toast.success('Page duplicated (attachments are not copied)');
       router.push(wikiPageHref(projectId, copy));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not duplicate the page');
+    } catch {
+      // The global API error toast already told the user.
     }
   };
 
@@ -306,8 +306,8 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
         total > 1 ? `Deleted “${page.title}” and ${total - 1} sub-page${total - 1 === 1 ? '' : 's'}` : `Deleted “${page.title}”`,
       );
       router.push(`/projects/${projectId}/wiki`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not delete the page');
+    } catch {
+      // The global API error toast already told the user.
     } finally {
       setDeleting(false);
     }

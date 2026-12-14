@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { apiGet } from '@/lib/api/client';
+import { apiGet, apiErrorMessage } from '@/lib/api/client';
 import { priorityBadge, priorityLabel } from '@/lib/priority';
 import { tokens } from '@/design-system/tokens';
 import TicketDetailModal from '@/components/TicketDetailModal';
@@ -273,7 +273,7 @@ export default function TeamViewPage() {
       ticketCache.current.clear();
     } catch (err) {
       console.error('Failed to fetch team view:', err);
-      setError('Failed to load team view. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to load team view. Please try again.'));
     } finally {
       setRefreshing(false);
       setLoading(false);

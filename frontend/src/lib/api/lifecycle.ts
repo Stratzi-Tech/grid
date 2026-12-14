@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiDelete, apiGet, apiPatch, apiPost, apiPut } from './client';
+import { API_BASE_URL, apiDelete, apiFetch, apiGet, apiPatch, apiPost, apiPut } from './client';
 
 /* ---------- types (mirror backend/app/schemas/lifecycle.py) ---------- */
 
@@ -239,13 +239,13 @@ export function errorStatus(error: unknown): number | 'offline' | 'timeout' | nu
  * keep the same "... status NNN" shape, so `errorStatus` still reads them.
  */
 async function deleteForDetail(path: string): Promise<StageDetail> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(path, {
     method: 'DELETE',
     credentials: 'include',
     cache: 'no-store',
     signal: withTimeout(),
+    silent: true,
   });
-  if (!response.ok) throw new Error(`Delete failed with status ${response.status}`);
   return response.json();
 }
 
@@ -288,10 +288,9 @@ export const lifecycleAPI = {
   ) => apiPatch<typeof patch, StageModules>(`${stageBase(projectId, stageKey)}/modules/${ref}`, patch, { silent: true, signal: withTimeout() }),
 
   removeStageModule: async (projectId: number, stageKey: string, ref: string): Promise<StageModules> => {
-    const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/modules/${ref}`, {
-      method: 'DELETE', credentials: 'include', cache: 'no-store', signal: withTimeout(),
+    const response = await apiFetch(`${stageBase(projectId, stageKey)}/modules/${ref}`, {
+      method: 'DELETE', credentials: 'include', cache: 'no-store', signal: withTimeout(), silent: true,
     });
-    if (!response.ok) throw new Error(`Delete failed with status ${response.status}`);
     return response.json();
   },
 
@@ -305,10 +304,9 @@ export const lifecycleAPI = {
     ),
 
   unlinkTicket: async (projectId: number, stageKey: string, ref: string, ticketId: number): Promise<StageModules> => {
-    const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/modules/${ref}/tickets/${ticketId}`, {
-      method: 'DELETE', credentials: 'include', cache: 'no-store', signal: withTimeout(),
+    const response = await apiFetch(`${stageBase(projectId, stageKey)}/modules/${ref}/tickets/${ticketId}`, {
+      method: 'DELETE', credentials: 'include', cache: 'no-store', signal: withTimeout(), silent: true,
     });
-    if (!response.ok) throw new Error(`Delete failed with status ${response.status}`);
     return response.json();
   },
 
@@ -346,14 +344,14 @@ export const lifecycleAPI = {
     const body = new FormData();
     body.append('file', file);
     if (track) body.append('track', track);
-    const response = await fetch(`${API_BASE_URL}${stageBase(projectId, stageKey)}/files`, {
+    const response = await apiFetch(`${stageBase(projectId, stageKey)}/files`, {
       method: 'POST',
       body,
       credentials: 'include',
       cache: 'no-store',
       signal: withTimeout(),
+      silent: true,
     });
-    if (!response.ok) throw new Error(`Upload failed with status ${response.status}`);
     return response.json();
   },
 

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { X, Calendar, Target } from 'lucide-react';
 import { sprintsAPI, SprintCreate } from '../lib/api/sprints';
+import { apiErrorMessage } from '../lib/api/client';
 import { ButtonCore } from './ui';
 
 interface CreateSprintModalProps {
@@ -59,7 +60,7 @@ export default function CreateSprintModal({
       onClose();
     } catch (err) {
       console.error('Failed to create sprint:', err);
-      setError('Failed to create sprint. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to create sprint. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }

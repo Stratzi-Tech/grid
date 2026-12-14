@@ -54,9 +54,13 @@ export function apiErrorStatus(error: unknown): number | undefined {
   return (error as { status?: number } | null)?.status;
 }
 
-/** The user-facing message for anything thrown by the api helpers (or any other error). */
+/**
+ * The user-facing message for an error thrown by the api helpers: the backend's own words
+ * (or the friendly network/timeout/5xx text). Anything else (a TypeError, a render bug) gets
+ * `fallback`, never its raw message.
+ */
 export function apiErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
-  if (error instanceof Error && error.message) return error.message;
+  if (error instanceof ApiError && error.message) return error.message;
   return fallback;
 }
 
