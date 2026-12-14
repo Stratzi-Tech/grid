@@ -82,7 +82,8 @@ export function useBoardPage() {
   const boardQuery: BoardQuery = useMemo(() => ({
     group_by: (groupBy === 'none' ? 'status' : groupBy) as BoardGroupBy,
     column_limit: COLUMN_PAGE_SIZE,
-    assignee_id: assigneeFilter === 'all' ? undefined : assigneeFilter,
+    assignee_id: typeof assigneeFilter === 'number' ? assigneeFilter : undefined,
+    no_assignee: assigneeFilter === 'unassigned' ? true : undefined,
     type: typeFilter === 'all' ? undefined : typeFilter,
     epic_id: epicFilter === 'all' ? undefined : epicFilter,
     priority: priorityFilter === 'all' ? undefined : priorityFilter,
@@ -550,6 +551,7 @@ export function useBoardPage() {
   /** The board's own filters, minus the one the column itself stands for. */
   const ticketFiltersFromBoardQuery = (query: BoardQuery) => ({
     assignee_id: query.assignee_id,
+    no_assignee: query.no_assignee,
     epic_id: query.epic_id,
     priority: query.priority,
     type: query.type,
@@ -607,8 +609,12 @@ export function useBoardPage() {
   const groupColumns = getGroupColumns(groupBy, statuses, members, epics);
   const groupedTickets = groupTickets(groupBy, groupColumns, filteredTickets);
 
-  // Prepare filter options
-  const assigneeOptions = members.map((m) => ({ id: m.user_id, name: m.name }));
+  // Prepare filter options. "Unassigned" sits right below "All assignees" so
+  // issues with nobody on them are reachable from the same dropdown.
+  const assigneeOptions = [
+    { id: 'unassigned', name: 'Unassigned' },
+    ...members.map((m) => ({ id: m.user_id, name: m.name })),
+  ];
 
   const typeOptions = [
     { id: 'task', name: 'Task' },

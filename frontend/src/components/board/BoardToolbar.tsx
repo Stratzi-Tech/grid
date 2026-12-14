@@ -38,8 +38,8 @@ interface BoardToolbarProps {
   onToggleEditName?: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  assigneeFilter: number | 'all';
-  onAssigneeFilterChange: (assigneeId: number | 'all') => void;
+  assigneeFilter: number | 'all' | 'unassigned';
+  onAssigneeFilterChange: (assigneeId: number | 'all' | 'unassigned') => void;
   assignees: FilterOption[];
   typeFilter: string | 'all';
   onTypeFilterChange: (type: string | 'all') => void;

@@ -35,7 +35,7 @@ export function useSprintPage() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [assigneeFilter, setAssigneeFilter] = useState<number | 'all'>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<number | 'all' | 'unassigned'>('all');
   const [typeFilter, setTypeFilter] = useState<IssueCard['type'] | 'all'>('all');
   const [epicFilter, setEpicFilter] = useState<number | 'all'>('all');
   const [priorityFilter, setPriorityFilter] = useState<IssueCard['priority'] | 'all'>('all');
@@ -285,7 +285,13 @@ export function useSprintPage() {
       }
       return true;
     })
-    .filter((issue) => assigneeFilter === 'all' || issue.assignee?.id === assigneeFilter)
+    .filter((issue) =>
+      assigneeFilter === 'all'
+        ? true
+        : assigneeFilter === 'unassigned'
+          ? !issue.assignee
+          : issue.assignee?.id === assigneeFilter
+    )
     .filter((issue) => typeFilter === 'all' || issue.type === typeFilter)
     .filter((issue) => epicFilter === 'all' || issue.epicId === epicFilter)
     .filter((issue) => priorityFilter === 'all' || issue.priority === priorityFilter);

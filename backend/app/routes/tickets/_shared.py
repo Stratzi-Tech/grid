@@ -612,6 +612,7 @@ async def build_ticket_query(
     status_id: Optional[int] = None,
     assignee_email: Optional[str] = None,
     assignee_id: Optional[int] = None,
+    no_assignee: bool = False,
     include_archived: bool = False,
     archived_only: bool = False,
     include_subtasks: bool = False,
@@ -656,6 +657,9 @@ async def build_ticket_query(
         assignee_email = user.get("email") if user else "\u0000no-such-user"
     if assignee_email is not None:
         query["assignee_email"] = assignee_email
+    elif no_assignee:
+        # Same shape as the other "field absent on older documents" filters.
+        or_conditions.append({"$or": [{"assignee_email": None}, {"assignee_email": {"$exists": False}}]})
     if archived_only:
         query["archived"] = True
     elif not include_archived:

@@ -17,7 +17,7 @@ export function useEpicsPage() {
   // Filters and search
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('');
-  const [filterAssignee, setFilterAssignee] = useState<number | ''>('');
+  const [filterAssignee, setFilterAssignee] = useState<number | '' | 'unassigned'>('');
   const [members, setMembers] = useState<ProjectMember[]>([]);
 
   // Dropdowns
@@ -34,7 +34,8 @@ export function useEpicsPage() {
     try {
       const data = await epicsApi.listEpics(projectId, {
         status: filterStatus || undefined,
-        assignee_id: filterAssignee || undefined,
+        assignee_id: typeof filterAssignee === 'number' ? filterAssignee : undefined,
+        no_assignee: filterAssignee === 'unassigned' ? true : undefined,
       });
       setEpics(data);
     } catch (error) {
@@ -153,7 +154,9 @@ export function useEpicsPage() {
   const selectedAssigneeName =
     filterAssignee === ''
       ? 'All assignees'
-      : members.find((m) => m.user_id === filterAssignee)?.name || 'All assignees';
+      : filterAssignee === 'unassigned'
+        ? 'Unassigned'
+        : members.find((m) => m.user_id === filterAssignee)?.name || 'All assignees';
   const selectedSortLabel = sortOptions.find((o) => o.value === sortField)?.label || 'Due date';
 
   return {

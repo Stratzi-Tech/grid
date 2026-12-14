@@ -191,6 +191,8 @@ export interface TicketFilters {
   assignee_email?: string;
   /** The assignee by id; the server resolves it to an address. */
   assignee_id?: number;
+  /** Only tickets with no assignee at all. */
+  no_assignee?: boolean;
   include_archived?: boolean;
   archived_only?: boolean;
   /** Subtasks are excluded by default; they are shown inside their parent. */
@@ -236,7 +238,7 @@ function ticketFilterParams(filters?: TicketFilters): URLSearchParams {
     params.append('types', value);
   }
 
-  const flags = ['include_archived', 'archived_only', 'include_subtasks', 'no_epic', 'no_sprint'] as const;
+  const flags = ['include_archived', 'archived_only', 'include_subtasks', 'no_epic', 'no_sprint', 'no_assignee'] as const;
   for (const key of flags) {
     if (filters[key]) params.append(key, 'true');
   }

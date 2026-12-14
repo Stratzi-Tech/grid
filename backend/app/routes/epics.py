@@ -445,6 +445,7 @@ async def list_epics(
     status: Optional[str] = None,
     assignee_id: Optional[int] = None,
     assignee_email: Optional[str] = None,
+    no_assignee: bool = False,
     q: Optional[str] = None,
     limit: Optional[int] = Query(None, ge=1, le=200),
     cursor: Optional[str] = None,
@@ -476,6 +477,8 @@ async def list_epics(
         assignee_email = await _user_number_to_email(db, assignee_id)
     if assignee_email:
         query["assignee_email"] = assignee_email
+    elif no_assignee:
+        query["assignee_email"] = None
 
     if q and q.strip():
         # Escaped: a search is for the text typed, not for a pattern.

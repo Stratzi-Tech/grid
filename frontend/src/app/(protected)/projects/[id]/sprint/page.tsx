@@ -125,7 +125,7 @@ export default function SprintPage() {
         onSearchChange={s.setSearchQuery}
         assigneeFilter={s.assigneeFilter}
         onAssigneeFilterChange={s.setAssigneeFilter}
-        assignees={s.members.map((m) => ({ id: m.user_id, name: m.name }))}
+        assignees={[{ id: 'unassigned', name: 'Unassigned' }, ...s.members.map((m) => ({ id: m.user_id, name: m.name }))]}
         typeFilter={s.typeFilter}
         onTypeFilterChange={(v) => s.setTypeFilter(v as IssueCard['type'] | 'all')}
         types={SPRINT_TYPE_OPTIONS}

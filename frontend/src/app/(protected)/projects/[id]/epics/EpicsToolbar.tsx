@@ -24,8 +24,8 @@ interface EpicsToolbarProps {
   setSearchQuery: (value: string) => void;
   filterStatus: string;
   setFilterStatus: (value: string) => void;
-  filterAssignee: number | '';
-  setFilterAssignee: (value: number | '') => void;
+  filterAssignee: number | '' | 'unassigned';
+  setFilterAssignee: (value: number | '' | 'unassigned') => void;
   members: ProjectMember[];
   showStatusDropdown: boolean;
   setShowStatusDropdown: (value: boolean) => void;
@@ -257,6 +257,33 @@ export function EpicsToolbar({
             >
               <span>All assignees</span>
               {filterAssignee === '' && <Check size={14} />}
+            </div>
+            <div
+              onClick={() => {
+                setFilterAssignee('unassigned');
+                setShowAssigneeDropdown(false);
+              }}
+              style={{
+                padding: '8px 12px',
+                fontSize: 13,
+                fontWeight: filterAssignee === 'unassigned' ? 600 : 400,
+                color: filterAssignee === 'unassigned' ? '#0052CC' : '#42526E',
+                cursor: 'pointer',
+                backgroundColor:
+                  filterAssignee === 'unassigned' ? 'rgba(0, 82, 204, 0.04)' : 'transparent',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+              onMouseEnter={(e) => {
+                if (filterAssignee !== 'unassigned') e.currentTarget.style.backgroundColor = '#F4F5F7';
+              }}
+              onMouseLeave={(e) => {
+                if (filterAssignee !== 'unassigned') e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              <span>Unassigned</span>
+              {filterAssignee === 'unassigned' && <Check size={14} />}
             </div>
             {members.map((m) => (
               <div

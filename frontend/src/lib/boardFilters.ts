@@ -14,7 +14,7 @@ export type FilterValue<T> = T | 'all';
 
 export interface BoardFilters {
   search: string;
-  assignee: FilterValue<number>;
+  assignee: FilterValue<number> | 'unassigned';
   type: FilterValue<string>;
   epic: FilterValue<number>;
   priority: FilterValue<string>;
@@ -57,6 +57,11 @@ function readNumber(raw: string | null): FilterValue<number> {
   return isNaN(n) ? 'all' : n;
 }
 
+function readAssignee(raw: string | null): FilterValue<number> | 'unassigned' {
+  if (raw === 'unassigned') return 'unassigned';
+  return readNumber(raw);
+}
+
 function readString(raw: string | null): FilterValue<string> {
   return raw && raw !== 'all' ? raw : 'all';
 }
@@ -66,7 +71,7 @@ export function parseBoardFilters(params: URLSearchParams): BoardFilters {
 
   return {
     search: params.get('q') ?? '',
-    assignee: readNumber(params.get('assignee')),
+    assignee: readAssignee(params.get('assignee')),
     type: readString(params.get('type')),
     epic: readNumber(params.get('epic')),
     priority: readString(params.get('priority')),
