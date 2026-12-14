@@ -6,12 +6,13 @@ import { useParams, useRouter } from 'next/navigation';
 import {
   AlertTriangle, BookOpen, ChevronRight, Cloud, CloudCheck, Copy, Download, History, Link2, LoaderCircle, MoreHorizontal, Star, Trash2,
 } from 'lucide-react';
-import { apiGet } from '../../../../../../lib/api/client';
+import { apiErrorMessage, apiErrorStatus, apiGet } from '../../../../../../lib/api/client';
 import { tokens } from '../../../../../../design-system/tokens';
 import { ButtonCore, ConfirmDialog, useToast } from '../../../../../../components/ui';
 import WikiFileManager from '../../../../../../components/WikiFileManager';
 import { RichEditor, RichEditorHandle, OutlineItem } from '../../../../../../components/editor/RichEditor';
 import { VersionHistoryDialog } from '../../../../../../components/wiki/VersionHistoryDialog';
+import { PageVisibilityMenu, ViewOnlyBadge } from '../../../../../../components/wiki/PageVisibilityMenu';
 import { SaveState, useWikiAutosave } from '../../../../../../components/wiki/useWikiAutosave';
 import { useWiki } from '../../../../../../components/wiki/WikiContext';
 import { wikiPageHref, parseWikiPageParam, WikiPage } from '../../../../../../components/wiki/wikiUrls';
@@ -67,12 +68,14 @@ function Message({ title, text, projectId }: { title: string; text: string; proj
 function WikiPageLoader({ pageId }: { pageId: number | null }) {
   const { projectId, recordView } = useWiki();
   const [page, setPage] = useState<WikiPage | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>(pageId == null ? 'missing' : 'loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>(pageId == null ? 'missing' : 'loading');
+  const [errorText, setErrorText] = useState('');
 
   useEffect(() => {
     if (pageId == null) return;
     let cancelled = false;
-    apiGet<WikiPage>(`/wiki/${pageId}`)
+    // Silent: a missing (or someone else's private) page shows its own inline message.
+    apiGet<WikiPage>(`/wiki/${pageId}`, { silent: true })
       .then((loaded) => {
         if (cancelled) return;
         if (loaded.project_id !== projectId) {
@@ -83,8 +86,15 @@ function WikiPageLoader({ pageId }: { pageId: number | null }) {
         setStatus('ready');
         recordView(loaded.id);
       })
-      .catch(() => {
-        if (!cancelled) setStatus('missing');
+      .catch((err) => {
+        if (cancelled) return;
+        // 404 also covers someone else's private page, which is not to be given away.
+        if (apiErrorStatus(err) === 404) {
+          setStatus('missing');
+        } else {
+          setErrorText(apiErrorMessage(err));
+          setStatus('error');
+        }
       });
     return () => {
       cancelled = true;
@@ -94,6 +104,9 @@ function WikiPageLoader({ pageId }: { pageId: number | null }) {
 
   if (status === 'loading') {
     return <div style={{ padding: 32, color: tokens.colors.neutral[600], fontSize: 14 }}>Loading…</div>;
+  }
+  if (status === 'error') {
+    return <Message title="Couldn’t load this page" text={errorText} projectId={projectId} />;
   }
   if (status === 'missing' || !page) {
     return <Message title="This page isn’t here" text="It may have been deleted, or you may not have access to it." projectId={projectId} />;
@@ -150,7 +163,7 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
   const toast = useToast();
   const { user } = useAuth();
   const { projects } = useProjectContext();
-  const { projectId, pages, byId, applySaved, toggleStar, starredIds, deletePage, countDescendants, createPage } = useWiki();
+  const { projectId, pages, byId, applySaved, toggleStar, starredIds, deletePage, countDescendants, createPage, setVisibility } = useWiki();
 
   const [page, setPage] = useState(initialPage);
   const [title, setTitle] = useState(initialPage.title);
@@ -241,8 +254,23 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
   };
 
   const isStarred = starredIds.has(page.id);
+  const isAuthor = !!user?.email && page.author_email === user.email;
+  // Older servers send no can_edit: everything was editable then.
+  const canEdit = page.can_edit ?? true;
+
+  const changeVisibility = async (visibility: NonNullable<WikiPage['visibility']>) => {
+    const saved = await setVisibility(page.id, visibility);
+    // Only the access fields: the text on screen may hold edits not yet autosaved.
+    setPage((prev) => ({ ...prev, visibility: saved.visibility, can_edit: saved.can_edit }));
+    toast.success(
+      visibility === 'private' ? 'Only you can see this page now'
+        : visibility === 'everyone_view' ? 'Everyone can view; only you can edit'
+          : 'Everyone in this project can view and edit',
+    );
+  };
   const myRole = projects.find((p) => p.id === projectId)?.my_role;
-  const canDelete = myRole === 'admin' || (!!user?.email && page.author_email === user.email);
+  // A project admin may delete pages they can edit; a view-only page stays the author's.
+  const canDelete = isAuthor || (myRole === 'admin' && canEdit);
   const descendantCount = countDescendants(page.id);
 
   const ancestors = useMemo(() => {
@@ -274,6 +302,8 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
         title: nextCopyTitle(titleRef.current, pages.filter((p) => p.parent_id === page.parent_id).map((p) => p.title)),
         content: contentRef.current,
         parentId: page.parent_id,
+        // A copy of a private page must not quietly become visible to everyone.
+        visibility: isAuthor ? page.visibility : undefined,
       });
       toast.success('Page duplicated (attachments are not copied)');
       router.push(wikiPageHref(projectId, copy));
@@ -355,7 +385,12 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
         </nav>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <SaveIndicator state={autosave.state} onRetry={autosave.retry} />
+          {canEdit && <SaveIndicator state={autosave.state} onRetry={autosave.retry} />}
+          {isAuthor ? (
+            <PageVisibilityMenu value={page.visibility ?? 'everyone_edit'} onChange={changeVisibility} />
+          ) : (
+            !canEdit && <ViewOnlyBadge />
+          )}
           <ButtonCore
             variant="secondary"
             aria-pressed={isStarred}
@@ -471,6 +506,7 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
               type="text"
               value={title}
               maxLength={120}
+              readOnly={!canEdit}
               placeholder="Untitled"
               aria-label="Page title"
               onChange={(event) => onTitleChange(event.target.value)}
@@ -508,13 +544,13 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
               key={`${page.id}-${reloadToken}`}
               ref={editorRef}
               value={reloadToken === 0 ? initialPage.content : contentRef.current}
-              editable
+              editable={canEdit}
               toolbarContainer={toolbarSlot}
               onChange={onContentChange}
               onOutline={setOutline}
             />
 
-            <WikiFileManager pageSlug={page.slug} projectId={page.project_id} readOnly={false} />
+            <WikiFileManager pageSlug={page.slug} projectId={page.project_id} readOnly={!canEdit} />
           </div>
         </div>
 
@@ -568,6 +604,7 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
       <VersionHistoryDialog
         pageId={page.id}
         isOpen={historyOpen}
+        canRestore={canEdit}
         onClose={() => setHistoryOpen(false)}
         onRestored={adoptServerPage}
       />

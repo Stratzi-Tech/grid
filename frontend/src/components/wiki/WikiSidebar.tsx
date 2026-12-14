@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BookOpen, ChevronDown, ChevronRight, Clock, FileText, Plus, Search, Star } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Clock, Eye, FileText, LockKeyhole, Plus, Search, Star } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { ButtonCore } from '../ui';
 import { useWiki } from './WikiContext';
@@ -107,6 +107,12 @@ export function WikiSidebar({ activeId, onCreate }: WikiSidebarProps) {
         >
           <FileText size={15} color={selected ? tokens.colors.primary[600] : tokens.colors.neutral[600]} style={{ flexShrink: 0 }} />
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{page.title}</span>
+          {page.visibility === 'private' && (
+            <LockKeyhole size={12} aria-label="Only you can see this page" color={tokens.colors.neutral[500]} style={{ flexShrink: 0 }} />
+          )}
+          {page.visibility === 'everyone_view' && (
+            <Eye size={12} aria-label={page.can_edit ? 'Others can only view' : 'View only'} color={tokens.colors.neutral[500]} style={{ flexShrink: 0 }} />
+          )}
         </Link>
         <button
           type="button"
