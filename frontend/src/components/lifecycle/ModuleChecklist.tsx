@@ -130,7 +130,9 @@ export function ModuleChecklist({ modules, members, saving, onAdd, onChange, onR
             </p>
           </div>
         ) : (
-          <div className="lc-rows" style={{ marginBottom: space(2) }}>
+          // lc-scroll caps the list's height, like the Activity card beside it, so a long
+          // module list scrolls inside the card instead of stretching the whole page.
+          <div className="lc-rows lc-scroll" style={{ marginBottom: space(2) }}>
             {modules.map((module) => (
               <div
                 key={module.id}

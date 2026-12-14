@@ -4,8 +4,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import type { LifecycleStage, StagePatch } from '@/lib/api/lifecycle';
 import { AssigneePicker, type MemberOption } from './AssigneePicker';
-import { StateChip } from './JourneyTrack';
-import { C, RADIUS, STATE_STYLE, dayCount, space } from './tokens';
+import { C, RADIUS, STATE_ORDER, STATE_STYLE, dayCount, space } from './tokens';
 
 export type { MemberOption };
 
@@ -45,32 +44,28 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
 
         <div>
           <span style={FIELD_LABEL}>Where it stands</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: space(1.5), flexWrap: 'wrap' }}>
-            <StateChip state={stage.state} />
-            <span style={{ fontSize: 13, color: C.textSubtle, fontVariantNumeric: 'tabular-nums' }}>
-              {stage.modules_total === 0
-                ? 'No modules in this stage'
-                : `${stage.modules_done}/${stage.modules_total} modules done`}
-            </span>
-          </div>
-          <p style={{ margin: `${space(1)}px 0`, fontSize: 12, color: C.textMuted, lineHeight: 1.5 }}>
-            {manual
-              ? 'Set by hand. Release it to let its modules decide again.'
-              : 'Starts when its first module starts, and finishes when every module is done.'}
-          </p>
-          <div className="lc-states" role="group" aria-label={`Flag ${stage.name}`}>
-            {(['blocked', 'skipped'] as const).map((state) => {
+          <div className="lc-states" role="group" aria-label={`Stage of ${stage.name}`}>
+            {STATE_ORDER.map((state) => {
               const style = STATE_STYLE[state];
               const active = stage.state === state;
+              // Only blocked and skipped are a person's call; the rest follow the modules.
+              const byHand = state === 'blocked' || state === 'skipped';
               return (
                 <button
                   key={state}
                   type="button"
-                  className="lc-state-opt"
+                  className={`lc-state-opt${byHand ? '' : ' lc-state-opt--locked'}`}
                   aria-pressed={active}
-                  disabled={saving}
-                  title={active ? `Release ${stage.name} from ${style.label.toLowerCase()}` : `Mark ${stage.name} ${style.label.toLowerCase()}`}
-                  onClick={() => onChange({ state: active ? 'not_started' : state })}
+                  aria-disabled={!byHand || undefined}
+                  disabled={saving && byHand}
+                  title={
+                    !byHand
+                      ? 'Follows the modules in this stage'
+                      : active
+                        ? `Release ${stage.name} from ${style.label.toLowerCase()}`
+                        : `Mark ${stage.name} ${style.label.toLowerCase()}`
+                  }
+                  onClick={() => byHand && onChange({ state: active ? 'not_started' : state })}
                 >
                   <span className="lc-state-swatch" style={{ background: style.dot }} aria-hidden />
                   {style.label}
@@ -78,6 +73,12 @@ export function StageDetail({ stage, members, saving, onChange }: Props) {
               );
             })}
           </div>
+          <p style={{ margin: `${space(1)}px 0 0`, fontSize: 12, color: C.textMuted, lineHeight: 1.5 }}>
+            {manual
+              ? 'Set by hand. Click it again to let the modules decide.'
+              : 'You can only set Blocked or Skipped. The other statuses follow the modules'}
+            {!manual && stage.modules_total > 0 ? ` (${stage.modules_done}/${stage.modules_total} done).` : !manual ? '.' : ''}
+          </p>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: space(2) }}>
