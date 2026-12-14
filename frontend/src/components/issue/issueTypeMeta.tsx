@@ -30,6 +30,45 @@ export const ISSUE_TYPE_ICON: Record<string, LucideIcon> = {
   subtask: ListTree,
 };
 
+/** Fill colour of an issue type's badge, shared by board cards and the ticket modal. */
+export const ISSUE_TYPE_COLOR: Record<string, string> = {
+  task: '#0052CC',
+  bug: '#E34935',
+  story: '#00875A',
+  epic: '#6554C0',
+};
+export const ISSUE_TYPE_FALLBACK_COLOR = '#8993A4';
+
+export function issueTypeColor(type?: string | null): string {
+  return (type && ISSUE_TYPE_COLOR[type]) || ISSUE_TYPE_FALLBACK_COLOR;
+}
+
+/** The coloured letter tile (T / B / S / E) used for an issue type on cards and in the ticket modal. */
+export function IssueTypeTile({ type, size = 16 }: { type?: string | null; size?: number }) {
+  const letter = type && ISSUE_TYPE_COLOR[type] ? type[0].toUpperCase() : '?';
+  return (
+    <span
+      aria-hidden
+      style={{
+        width: size,
+        height: size,
+        flex: 'none',
+        borderRadius: 3,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: issueTypeColor(type),
+        color: '#FFFFFF',
+        fontSize: 'var(--text-caption)',
+        fontWeight: 600,
+        lineHeight: 1,
+      }}
+    >
+      {letter}
+    </span>
+  );
+}
+
 export const ISSUE_TYPE_LABEL: Record<string, string> = {
   epic: 'Epic',
   story: 'Story',

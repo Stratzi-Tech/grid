@@ -8,6 +8,8 @@ import CreateIssueModal from '../../../../../components/CreateIssueModal';
 import TicketDetailModal from '../../../../../components/TicketDetailModal';
 import { BoardToolbar } from '../../../../../components/board/BoardToolbar';
 import { BoardColumn } from '../../../../../components/board/BoardColumn';
+import type { InlineCreatePresets } from '../../../../../components/board/InlineCreateIssue';
+import { PRIORITIES, type Priority } from '../../../../../lib/priority';
 import { BulkActionBar } from '../../../../../components/board/BulkActionBar';
 import DoneEvidenceModal from '../../../../../components/DoneEvidenceModal';
 import { DEFAULT_BOARD_FILTERS } from '../../../../../lib/boardFilters';
@@ -50,6 +52,15 @@ function FilterDrawer({ mobile, onClose, children }: { mobile: boolean; onClose:
       </aside>
     </div>
   );
+}
+
+/** What a column stands for, carried into issues created inline in it. */
+function inlinePresetsFor(groupBy: string, columnKey: string): InlineCreatePresets | undefined {
+  const asId = Number(columnKey);
+  if (groupBy === 'assignee' && Number.isFinite(asId)) return { assigneeId: asId };
+  if (groupBy === 'epic' && Number.isFinite(asId)) return { epicId: asId };
+  if (groupBy === 'priority' && (PRIORITIES as readonly string[]).includes(columnKey)) return { priority: columnKey as Priority };
+  return undefined;
 }
 
 export default function BoardPage() {
@@ -332,6 +343,13 @@ export default function BoardPage() {
                   } else {
                     b.handleAddIssue(b.statuses[0]?.id || 0);
                   }
+                }}
+                inlineCreate={{
+                  projectId: b.projectId,
+                  statusId: b.groupBy === 'none' ? Number(column.id) : (b.statuses[0]?.id || 0),
+                  members: b.members,
+                  presets: inlinePresetsFor(b.groupBy, colKey),
+                  onCreated: b.handleIssueCreated,
                 }}
                 onIssueClick={b.openTicket}
                 onDragStart={b.handleDragStart}

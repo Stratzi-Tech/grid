@@ -8,6 +8,7 @@ import { PRIORITIES, priorityColor, priorityLabel, type Priority } from '../../l
 import { Ticket } from '../../lib/api/tickets';
 import { WorkflowStatus } from '../../lib/api/settings';
 import { EpicListItem } from '../../lib/api/epics';
+import { IssueTypePicker, SWITCHABLE_TYPES, type SwitchableType } from './IssueTypePicker';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -54,6 +55,7 @@ interface StickyHeaderProps {
   moreMenuRef: React.RefObject<HTMLDivElement | null>;
   handleStatusChange: (newStatusId: number) => void;
   handlePriorityChange: (newPriority: Priority) => void;
+  handleTypeChange: (newType: SwitchableType) => void;
   handleSave: () => void;
   handleToggleArchive: () => void;
   openDeleteConfirm: () => void;
@@ -73,7 +75,7 @@ export function StickyHeader({
   statusMenuPos, setStatusMenuPos, priorityMenuPos, setPriorityMenuPos,
   statusButtonRef, statusDropdownRef, statusMenuRef,
   priorityButtonRef, priorityDropdownRef, priorityMenuRef, moreMenuRef,
-  handleStatusChange, handlePriorityChange, handleSave, handleToggleArchive,
+  handleStatusChange, handlePriorityChange, handleTypeChange, handleSave, handleToggleArchive,
   openDeleteConfirm, handleNavigateToIssue, loadTicketData,
 }: StickyHeaderProps) {
   const toast = useToast();
@@ -102,23 +104,12 @@ export function StickyHeader({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, overflow: 'hidden' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {/* Issue Type Badge */}
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        backgroundColor: ticket.status_color ? `${ticket.status_color}20` : tokens.colors.info[100],
-                        color: ticket.status_color ?? tokens.colors.info[600],
-                        fontSize: 'var(--text-caption)',
-                        fontWeight: 600,
-                        letterSpacing: '0.04em',
-                        textTransform: 'uppercase',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {ticket.type ?? 'task'}
-                    </span>
+                    <IssueTypePicker
+                      type={ticket.type ?? 'task'}
+                      editable={(isAdmin || isMember) && (SWITCHABLE_TYPES as readonly string[]).includes(ticket.type ?? 'task')}
+                      saving={saving}
+                      onChange={handleTypeChange}
+                    />
 
                     {/* Issue Key */}
                     <span

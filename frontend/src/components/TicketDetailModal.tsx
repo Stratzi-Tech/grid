@@ -96,6 +96,7 @@ export default function TicketDetailModal({
     handleLogWork,
     handleNavigateToIssue,
     handlePriorityChange,
+    handleTypeChange,
     handleRemoveLink,
     handleSave,
     handleStatusChange,
@@ -317,6 +318,7 @@ export default function TicketDetailModal({
                 moreMenuRef={moreMenuRef}
                 handleStatusChange={handleStatusChange}
                 handlePriorityChange={handlePriorityChange}
+                handleTypeChange={handleTypeChange}
                 handleSave={handleSave}
                 handleToggleArchive={handleToggleArchive}
                 openDeleteConfirm={openDeleteConfirm}

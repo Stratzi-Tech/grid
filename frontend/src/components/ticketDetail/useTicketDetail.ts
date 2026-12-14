@@ -508,6 +508,23 @@ export function useTicketDetail({
 
   // Priority changes save immediately (inline edit) rather than waiting for the
   // main Save button — this is the field users most often expect to "just stick".
+  /** Switch between Story / Task / Bug. Optimistic; reverts if the save fails (the API layer toasts why). */
+  const handleTypeChange = async (newType: 'story' | 'task' | 'bug') => {
+    if (!ticket || (!isAdmin && !isMember) || newType === ticket.type) return;
+    const previousType = ticket.type;
+    setTicket((prev) => (prev ? { ...prev, type: newType } : prev));
+    try {
+      setSaving(true);
+      await ticketsAPI.updateTicket(projectId, ticketId, { type: newType });
+      if (onTicketUpdated) onTicketUpdated();
+    } catch (err) {
+      console.error('Failed to update issue type:', err);
+      setTicket((prev) => (prev ? { ...prev, type: previousType } : prev));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handlePriorityChange = async (newPriority: Priority) => {
     if (!ticket || (!isAdmin && !isMember)) return;
 
@@ -999,6 +1016,7 @@ export function useTicketDetail({
     handleLogWork,
     handleNavigateToIssue,
     handlePriorityChange,
+    handleTypeChange,
     handleRemoveLink,
     handleSave,
     handleStatusChange,

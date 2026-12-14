@@ -4,14 +4,24 @@ import React from 'react';
 import { Plus, Package, ChevronDown, ChevronRight } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { IssueCard, IssueCardData, IssueCardActions } from './IssueCard';
+import { InlineCreateIssue, InlineCreateIssueHandle, InlineCreatePresets } from './InlineCreateIssue';
+import type { ProjectMember } from '../../lib/api/settings';
 
 interface BoardColumnProps {
   id: number | string;
   name: string;
   color?: string;
   issues: IssueCardData[];
-  /** Opens the create-issue modal, pre-set to this column. */
+  /** Opens the create-issue modal, pre-set to this column. Unused when `inlineCreate` is set. */
   onAddIssue: () => void;
+  /** When set, the column creates Tasks inline at its bottom instead of opening the modal. */
+  inlineCreate?: {
+    projectId: number;
+    statusId: number;
+    members: ProjectMember[];
+    presets?: InlineCreatePresets;
+    onCreated: () => void | Promise<void>;
+  };
   onIssueClick: (issueId: number) => void;
   onDragStart: (e: React.DragEvent, issue: IssueCardData) => void;
   onDragEnd: () => void;
@@ -50,6 +60,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
   color = '#42526E',
   issues,
   onAddIssue,
+  inlineCreate,
   onIssueClick,
   onDragStart,
   onDragEnd,
@@ -70,6 +81,18 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
   loadingMore = false,
 }) => {
   const [isHovered, setIsHovered] = React.useState(false);
+  const inlineRef = React.useRef<InlineCreateIssueHandle>(null);
+  const addIssue = inlineCreate ? () => inlineRef.current?.open() : onAddIssue;
+  const inlineForm = inlineCreate && (
+    <InlineCreateIssue
+      ref={inlineRef}
+      projectId={inlineCreate.projectId}
+      statusId={inlineCreate.statusId}
+      members={inlineCreate.members}
+      presets={inlineCreate.presets}
+      onCreated={inlineCreate.onCreated}
+    />
+  );
   const shownCount = totalCount ?? issues.length;
   const hiddenCount = Math.max(0, shownCount - issues.length);
 
@@ -265,7 +288,8 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           {/* Add issue button */}
           <button
-            onClick={onAddIssue}
+            onClick={addIssue}
+            aria-label="Add issue"
             style={{
               background: 'transparent',
               border: 'none',
@@ -384,7 +408,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
             >
               No issues yet
             </p>
-            <button
+            {!inlineCreate && <button
               onClick={onAddIssue}
               style={{
                 background: 'transparent',
@@ -410,9 +434,12 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
             >
               <Plus size={14} />
               Create issue
-            </button>
+            </button>}
           </div>
         )}
+
+        {/* Inline create: scrolls with the cards, right under the last one. */}
+        {inlineForm}
 
         {/* Drop zone indicator */}
         {isDraggingOver && (
@@ -437,7 +464,7 @@ export const BoardColumn: React.FC<BoardColumnProps> = ({
 
       {/* Create issue footer: always visible, flush with the column's bottom edge.
           Sits outside the scroll area, so cards scroll above it. */}
-      {issues.length > 0 && (
+      {!inlineCreate && issues.length > 0 && (
         <button
           onClick={onAddIssue}
           style={{

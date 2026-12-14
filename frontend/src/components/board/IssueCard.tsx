@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
 import { priorityColor, type Priority } from '../../lib/priority';
+import { IssueTypeTile } from '../issue/issueTypeMeta';
 
 export interface IssueCardData {
   id: number;
@@ -71,54 +72,6 @@ interface IssueCardProps {
   /** Handlers for the "..." menu. Omit an action to hide that item. */
   actions?: Omit<IssueCardActions, 'onOpen'>;
 }
-
-// Type icons
-const TypeIcon: React.FC<{ type: string }> = ({ type }) => {
-  const iconStyle = {
-    width: 16,
-    height: 16,
-    borderRadius: '3px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: 'var(--text-caption)',
-    fontWeight: 600,
-    fontFamily: tokens.fontFamily.sans,
-  };
-
-  switch (type) {
-    case 'task':
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#0052CC', color: '#fff' }}>
-          T
-        </div>
-      );
-    case 'bug':
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#E34935', color: '#fff' }}>
-          B
-        </div>
-      );
-    case 'story':
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#00875A', color: '#fff' }}>
-          S
-        </div>
-      );
-    case 'epic':
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#6554C0', color: '#fff' }}>
-          E
-        </div>
-      );
-    default:
-      return (
-        <div style={{ ...iconStyle, backgroundColor: '#8993A4', color: '#fff' }}>
-          ?
-        </div>
-      );
-  }
-};
 
 // Priority indicator
 const PriorityIndicator: React.FC<{ priority?: string }> = ({ priority }) => {
@@ -346,7 +299,7 @@ export const IssueCard: React.FC<IssueCardProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <TypeIcon type={issue.type} />
+          <IssueTypeTile type={issue.type} />
           <span
             style={{
               fontSize: 'var(--text-caption)',
