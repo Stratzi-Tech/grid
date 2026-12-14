@@ -9,6 +9,7 @@ import { priorityColor, priorityLabel, PRIORITIES, type Priority } from '../../l
 import { todayLocal } from '../../lib/date';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { API_BASE_URL } from '../../lib/api/client';
+import { splitAttachments } from '../../lib/attachments';
 import { hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
 import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
 import TicketComments from '../TicketComments';
@@ -770,10 +771,20 @@ export function useTicketDetail({
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = e.target.files;
-    if (!selectedFiles || selectedFiles.length === 0 || (!isAdmin && !isMember)) return;
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';  // picking the same file again still uploads it
+    await uploadAttachments(selected);
+  };
 
-    const attachments: FileAttachment[] = Array.from(selectedFiles).map((file) => ({
+  /** Attach files to the ticket: from the file picker or dropped anywhere on the ticket. */
+  const uploadAttachments = async (picked: File[]) => {
+    if (!picked.length || (!isAdmin && !isMember)) return;
+    // Checked here first so a wrong file says why at once; the server checks the same rules.
+    const { accepted: selectedFiles, problem } = splitAttachments(picked);
+    if (problem) toast.error(problem);
+    if (!selectedFiles.length) return;
+
+    const attachments: FileAttachment[] = selectedFiles.map((file) => ({
       file,
       id: Math.random().toString(36).substring(7),
       preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
@@ -1026,6 +1037,7 @@ export function useTicketDetail({
     handleDelete,
     handleDeleteFile,
     handleFileSelect,
+    uploadAttachments,
     handleLinkSearch,
     handleLogWork,
     handleNavigateToIssue,

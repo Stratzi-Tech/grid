@@ -16,6 +16,21 @@ async function sourceFile(source: string): Promise<File> {
   return new File([blob], `screenshot-${Date.now()}.${extension}`, { type: blob.type });
 }
 
+/** Set on a drop whose images went into the text, so the ticket's own drop handler attaches only the rest. */
+export const IMAGES_INLINED = 'gridImagesInlined';
+
+/** Images dropped on the text go in where they were dropped, like a pasted screenshot. Other files are left to the ticket. */
+export function dropInlineImages(editor: Editor, event: DragEvent, upload: InlineImageUpload, onError: (message: string) => void): boolean {
+  const files = Array.from(event.dataTransfer?.files || []).filter(file => file.type.startsWith('image/') && file.type !== 'image/svg+xml');
+  if (!files.length) return false;
+  event.preventDefault();
+  const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
+  if (at) editor.commands.setTextSelection(at.pos);
+  (event as DragEvent & Record<string, unknown>)[IMAGES_INLINED] = true;
+  insertInlineImages(editor, files, '', upload, onError);
+  return true;
+}
+
 /** Insert at the cursor first, then replace each placeholder with its stored attachment URL. */
 export function pasteInlineImages(editor: Editor, event: ClipboardEvent, upload: InlineImageUpload, onError: (message: string) => void): boolean {
   const clipboard = event.clipboardData;
@@ -24,6 +39,11 @@ export function pasteInlineImages(editor: Editor, event: ClipboardEvent, upload:
   const html = clipboard.getData('text/html');
   if (!files.length && !/<img\b/i.test(html)) return false;
   event.preventDefault(); event.stopPropagation();
+  insertInlineImages(editor, files, html, upload, onError);
+  return true;
+}
+
+function insertInlineImages(editor: Editor, files: File[], html: string, upload: InlineImageUpload, onError: (message: string) => void) {
   const document = new DOMParser().parseFromString(html || '<p></p>', 'text/html');
   const nodes = Array.from(document.querySelectorAll('img'));
   if (!nodes.length) files.forEach(() => document.body.append(document.createElement('img')));
@@ -68,7 +88,6 @@ export function pasteInlineImages(editor: Editor, event: ClipboardEvent, upload:
       }
     } finally { if (task.preview) URL.revokeObjectURL(task.preview); }
   });
-  return true;
 }
 
 export function hasPendingImages(html: string): boolean {

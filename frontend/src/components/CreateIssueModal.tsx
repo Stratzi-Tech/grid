@@ -16,6 +16,7 @@ import { DescriptionField } from './createIssue/DescriptionField';
 import { SprintField } from './createIssue/SprintField';
 import { RelatedTicketField } from './createIssue/RelatedTicketField';
 import { FileAttachmentsField } from './createIssue/FileAttachmentsField';
+import { FileDropOverlay, useFileDrop } from './files/FileDrop';
 import { DateRangeRow } from './createIssue/DateRangeRow';
 import { ProjectTile } from './createIssue/ProjectTile';
 import s from './createIssue/CreateIssueModal.module.css';
@@ -49,7 +50,6 @@ export default function CreateIssueModal({
   const keepEditing = useRef<HTMLButtonElement>(null);
   const {
     hasDraftChanges,
-    acceptAttachments,
     addInlineImage,
     pendingTicket,
     activeProjectId,
@@ -106,6 +106,7 @@ export default function CreateIssueModal({
     setDueDate,
     setEpicId,
     setFiles,
+    addFiles,
     setParentId,
     setParentSearch,
     setPriority,
@@ -156,6 +157,9 @@ export default function CreateIssueModal({
     defaultSprintId,
     cloneData,
   });
+  // Files dropped anywhere on the form are queued as attachments (images dropped on the
+  // description go into its text instead).
+  const fileDrop = useFileDrop(addFiles, { enabled: !isSubmitting });
 
 
   closeRequestRef.current = () => {
@@ -209,8 +213,10 @@ export default function CreateIssueModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-issue-heading"
-        style={{ fontFamily: tokens.fontFamily.sans }}
+        style={{ fontFamily: tokens.fontFamily.sans, position: 'relative' }}
+        {...fileDrop.handlers}
       >
+        {fileDrop.dragging && <FileDropOverlay title="Drop to attach to this ticket" />}
         <header className={s.header}>
           <div className={s.headingGroup}>
             <span className={s.headerIcon}>
@@ -306,9 +312,7 @@ export default function CreateIssueModal({
             <FileAttachmentsField
               description={description}
               files={listedFiles}
-              setFiles={setFiles}
               fileInputRef={fileInputRef}
-              acceptAttachments={acceptAttachments}
               handleFileSelect={handleFileSelect}
               removeFile={removeFile}
               getFileIcon={getFileIcon}

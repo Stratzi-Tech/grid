@@ -28,7 +28,7 @@ import { ColorPreview, colorPreviewKey, ColorPreviewState } from './colorPreview
 import { ColorPicker } from './ColorPicker';
 import { ImagePreview } from './ImagePreview';
 import { EmbeddedImage } from './EmbeddedImage';
-import { pasteInlineImages, type InlineImageUpload } from './imagePaste';
+import { dropInlineImages, pasteInlineImages, type InlineImageUpload } from './imagePaste';
 import './rich-editor.css';
 
 export interface OutlineItem {
@@ -303,6 +303,13 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         if (!isHtml || !upload || !current) return false;
         setImagePasteError('');
         return pasteInlineImages(current, event, upload, setImagePasteError);
+      },
+      handleDrop: (_view, event) => {
+        const upload = imagePasteRef.current;
+        const current = pasteEditorRef.current;
+        if (!isHtml || !upload || !current) return false;
+        setImagePasteError('');
+        return dropInlineImages(current, event, upload, setImagePasteError);
       },
       // While editable, a plain click on a link places the cursor in it; Ctrl (Cmd on a Mac)
       // + click opens it, as in Google Docs. The hover card also offers Open. Read-only, a plain

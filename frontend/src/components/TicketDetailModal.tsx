@@ -50,6 +50,7 @@ import { DescriptionSection } from './ticketDetail/DescriptionSection';
 import { AttachmentsSection } from './ticketDetail/AttachmentsSection';
 import { DetailsRail } from './ticketDetail/DetailsRail';
 import { StickyHeader } from './ticketDetail/StickyHeader';
+import { FileDropOverlay, useFileDrop } from './files/FileDrop';
 import { IssueLinksSection } from './ticketDetail/IssueLinksSection';
 import { useTicketDetail } from './ticketDetail/useTicketDetail';
 
@@ -90,6 +91,7 @@ export default function TicketDetailModal({
     handleDelete,
     handleDeleteFile,
     handleFileSelect,
+    uploadAttachments,
     handleLinkSearch,
     handleLogWork,
     handleNavigateToIssue,
@@ -177,8 +179,13 @@ export default function TicketDetailModal({
     uploadingScreenshot,
     user,
   } = useTicketDetail({ isOpen, onClose, projectId, ticketId, onTicketUpdated, nestingLevel });
+  // Files dragged from the desktop onto any part of the ticket get attached to it; images
+  // dropped on the description go into the text instead.
+  const canAttach = isAdmin || isMember;
+  const fileDrop = useFileDrop(files => { void uploadAttachments(files); }, { enabled: canAttach });
 
   if (!isOpen) return null;
+
 
   return (
     <>
@@ -241,7 +248,9 @@ export default function TicketDetailModal({
           flexDirection: 'column',
         }}
         onClick={(e) => e.stopPropagation()}
+        {...(ticket ? fileDrop.handlers : {})}
       >
+        {fileDrop.dragging && ticket && <FileDropOverlay title={`Drop to attach to ${ticket.key}`} disabledTitle="You can’t add files to this ticket" enabled={canAttach} />}
         {loading || authLoading ? (
           <div style={{ padding: 48, textAlign: 'center', color: tokens.colors.neutral[500] }}>
             Loading ticket details...

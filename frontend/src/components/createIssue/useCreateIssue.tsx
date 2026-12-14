@@ -25,6 +25,7 @@ import { useProjectContext } from '../../hooks/useProjectContext';
 import { useToast } from '../ui';
 import { CloneTicketData, FileAttachment, Priority, PriorityValue } from './types';
 import { ISSUE_TYPES, DISCIPLINE_OPTIONS, PRIORITIES, PARENT_RESULT_LIMIT, PARENT_TYPES, MAX_ATTACHMENT_BYTES } from './constants';
+import { splitAttachments } from '../../lib/attachments';
 import { LabelsField } from './LabelsField';
 import { PriorityAssigneeRow } from './PriorityAssigneeRow';
 import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
@@ -67,20 +68,11 @@ export function useCreateIssue({
   // Attachments are capped at 10MB per file, matching the hint shown in the
   // upload area. Accepts images + PDFs under the cap; anything oversized is
   // dropped with a toast so the user is not left wondering why it vanished.
+  // The same types and size the ticket accepts once created; files that don't fit are named, never dropped silently.
   const acceptAttachments = (incoming: File[]): File[] => {
-    const typeOk = incoming.filter(
-      (f) => f.type.startsWith('image/') || f.type === 'application/pdf' || f.type === 'text/html' || /\.html?$/i.test(f.name),
-    );
-    const underCap = typeOk.filter((f) => f.size <= MAX_ATTACHMENT_BYTES);
-    const tooBig = typeOk.length - underCap.length;
-    if (tooBig > 0) {
-      toast.error(
-        tooBig === 1
-          ? 'That file is larger than 10MB and was skipped.'
-          : `${tooBig} files are larger than 10MB and were skipped.`,
-      );
-    }
-    return underCap;
+    const { accepted, problem } = splitAttachments(incoming);
+    if (problem) toast.error(problem);
+    return accepted;
   };
   // cloneData is an object prop with a fresh identity on every parent render, so effects
   // depend on this primitive instead - otherwise they'd re-run and re-stomp the defaults.
@@ -546,7 +538,15 @@ export function useCreateIssue({
   }, [showTypeDropdown, showPriorityDropdown, showAssigneeDropdown, showEpicDropdown, showSprintDropdown, showParentDropdown, showRelatedDropdown, showLabelsDropdown]);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(e.target.files || []);
+    addFiles(Array.from(e.target.files || []));
+    // Reset input
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  /** Queue files to attach when the ticket is created: picked, or dropped anywhere on the form. */
+  const addFiles = (selectedFiles: File[]) => {
     const validFiles = acceptAttachments(selectedFiles);
 
     const newFiles: FileAttachment[] = validFiles.map(file => {
@@ -566,11 +566,6 @@ export function useCreateIssue({
     });
 
     setFiles(prev => [...prev, ...newFiles]);
-    
-    // Reset input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   };
 
   const removeFile = (id: string) => {
@@ -892,6 +887,7 @@ export function useCreateIssue({
     filteredMembers,
     getFileIcon,
     handleFileSelect,
+    addFiles,
     handleProjectChange,
     handleSubmit,
     isSubmitting,

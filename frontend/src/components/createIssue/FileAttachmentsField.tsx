@@ -5,30 +5,26 @@ import s from './CreateIssueFields.module.css';
 import compact from './AttachmentList.module.css';
 import { standaloneAttachments } from '../editor/imagePaste';
 import { ImagePreview } from '../editor/ImagePreview';
+import { ATTACHMENT_ACCEPT, ATTACHMENT_RULES } from '../../lib/attachments';
 
 interface FileAttachmentsFieldProps {
   files: FileAttachment[];
   description: string;
-  setFiles: React.Dispatch<React.SetStateAction<FileAttachment[]>>;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
-  acceptAttachments: (incoming: File[]) => File[];
   handleFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   removeFile: (id: string) => void;
   getFileIcon: (file: File | Blob) => React.ReactNode;
 }
 
-/** File-attachment upload area with drag/drop, paste and the pending-file list. */
+/** File-attachment picker and the pending-file list. Dropping works anywhere on the form (CreateIssueModal). */
 export function FileAttachmentsField({
   files,
   description,
-  setFiles,
   fileInputRef,
-  acceptAttachments,
   handleFileSelect,
   removeFile,
   getFileIcon,
 }: FileAttachmentsFieldProps) {
-  const [dragging, setDragging] = React.useState(false);
   const [previewing, setPreviewing] = React.useState<FileAttachment | null>(null);
   const fileName = (attachment: FileAttachment) =>
     attachment.name || (attachment.file as File).name || 'Attachment';
@@ -40,55 +36,25 @@ export function FileAttachmentsField({
           Attachments{' '}
           {listedFiles.length > 0 && <span className={s.count}>{listedFiles.length}</span>}
         </span>
-        <span className={s.hint}>Images, PDFs & HTML · Up to 10 MB each</span>
+        <span className={s.hint}>{ATTACHMENT_RULES}</span>
       </div>
       <button
         type="button"
-        className={`${compact.addFiles} ${dragging ? compact.dragging : ''}`}
+        className={compact.addFiles}
         onClick={() => fileInputRef.current?.click()}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          const validFiles = acceptAttachments(
-            Array.from(event.dataTransfer.files),
-          );
-          const added: FileAttachment[] = validFiles.map((file) => {
-            const id = `${Date.now()}-${Math.random()}`;
-            const attachment: FileAttachment = { file, id, name: file.name };
-            if (file.type.startsWith('image/')) {
-              const reader = new FileReader();
-              reader.onload = (event) =>
-                setFiles((previous) =>
-                  previous.map((value) =>
-                    value.id === id
-                      ? { ...value, preview: event.target?.result as string }
-                      : value,
-                  ),
-                );
-              reader.readAsDataURL(file);
-            }
-            return attachment;
-          });
-          setFiles((previous) => [...previous, ...added]);
-        }}
       >
         <Upload size={14} />
         <span>Add files</span>
-        <span className={compact.dropHint}>or drop here</span>
+        <span className={compact.dropHint}>or drop anywhere on this form</span>
       </button>
       <input
         ref={fileInputRef}
         type="file"
         multiple
-        accept="image/*,.pdf,.html,.htm"
+        accept={ATTACHMENT_ACCEPT}
         onChange={handleFileSelect}
         style={{ display: 'none' }}
-        aria-label="Attach screenshots or PDFs"
+        aria-label="Attach files"
       />
       {listedFiles.length > 0 && (
         <div className={compact.list}>
