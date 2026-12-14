@@ -40,7 +40,7 @@ export const panelsCss = `
       .lc-state-opt:focus-visible { outline: none; box-shadow: 0 0 0 2px ${C.focus}; }
       .lc-state-opt:disabled { cursor: not-allowed; opacity: 0.6; }
       .lc-state-opt[aria-pressed="true"] { background: ${C.surface}; color: ${C.text}; box-shadow: 0 1px 2px rgba(9, 30, 66, 0.16); }
-      .lc-state-opt--locked { cursor: default; }
+      .lc-state-opt--locked { cursor: not-allowed; }
       .lc-state-opt--locked:not([aria-pressed="true"]) { opacity: 0.5; }
       .lc-state-opt--locked:hover:not(:disabled) { background: transparent; color: inherit; }
       .lc-state-opt--locked[aria-pressed="true"]:hover { background: ${C.surface}; }
