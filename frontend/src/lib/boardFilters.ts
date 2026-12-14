@@ -133,6 +133,28 @@ export function hasFilterParams(params: URLSearchParams): boolean {
   return BOARD_FILTER_PARAM_KEYS.some((k) => params.has(k));
 }
 
+const BOARD_FILTERS_KEY_PREFIX = 'board_filters_';
+
 export function boardFiltersStorageKey(projectId: number): string {
-  return `board_filters_${projectId}`;
+  return `${BOARD_FILTERS_KEY_PREFIX}${projectId}`;
+}
+
+/**
+ * Forget every project's remembered board filters. Called when the user moves to another
+ * project: the filters are only meant to survive moving around *within* a project (board to
+ * backlog and back). Kept across a project switch they came back much later - open project X
+ * filtered to someone, spend half an hour in Y, return to X - as a board that looked
+ * unexpectedly narrow.
+ */
+export function clearRememberedBoardFilters(): void {
+  try {
+    const stale: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(BOARD_FILTERS_KEY_PREFIX)) stale.push(key);
+    }
+    stale.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // storage blocked: nothing was remembered either
+  }
 }

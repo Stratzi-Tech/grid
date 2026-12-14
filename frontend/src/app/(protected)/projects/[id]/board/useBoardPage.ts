@@ -53,18 +53,47 @@ export function useBoardPage() {
   // Cards only carry label names; overlay the project's label colours.
   const tickets = useMemo(() => applyLabelStyles(rawTickets, labels), [rawTickets, labels]);
   const [boardSprints, setBoardSprints] = useState<Sprint[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Which project the columns/people/epics/labels/sprints, and the cards, were last loaded
+  // for. "Loading" is derived from these rather than toggled by hand, so it is true from the
+  // very first render of a new project, not one render late.
+  const [projectDataFor, setProjectDataFor] = useState<number | null>(null);
+  const [boardFor, setBoardFor] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loading = !error && (projectDataFor !== projectId || boardFor !== projectId);
 
   // Board settings
   const [boardName, setBoardName] = useState('Kanban Board');
   const [isEditingName, setIsEditingName] = useState(false);
 
   // Filters live in the URL, so a filtered board is shareable as a link and the back
-  // button works. Nothing is mirrored into React state - the query string is the truth.
+  // button works. The last-used filters of each project are also remembered in
+  // localStorage and applied when the URL carries none (coming back from another tab,
+  // or opening the project again).
+  //
+  // The filters the board uses are worked out here, once, from both: the URL if it has
+  // any filter in it, otherwise what was remembered. That has to be settled BEFORE the
+  // first fetch. Restoring afterwards (rewrite the URL, then fetch again) raced the first,
+  // unfiltered fetch, and whichever answered last won - so the toolbar showed an assignee
+  // while the board held every ticket.
+  const [remembered, setRemembered] = useState<{ projectId: number; query: string } | null>(null);
+  const rememberedReady = remembered?.projectId === projectId;
+  const rememberedQuery = rememberedReady ? remembered!.query : '';
+
+  useEffect(() => {
+    if (!projectId || isNaN(projectId)) return;
+    let query = '';
+    try {
+      query = window.localStorage.getItem(boardFiltersStorageKey(projectId)) ?? '';
+    } catch {
+      // storage blocked: start with no remembered filters
+    }
+    setRemembered({ projectId, query });
+  }, [projectId]);
+
+  const urlHasFilters = hasFilterParams(new URLSearchParams(searchParams.toString()));
   const filters = useMemo(
-    () => parseBoardFilters(new URLSearchParams(searchParams.toString())),
-    [searchParams]
+    () => parseBoardFilters(new URLSearchParams(urlHasFilters ? searchParams.toString() : rememberedQuery)),
+    [searchParams, urlHasFilters, rememberedQuery]
   );
   const {
     search: searchQuery,
@@ -106,12 +135,12 @@ export function useBoardPage() {
       const query = params.toString();
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
 
-      // Remember the last-used filters so returning with a bare URL restores them.
+      // Remember the last-used filters so returning with a bare URL restores them. Kept in
+      // state too, so a cleared filter on a bare URL is not "restored" back from stale storage.
+      const remembering = applyBoardFilters(next).toString();
+      setRemembered({ projectId, query: remembering });
       try {
-        window.localStorage.setItem(
-          boardFiltersStorageKey(projectId),
-          applyBoardFilters(next).toString()
-        );
+        window.localStorage.setItem(boardFiltersStorageKey(projectId), remembering);
       } catch {
         // ignore
       }
@@ -148,25 +177,21 @@ export function useBoardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchDraft]);
 
-  // On first load with a bare URL, restore the last-used filters for this project.
-  const didRestoreFilters = useRef(false);
+  // The board already uses the remembered filters (see above). This only makes the address
+  // bar say so too, so the link can be copied and shared. It does not change the filters,
+  // so it causes no refetch.
+  const urlSyncedFor = useRef<number | null>(null);
   useEffect(() => {
-    if (didRestoreFilters.current || !projectId || isNaN(projectId)) return;
-    didRestoreFilters.current = true;
-
-    if (hasFilterParams(new URLSearchParams(searchParams.toString()))) return; // URL wins
-
-    try {
-      const saved = window.localStorage.getItem(boardFiltersStorageKey(projectId));
-      if (!saved) return;
-      const restored = parseBoardFilters(new URLSearchParams(saved));
-      const query = applyBoardFilters(restored, new URLSearchParams(searchParams.toString())).toString();
-      if (query) router.replace(`${pathname}?${query}`, { scroll: false });
-    } catch {
-      // ignore
-    }
+    if (!rememberedReady || urlHasFilters || !rememberedQuery) return;
+    if (urlSyncedFor.current === projectId) return;
+    urlSyncedFor.current = projectId;
+    const query = applyBoardFilters(
+      parseBoardFilters(new URLSearchParams(rememberedQuery)),
+      new URLSearchParams(searchParams.toString())
+    ).toString();
+    if (query) router.replace(`${pathname}?${query}`, { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+  }, [rememberedReady, rememberedQuery, urlHasFilters, projectId]);
 
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -447,64 +472,6 @@ export function useBoardPage() {
     }
   };
 
-  // Fetch statuses, tickets, members, and epics
-  useEffect(() => {
-    if (!projectId || isNaN(projectId)) {
-      setError('Invalid project ID');
-      setLoading(false);
-      return;
-    }
-
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        // The board's cards, plus the things its columns and filter menus are
-        // built from. Only the cards depend on the filters; the rest describe the
-        // project and are re-read only when the project changes.
-        const [fetchedStatuses, board, fetchedMembers, fetchedEpics, fetchedLabels, fetchedSprints] = await Promise.all([
-          workflowAPI.getStatuses(projectId),
-          boardAPI.getBoard(projectId, boardQuery),
-          membersAPI.getMembers(projectId),
-          epicsApi.listEpics(projectId).catch(() => []),
-          labelsAPI.getLabels(projectId).catch(() => [] as Label[]),
-          sprintsAPI.getSprints(projectId).catch(() => [] as Sprint[]),
-        ]);
-
-        setStatuses(fetchedStatuses);
-        setMembers(fetchedMembers.filter((m) => m.active !== false && m.user_id !== 0));
-        setEpics(fetchedEpics);
-        setLabels(fetchedLabels);
-        setBoardSprints(fetchedSprints);
-        applyBoard(board);
-      } catch (err) {
-        console.error('Failed to fetch board data:', err);
-        setError('Failed to load board data. Please try again.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-    // showArchived is deliberately not a dep: toggling it only needs the tickets refetched,
-    // not statuses/members/epics/labels/sprints as well (see the effect below).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
-
-  // Every filter, the grouping and the archived toggle are now part of the
-  // query, so any change to them means asking the server again rather than
-  // re-filtering what is already here. The first load is handled above.
-  const didInitialLoad = useRef(false);
-  useEffect(() => {
-    if (!didInitialLoad.current) {
-      didInitialLoad.current = true;
-      return;
-    }
-    void refreshBoard();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boardQueryKey]);
-
   /** Spread a board response into the flat card list plus the per-column bookkeeping. */
   const applyBoard = React.useCallback((board: BoardData) => {
     setTickets(board.columns.flatMap((column) => column.items.map(toIssueCardData)));
@@ -512,18 +479,101 @@ export function useBoardPage() {
     setColumnCursors(Object.fromEntries(board.columns.map((c) => [c.key, c.next_cursor])));
   }, []);
 
+  // Each board request takes a number. Only the newest request's answer may be applied:
+  // answers arrive in any order, and an older one (an earlier filter, another project)
+  // landing last would otherwise put cards on the board that do not match what the
+  // toolbar says is selected.
+  const boardRequestRef = useRef(0);
+  const boardLoadedForRef = useRef<number | null>(null);
+
   /**
-   * Fetch the cards again for the current filters. Called when a filter changes
+   * Fetch the cards for the current project and filters. Called when a filter changes
    * and after anything that edits an issue: a card may have moved column, left
    * the filtered set, or changed a count.
    */
   const refreshBoard = React.useCallback(async () => {
+    if (!projectId || isNaN(projectId)) return;
+    const requestId = ++boardRequestRef.current;
     try {
-      applyBoard(await boardAPI.getBoard(projectId, boardQuery));
+      const board = await boardAPI.getBoard(projectId, boardQuery);
+      if (requestId !== boardRequestRef.current) return; // superseded: a newer request owns the board
+      applyBoard(board);
+      boardLoadedForRef.current = projectId;
+      setBoardFor(projectId);
     } catch (err) {
+      if (requestId !== boardRequestRef.current) return;
       console.error('Failed to refresh board:', err);
+      // A failed refresh keeps the cards already on screen; only a board that never loaded is an error.
+      if (boardLoadedForRef.current !== projectId) setError('Failed to load board data. Please try again.');
     }
   }, [projectId, boardQuery, applyBoard]);
+
+  // What describes the project - columns, people, epics, labels, sprints. None of it depends
+  // on the filters, so it is read once per project.
+  useEffect(() => {
+    if (!projectId || isNaN(projectId)) {
+      setError('Invalid project ID');
+      return;
+    }
+    let cancelled = false;
+    setError(null);
+    // Anything still in flight for the previous project must not land on this one.
+    boardRequestRef.current += 1;
+
+    (async () => {
+      try {
+        const [fetchedStatuses, fetchedMembers, fetchedEpics, fetchedLabels, fetchedSprints] = await Promise.all([
+          workflowAPI.getStatuses(projectId),
+          membersAPI.getMembers(projectId),
+          epicsApi.listEpics(projectId).catch(() => []),
+          labelsAPI.getLabels(projectId).catch(() => [] as Label[]),
+          sprintsAPI.getSprints(projectId).catch(() => [] as Sprint[]),
+        ]);
+        if (cancelled) return;
+        setStatuses(fetchedStatuses);
+        setMembers(fetchedMembers.filter((m) => m.active !== false && m.user_id !== 0));
+        setEpics(fetchedEpics);
+        setLabels(fetchedLabels);
+        setBoardSprints(fetchedSprints);
+        setProjectDataFor(projectId);
+      } catch (err) {
+        if (cancelled) return;
+        console.error('Failed to fetch board data:', err);
+        setError('Failed to load board data. Please try again.');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  // The cards. Every filter, the grouping and the archived toggle are part of the query, so
+  // any change to them means asking the server again. This is the ONLY place the first load
+  // and every later one happen, and it waits until the filters are settled (see the
+  // remembered-filters note above) so it never fetches with filters it is about to replace.
+  useEffect(() => {
+    if (!rememberedReady) return;
+    void refreshBoard();
+    // boardQueryKey is the change signal; refreshBoard is rebuilt whenever the query object is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, rememberedReady, boardQueryKey]);
+
+  // A filter that names something this project does not have (an assignee from another
+  // project, a deleted epic, an old shared link) can only produce a confusing board: the
+  // toolbar shows a value it has no option for. Drop it.
+  useEffect(() => {
+    if (projectDataFor !== projectId || !rememberedReady) return;
+    const invalid: Partial<BoardFilters> = {};
+    if (typeof assigneeFilter === 'number' && !members.some((m) => m.user_id === assigneeFilter)) invalid.assignee = 'all';
+    // The lists below fall back to [] when their request fails; an empty list is not proof
+    // that the filter is stale, so it is left alone.
+    if (epicFilter !== 'all' && epics.length > 0 && !epics.some((e) => e.id === epicFilter)) invalid.epic = 'all';
+    if (sprintFilter !== 'all' && boardSprints.length > 0 && !boardSprints.some((s) => s.id === sprintFilter)) invalid.sprint = 'all';
+    if (labelFilter !== 'all' && labels.length > 0 && !labels.some((l) => l.name === labelFilter)) invalid.label = 'all';
+    if (Object.keys(invalid).length > 0) writeFilters({ ...filters, ...invalid });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectDataFor, projectId, rememberedReady, assigneeFilter, epicFilter, sprintFilter, labelFilter, members, epics, boardSprints, labels]);
 
   /**
    * Re-read the project's epics so the Epic filter/group menu picks up one that was

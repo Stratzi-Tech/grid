@@ -22,7 +22,6 @@ import { todayLocal } from '../lib/date';
 import { tokens } from '../design-system/tokens';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from './ui';
-import RichTextEditor from './RichTextEditor';
 import { CloneTicketData, FileAttachment, Priority, PriorityValue } from './createIssue/types';
 import { ISSUE_TYPES, DISCIPLINE_OPTIONS, PRIORITIES, PARENT_RESULT_LIMIT, PARENT_TYPES, MAX_ATTACHMENT_BYTES } from './createIssue/constants';
 import { LabelsField } from './createIssue/LabelsField';

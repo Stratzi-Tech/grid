@@ -15,7 +15,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { workflowAPI, WorkflowStatus, membersAPI, ProjectMember, labelsAPI, Label } from '../../lib/api/settings';
 import { epicsApi, EpicListItem } from '../../lib/api/epics';
 import { sprintsAPI, Sprint } from '../../lib/api/sprints';
-import RichTextEditor from '../RichTextEditor';
+import type { DescriptionSaveState } from './DescriptionSection';
 import { ConfirmDialog, useToast } from '../ui';
 import CreateIssueModal from '../CreateIssueModal';
 import DoneEvidenceModal, { EVIDENCE_REQUIRED_STATUS_NAMES } from '../DoneEvidenceModal';
@@ -107,7 +107,6 @@ export function useTicketDetail({
   const [showEpicDropdown, setShowEpicDropdown] = useState(false);
   const [showSprintDropdown, setShowSprintDropdown] = useState(false);
   const [showCloneModal, setShowCloneModal] = useState(false);
-  const [editingDescription, setEditingDescription] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
@@ -185,10 +184,8 @@ export function useTicketDetail({
       // E to edit description
       if (e.key === 'e' && (isAdmin || isMember)) {
         e.preventDefault();
-        const descriptionField = document.querySelector('textarea[placeholder*="description"]') as HTMLTextAreaElement;
-        if (descriptionField) {
-          descriptionField.focus();
-        }
+        const descriptionField = document.querySelector('[data-ticket-description] .ProseMirror') as HTMLElement | null;
+        descriptionField?.focus();
         return;
       }
 
@@ -367,7 +364,6 @@ export function useTicketDetail({
       // Populate edit states
       setEditTitle(ticketData.title);
       setEditDescription(ticketData.description || '');
-      setEditingDescription(false);
       setEditPriority(ticketData.priority);
       setEditAssigneeId(ticketData.assignee?.id || null);
       setEditStatusId(ticketData.status_id);
@@ -417,6 +413,61 @@ export function useTicketDetail({
 
     return false;
   };
+
+  // ---- Description autosave ----------------------------------------------------------
+  // The description saves as you type (a second after you pause), like the wiki. The header's
+  // Save button is still there for every other field and also sends whatever is waiting.
+  const [descriptionSaveState, setDescriptionSaveState] = useState<DescriptionSaveState>('saved');
+  const descriptionSavingRef = useRef(false);
+  const latestRef = useRef({ ticket, editDescription });
+  latestRef.current = { ticket, editDescription };
+
+  const saveDescription = useCallback(async () => {
+    const { ticket: current, editDescription: text } = latestRef.current;
+    if (!current || descriptionSavingRef.current) return;
+    if (text === (current.description || '')) {
+      setDescriptionSaveState('saved');
+      return;
+    }
+    descriptionSavingRef.current = true;
+    setDescriptionSaveState('saving');
+    try {
+      await ticketsAPI.updateTicket(projectId, current.id, { description: text });
+      // Record it on the local copy so it no longer counts as an unsaved change. If more was
+      // typed while this was in flight, the effect below sees the difference and saves again.
+      setTicket((prev) => (prev && prev.id === current.id ? { ...prev, description: text } : prev));
+      setDescriptionSaveState('saved');
+    } catch (err) {
+      console.error('Failed to save description:', err);
+      setDescriptionSaveState('error');
+    } finally {
+      descriptionSavingRef.current = false;
+    }
+  }, [projectId]);
+
+  const ticketLoaded = !!ticket;
+  const savedDescription = ticket?.description || '';
+  const savedTicketId = ticket?.id;
+  useEffect(() => {
+    if (!ticketLoaded || (!isAdmin && !isMember)) return;
+    if (editDescription === savedDescription) {
+      setDescriptionSaveState((state) => (state === 'error' ? state : 'saved'));
+      return;
+    }
+    setDescriptionSaveState((state) => (state === 'saving' ? state : 'dirty'));
+    const timer = window.setTimeout(() => void saveDescription(), 1000);
+    return () => window.clearTimeout(timer);
+  }, [editDescription, savedDescription, savedTicketId, ticketLoaded, isAdmin, isMember, saveDescription]);
+
+  // Opening another ticket, or leaving: send what is waiting for the one being left.
+  useEffect(
+    () => () => {
+      void saveDescription();
+    },
+    [ticketId, saveDescription],
+  );
+
+  const retryDescriptionSave = useCallback(() => void saveDescription(), [saveDescription]);
 
   // Priority changes save immediately (inline edit) rather than waiting for the
   // main Save button — this is the field users most often expect to "just stick".
@@ -912,7 +963,8 @@ export function useTicketDetail({
     editSprintId,
     editStatusId,
     editTitle,
-    editingDescription,
+    descriptionSaveState,
+    retryDescriptionSave,
     epics,
     error,
     fileInputRef,
@@ -966,7 +1018,6 @@ export function useTicketDetail({
     setEditMergeRequestUrl,
     setEditSprintId,
     setEditTitle,
-    setEditingDescription,
     setLinkSearchQuery,
     setLinkSearchResults,
     setMrError,

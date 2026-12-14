@@ -1,7 +1,7 @@
 import React from 'react';
 import { X, File } from 'lucide-react';
 import { tokens } from '../../design-system/tokens';
-import RichTextEditor from '../RichTextEditor';
+import { RichEditor } from '../editor/RichEditor';
 import { FileAttachment } from './types';
 
 interface DescriptionFieldProps {
@@ -38,27 +38,18 @@ export function DescriptionField({ description, setDescription, files, removeFil
             </span>
           </label>
           <div style={{ position: 'relative' }}>
-            <RichTextEditor
-              projectId={projectId}
+            <RichEditor
+              format="html"
+              variant="compact"
+              editable
+              mentionProjectId={projectId}
+              minHeight={type === 'epic' ? 150 : 100}
               placeholder={type === 'epic'
-                ? "Describe the epic's goal, scope, and expected outcomes. Include business value and success criteria. Use @ to mention stakeholders, paste screenshots with Ctrl/Cmd+V"
-                : "Detailed description... Use @ to mention members, paste screenshots with Ctrl/Cmd+V"
+                ? "Describe the epic's goal, scope, and expected outcomes. Use @ to mention stakeholders, / for formatting, paste screenshots with Ctrl/Cmd+V"
+                : "Detailed description…  Use @ to mention members, / for formatting, paste screenshots with Ctrl/Cmd+V"
               }
               value={description}
               onChange={setDescription}
-              style={{
-                width: '100%',
-                padding: '12px 16px',
-                backgroundColor: 'white',
-                border: '1px solid rgba(0,0,0,0.1)',
-                borderRadius: 8,
-                fontSize: 16,
-                fontFamily: tokens.fontFamily.sans,
-                color: '#0a0a0a',
-                outline: 'none',
-                minHeight: type === 'epic' ? 150 : 100,
-                boxSizing: 'border-box',
-              }}
             />
           </div>
 

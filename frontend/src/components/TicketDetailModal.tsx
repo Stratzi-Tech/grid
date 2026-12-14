@@ -15,7 +15,6 @@ import { useAuth } from '../hooks/useAuth';
 import { workflowAPI, WorkflowStatus, membersAPI, ProjectMember, labelsAPI, Label } from '../lib/api/settings';
 import { epicsApi, EpicListItem } from '../lib/api/epics';
 import { sprintsAPI, Sprint } from '../lib/api/sprints';
-import RichTextEditor from './RichTextEditor';
 import { ConfirmDialog, useToast } from './ui';
 import CreateIssueModal from './CreateIssueModal';
 import DoneEvidenceModal, { EVIDENCE_REQUIRED_STATUS_NAMES } from './DoneEvidenceModal';
@@ -80,7 +79,8 @@ export default function TicketDetailModal({
     editSprintId,
     editStatusId,
     editTitle,
-    editingDescription,
+    descriptionSaveState,
+    retryDescriptionSave,
     epics,
     error,
     fileInputRef,
@@ -134,7 +134,6 @@ export default function TicketDetailModal({
     setEditMergeRequestUrl,
     setEditSprintId,
     setEditTitle,
-    setEditingDescription,
     setLinkSearchQuery,
     setLinkSearchResults,
     setMrError,
@@ -375,16 +374,15 @@ export default function TicketDetailModal({
                   handleStatusChange={handleStatusChange}
                 />
 
-                {/* Description — reads as prose until you click into it. A permanently
-                    open editor with a visible toolbar made every issue look like a form. */}
+                {/* Description — edited in place, with a formatting toolbar, and saved as you type. */}
                 <DescriptionSection
                   projectId={projectId}
+                  ticketId={ticketId}
                   editDescription={editDescription}
                   setEditDescription={setEditDescription}
-                  editingDescription={editingDescription}
-                  setEditingDescription={setEditingDescription}
-                  isAdmin={isAdmin}
-                  isMember={isMember}
+                  canEdit={isAdmin || isMember}
+                  saveState={descriptionSaveState}
+                  onRetrySave={retryDescriptionSave}
                 />
 
                 {/* Attachments */}

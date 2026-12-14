@@ -3,7 +3,7 @@ import { Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
 import { EpicWithStats } from '@/lib/api/epics';
 import { ProjectMember } from '@/lib/api/settings';
-import { sanitizeHtml } from '@/lib/sanitize';
+import { RichContent } from '../editor/RichContent';
 import { StatusVisual } from './constants';
 import { sectionLabelStyle, inputBaseStyle, handleInputFocus, handleInputBlur } from './styles';
 
@@ -144,12 +144,8 @@ export function EpicOverview({
       {epic.description && (
         <div style={{ marginBottom: 24 }}>
           <div style={sectionLabelStyle}>Description</div>
-          {/* Stored as rich-text HTML (same as ticket descriptions), so render it as
-              sanitized markup rather than dumping the raw tags as text. */}
-          <div
-            style={{ fontSize: 14, color: '#42526E', lineHeight: 1.5 }}
-            dangerouslySetInnerHTML={{ __html: sanitizeHtml(epic.description) }}
-          />
+          {/* Stored as rich-text HTML (or plain text, for older epics): RichContent draws either. */}
+          <RichContent value={epic.description} compact style={{ color: '#42526E' }} />
         </div>
       )}
 

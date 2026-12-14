@@ -1,8 +1,9 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, usePathname } from 'next/navigation';
 import { apiGet } from '../lib/api/client';
+import { clearRememberedBoardFilters } from '../lib/boardFilters';
 
 export interface ContextProject {
   id: number;
@@ -85,6 +86,17 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [storedProjectId, setStoredProjectId] = useState<number | null>(null);
 
   const urlProjectId = projectIdFromPath(pathname);
+
+  // Moving to a different project resets the remembered board filters. Done while rendering,
+  // not in an effect: effects run children first, so the board would read the old project's
+  // remembered filters before this parent got the chance to clear them. The ref guard makes
+  // it a one-off per switch, and routes with no project (dashboard) leave it untouched, so
+  // X -> dashboard -> X is not a switch but X -> dashboard -> Y is.
+  const lastUrlProjectId = useRef<number | null>(null);
+  if (urlProjectId !== null && urlProjectId !== lastUrlProjectId.current) {
+    if (lastUrlProjectId.current !== null) clearRememberedBoardFilters();
+    lastUrlProjectId.current = urlProjectId;
+  }
 
   const refresh = useCallback(async () => {
     try {

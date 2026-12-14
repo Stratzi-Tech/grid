@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
 import { subtasksAPI, SubtaskPriority } from '../../lib/api/subtasks';
-import RichTextEditor from '../RichTextEditor';
+import { RichEditor } from '../editor/RichEditor';
 import { membersAPI, ProjectMember } from '../../lib/api/settings';
 import { tokens } from '../../design-system/tokens';
 import { PRIORITY_OPTIONS } from '../../lib/priority';
@@ -240,23 +240,15 @@ export default function CreateSubtaskModal({
             >
               Description
             </label>
-            <RichTextEditor
-              projectId={projectId}
+            <RichEditor
+              format="html"
+              variant="compact"
+              editable
+              mentionProjectId={projectId}
+              minHeight={100}
               value={description}
               onChange={setDescription}
-              placeholder="Enter description (optional)... Use @ to mention team members"
-              style={{
-                width: '100%',
-                minHeight: 100,
-                padding: '10px 12px',
-                fontSize: 14,
-                border: `1px solid ${tokens.colors.neutral[300]}`,
-                borderRadius: 8,
-                outline: 'none',
-                fontFamily: tokens.fontFamily.sans,
-                color: tokens.colors.neutral[900],
-                lineHeight: '1.6',
-              }}
+              placeholder="Enter description (optional)…  Use @ to mention people, / for formatting"
             />
           </div>
 

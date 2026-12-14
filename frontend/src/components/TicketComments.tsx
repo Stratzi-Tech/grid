@@ -5,7 +5,9 @@ import { MessageSquare, Send, Edit2, Trash2, X, Check } from 'lucide-react';
 import { ticketsAPI, TicketComment } from '../lib/api/tickets';
 import { tokens } from '../design-system/tokens';
 import { useAuth } from '../hooks/useAuth';
-import MentionTextarea, { renderMentionText } from './MentionTextarea';
+import { RichEditor } from './editor/RichEditor';
+import { RichContent } from './editor/RichContent';
+import { isRichEmpty } from './editor/richText';
 import { ButtonCore } from './ui';
 
 interface TicketCommentsProps {
@@ -44,7 +46,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded }: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim() || submitting) return;
+    if (isRichEmpty(newComment) || submitting) return;
 
     try {
       setSubmitting(true);
@@ -74,7 +76,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded }: 
   };
 
   const handleSaveEdit = async (commentId: number) => {
-    if (!editContent.trim()) return;
+    if (isRichEmpty(editContent)) return;
 
     try {
       setError(null);
@@ -254,27 +256,18 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded }: 
                     {/* Comment content or edit form */}
                     {isEditing ? (
                       <div style={{ marginTop: tokens.spacing[2] }}>
-                        <MentionTextarea
-                          projectId={projectId}
+                        <RichEditor
+                          format="html"
+                          variant="compact"
+                          editable
+                          autoFocus
                           value={editContent}
                           onChange={setEditContent}
-                          style={{
-                            width: '100%',
-                            minHeight: '80px',
-                            padding: `12px ${tokens.spacing[3]}`,
-                            backgroundColor: tokens.colors.semantic.background.default,
-                            border: `1px solid ${tokens.colors.semantic.border.default}`,
-                            borderRadius: tokens.borderRadius.md,
-                            fontSize: '14px',
-                            lineHeight: '1.5',
-                            fontFamily: tokens.fontFamily.sans,
-                            color: tokens.colors.semantic.text.primary,
-                            outline: 'none',
-                            boxSizing: 'border-box',
-                            marginBottom: tokens.spacing[3],
-                          }}
+                          mentionProjectId={projectId}
+                          minHeight={80}
+                          onSubmit={() => handleSaveEdit(comment.id)}
                         />
-                        <div style={{ display: 'flex', gap: tokens.spacing[2], justifyContent: 'flex-end', paddingBottom: tokens.spacing[2] }}>
+                        <div style={{ display: 'flex', gap: tokens.spacing[2], justifyContent: 'flex-end', padding: `${tokens.spacing[3]} 0 ${tokens.spacing[2]}` }}>
                           <ButtonCore
                             onClick={handleCancelEdit}
                             variant="secondary"
@@ -285,7 +278,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded }: 
                           </ButtonCore>
                           <ButtonCore
                             onClick={() => handleSaveEdit(comment.id)}
-                            disabled={!editContent.trim()}
+                            disabled={isRichEmpty(editContent)}
                             variant="primary"
                             size="sm"
                             leftIcon={<Check size={14} />}
@@ -295,15 +288,15 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded }: 
                         </div>
                       </div>
                     ) : (
-                      <p style={{
-                        margin: 0,
-                        fontSize: tokens.typography.styles.bodyMedium.fontSize,
-                        lineHeight: tokens.typography.styles.bodyMedium.lineHeight,
-                        color: tokens.colors.semantic.text.primary,
-                        whiteSpace: 'pre-wrap',
-                      }}>
-                        {renderMentionText(comment.content)}
-                      </p>
+                      <RichContent
+                        value={comment.content}
+                        compact
+                        style={{
+                          fontSize: tokens.typography.styles.bodyMedium.fontSize,
+                          lineHeight: tokens.typography.styles.bodyMedium.lineHeight,
+                          color: tokens.colors.semantic.text.primary,
+                        }}
+                      />
                     )}
                   </div>
                 </div>
@@ -334,32 +327,22 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded }: 
             </div>
           )}
           <div style={{ flex: 1 }}>
-            <MentionTextarea
-              projectId={projectId}
+            <RichEditor
+              format="html"
+              variant="compact"
+              editable
               value={newComment}
               onChange={setNewComment}
-              placeholder="Add a comment... Use @ to mention members"
-              style={{
-                width: '100%',
-                minHeight: '80px',
-                padding: '12px 12px',
-                backgroundColor: '#f3f3f5',
-                border: '1px solid rgba(0,0,0,0)',
-                borderRadius: tokens.borderRadius.md,
-                fontSize: '14px',
-                lineHeight: '1.5',
-                fontFamily: tokens.fontFamily.sans,
-                color: tokens.colors.semantic.text.primary,
-                outline: 'none',
-                resize: 'vertical',
-                boxSizing: 'border-box',
-              }}
+              mentionProjectId={projectId}
+              minHeight={80}
+              placeholder="Add a comment…  Use @ to mention people, / for formatting. Ctrl+Enter to post"
+              onSubmit={() => void handleSubmit({ preventDefault() {} } as React.FormEvent)}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: tokens.spacing[2] }}>
               <ButtonCore
                 type="submit"
                 variant="primary"
-                disabled={!newComment.trim()}
+                disabled={isRichEmpty(newComment)}
                 loading={submitting}
                 leftIcon={<Send size={16} />}
               >

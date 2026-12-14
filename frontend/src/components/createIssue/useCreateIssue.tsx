@@ -23,7 +23,6 @@ import { tokens } from '../../design-system/tokens';
 import { useAuth } from '../../hooks/useAuth';
 import { useProjectContext } from '../../hooks/useProjectContext';
 import { useToast } from '../ui';
-import RichTextEditor from '../RichTextEditor';
 import { CloneTicketData, FileAttachment, Priority, PriorityValue } from './types';
 import { ISSUE_TYPES, DISCIPLINE_OPTIONS, PRIORITIES, PARENT_RESULT_LIMIT, PARENT_TYPES, MAX_ATTACHMENT_BYTES } from './constants';
 import { LabelsField } from './LabelsField';
@@ -572,7 +571,8 @@ export function useCreateIssue({
     setLoadingRecommendations(true);
     try {
       // Extract potential skill keywords from title and description
-      const text = `${title} ${description}`.toLowerCase();
+      // The description is HTML now; match on what a reader would see, not on tag names.
+      const text = `${title} ${description.replace(/<[^>]*>/g, ' ')}`.toLowerCase();
       const skillKeywords = [
         'react', 'vue', 'angular', 'typescript', 'javascript', 'html', 'css',
         'python', 'fastapi', 'django', 'node', 'express',

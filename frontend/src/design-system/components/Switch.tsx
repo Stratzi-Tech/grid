@@ -5,14 +5,20 @@ export interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** Names the switch for screen readers when there is no visible label beside it. */
+  ariaLabel?: string;
+  /** Hover text, e.g. why the switch is disabled. */
+  title?: string;
 }
 
-export const Switch: React.FC<SwitchProps> = ({ checked, onChange, disabled = false }) => {
+export const Switch: React.FC<SwitchProps> = ({ checked, onChange, disabled = false, ariaLabel, title }) => {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={ariaLabel}
+      title={title}
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
       style={{

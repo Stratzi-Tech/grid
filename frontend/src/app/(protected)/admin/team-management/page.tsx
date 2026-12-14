@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { X, Edit2, ToggleLeft, ToggleRight, Cloud, RefreshCw, UserPlus, Users } from 'lucide-react';
+import { X, Edit2, Cloud, RefreshCw, UserPlus, Users } from 'lucide-react';
 import { skillsAPI, EmployeeProfile } from '../../../../lib/api/skills';
 import { getAllUsers, updateUser, UserOut } from '@/lib/api/admin';
 import CreateUserModal from '@/components/CreateUserModal';
 import { tokens } from '../../../../design-system/tokens';
 import { useHasGoogleWorkspace } from '@/hooks/useCapabilities';
-import { ButtonCore } from '@/components/ui';
+import { ButtonCore, ConfirmDialog, useToast } from '@/components/ui';
+import { Switch } from '../../../../design-system/components';
+import { useAuth } from '@/hooks/useAuth';
 
 type SortMode = 'default' | 'name-asc' | 'name-desc';
 
@@ -15,11 +17,18 @@ export default function TeamManagementPage() {
   // Both Google buttons below talk to /google-sync, which 404s on an install with no
   // Workspace configured. Nothing else on this page depends on Google.
   const hasGoogleWorkspace = useHasGoogleWorkspace();
+  const toast = useToast();
+  const { user: currentUser } = useAuth();
   const [employees, setEmployees] = useState<EmployeeProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [users, setUsers] = useState<UserOut[]>([]);
   const [showCreateUser, setShowCreateUser] = useState(false);
+
+  // Deactivating someone locks them out, so it is confirmed first. `togglingEmail` is whoever's
+  // switch is mid-request, to stop a second click landing on top of the first.
+  const [pendingDeactivate, setPendingDeactivate] = useState<{ email: string; name: string } | null>(null);
+  const [togglingEmail, setTogglingEmail] = useState<string | null>(null);
 
   // Filtering + sorting
   const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null);
@@ -82,15 +91,33 @@ export default function TeamManagementPage() {
   const getUserData = (email: string): UserOut | undefined =>
     users.find(u => u.email === email);
 
-  const handleToggleUserActive = async (userEmail: string, currentStatus: boolean) => {
+  const setUserActive = async (userEmail: string, name: string, active: boolean) => {
+    setTogglingEmail(userEmail);
     try {
       const user = getUserData(userEmail);
-      if (!user) { alert('User not found. Please refresh.'); return; }
-      await updateUser(user.email, { is_active: !currentStatus });
+      if (!user) {
+        toast.error('User not found. Refresh the page and try again.');
+        return;
+      }
+      const result = await updateUser(user.email, { is_active: active });
+      if (result && result.success === false) {
+        toast.error(result.message || 'Could not update this account.');
+        return;
+      }
       setUsers(await getAllUsers());
+      toast.success(active ? `${name} can sign in again.` : `${name} was deactivated.`);
     } catch {
-      alert('Failed to update user status. Please try again.');
+      toast.error('Could not update this account. Please try again.');
+    } finally {
+      setTogglingEmail(null);
+      setPendingDeactivate(null);
     }
+  };
+
+  /** Reactivating is safe and goes straight through; deactivating asks first. */
+  const requestActiveChange = (userEmail: string, name: string, nextActive: boolean) => {
+    if (nextActive) void setUserActive(userEmail, name, true);
+    else setPendingDeactivate({ email: userEmail, name });
   };
 
   const handleUpdateProfile = async () => {
@@ -454,31 +481,23 @@ export default function TeamManagementPage() {
                       </div>
                     </div>
 
-                    {/* Active toggle */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleUserActive(employee.email, isActive);
-                      }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        padding: '4px 8px',
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: isActive ? '#10B981' : tokens.colors.semantic.text.tertiary,
-                        backgroundColor: isActive ? 'rgba(16,185,129,0.12)' : 'rgba(156,163,175,0.15)',
-                        border: 'none',
-                        borderRadius: 4,
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                        transition: 'all 0.2s',
-                      }}
+                    {/* Active switch: the same one used on the navigation settings page. The
+                        row itself opens the detail panel, so clicks here must not reach it. */}
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}
                     >
-                      {isActive ? <ToggleRight size={12} /> : <ToggleLeft size={12} />}
-                      {isActive ? 'Active' : 'Inactive'}
-                    </button>
+                      <span style={{ fontSize: 12, fontWeight: 500, minWidth: 48, textAlign: 'right', color: isActive ? tokens.colors.neutral[700] : tokens.colors.neutral[500] }}>
+                        {isActive ? 'Active' : 'Inactive'}
+                      </span>
+                      <Switch
+                        checked={isActive}
+                        ariaLabel={`${employee.name} is ${isActive ? 'active' : 'inactive'}`}
+                        title={employee.email === currentUser?.email ? 'You cannot deactivate your own account' : undefined}
+                        disabled={togglingEmail === employee.email || employee.email === currentUser?.email}
+                        onChange={(next) => requestActiveChange(employee.email, employee.name, next)}
+                      />
+                    </div>
                   </div>
                 );
               })}
@@ -608,6 +627,27 @@ export default function TeamManagementPage() {
           </div>
         </div>
       </div>
+
+      {/* Deactivation is confirmed: the person is locked out the moment it goes through, and with
+          no prompt people were switching someone off by accident and spending days finding out
+          why that person could not sign in. */}
+      <ConfirmDialog
+        isOpen={pendingDeactivate !== null}
+        title={`Deactivate ${pendingDeactivate?.name ?? 'this person'}?`}
+        confirmLabel="Deactivate"
+        destructive
+        busy={pendingDeactivate !== null && togglingEmail === pendingDeactivate.email}
+        onConfirm={() => pendingDeactivate && void setUserActive(pendingDeactivate.email, pendingDeactivate.name, false)}
+        onCancel={() => setPendingDeactivate(null)}
+      >
+        <p style={{ margin: '0 0 8px' }}>
+          They will be signed out straight away and will not be able to log in, and they won&rsquo;t be offered
+          when you assign people to issues or add members to projects.
+        </p>
+        <p style={{ margin: 0 }}>
+          Their issues, comments and history are kept. You can switch them back on at any time.
+        </p>
+      </ConfirmDialog>
 
       {/* Create User Modal */}
       <CreateUserModal
