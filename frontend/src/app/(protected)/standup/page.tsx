@@ -5,13 +5,17 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
 import { AlertTriangle, Download, Info, Keyboard, Play, Square, Users, WifiOff } from 'lucide-react';
 import TicketDetailModal from '@/components/TicketDetailModal';
+import CreateIssueModal from '@/components/CreateIssueModal';
 import { useToast, ButtonCore } from '@/components/ui';
 import { Avatar } from '@/design-system/components';
+import { useProjectContext } from '@/hooks/useProjectContext';
 import { useAnyTicketsChanged } from '@/lib/ticketEvents';
+import type { Ticket } from '@/lib/api/tickets';
 import {
   AddedSection,
   BlockerNote,
   PersonTicketOption,
+  PickerSection,
   StandupBoard,
   StandupPerson,
   StandupTask,
@@ -65,6 +69,9 @@ function StandupPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const toast = useToast();
+  // Last project the user was in, used as the create modal's starting project.
+  // The modal's own project dropdown lets them switch from there.
+  const { projectId: contextProjectId } = useProjectContext();
 
   const dateParam = params.get('date') ?? undefined;
   const personParam = params.get('person');
@@ -77,6 +84,9 @@ function StandupPage() {
   const [loadError, setLoadError] = useState<LoadError | null>(null);
   const [filter, setFilter] = useState<RailFilter>('all');
   const [openTicket, setOpenTicket] = useState<{ projectId: number; ticketId: number } | null>(null);
+  // Which person/column a newly-created ticket should be linked into, or null when the
+  // create flow is closed.
+  const [createFor, setCreateFor] = useState<{ person: StandupPerson; target: PickerSection } | null>(null);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -515,6 +525,18 @@ function StandupPage() {
     [board],
   );
 
+  /* ---------- create a ticket straight into a column ---------- */
+
+  const startCreateTicket = useCallback((person: StandupPerson, target: PickerSection) => {
+    setCreateFor({ person, target });
+  }, []);
+
+  // The create modal starts in the user's last project; its own dropdown lets them
+  // switch. Fall back to any project on the board if the context hasn't resolved one.
+  const firstBoardProjectId = board ? Number(Object.keys(board.projects)[0]) : NaN;
+  const createProjectId =
+    contextProjectId ?? (Number.isNaN(firstBoardProjectId) ? undefined : firstBoardProjectId);
+
   /* ---------- keyboard ---------- */
 
   const togglePresent = useCallback(() => setQuery({ present: present ? null : '1' }), [present, setQuery]);
@@ -731,6 +753,8 @@ function StandupPage() {
               onRemoveYesterday={(person, row) => removeTicket('yesterday', person, row)}
               onAddBlockerTicket={(person, ticket) => addTicket('blockers', person, rowFromOption(ticket))}
               onRemoveBlockerTicket={(person, row) => removeTicket('blockers', person, row)}
+              onDropToBlockers={(person, row) => addTicket('blockers', person, row)}
+              onCreateTicket={startCreateTicket}
               onAddTask={(person, section, text) => addTask(person, section, text)}
               onTaskStatus={setTaskStatus}
               onCarryTask={carryTask}
@@ -755,6 +779,31 @@ function StandupPage() {
             load({ silent: true });
           }}
           onTicketUpdated={() => load({ silent: true })}
+        />
+      )}
+
+      {/* Create a ticket and link it straight into the chosen column. The project
+          dropdown inside the modal lets the user pick which project it lands in. */}
+      {createFor && createProjectId !== undefined && (
+        <CreateIssueModal
+          isOpen
+          projectId={createProjectId}
+          onClose={() => setCreateFor(null)}
+          onCreated={(ticket: Ticket) => {
+            const { person, target } = createFor;
+            addTicket(
+              target,
+              person,
+              rowFromOption({
+                id: ticket.id,
+                project_id: ticket.project_id,
+                key: ticket.key,
+                title: ticket.title,
+                type: ticket.type,
+                status_name: ticket.status_name ?? null,
+              }),
+            );
+          }}
         />
       )}
 

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { X, ChevronDown, ChevronRight, Check, Upload, File, Image, XCircle, Sparkles, TrendingUp, Camera } from 'lucide-react';
-import { ticketsAPI, TicketCreateData } from '../lib/api/tickets';
+import { ticketsAPI, TicketCreateData, Ticket } from '../lib/api/tickets';
 import {
   workflowAPI,
   WorkflowStatus,
@@ -15,7 +15,7 @@ import { epicsApi, EpicListItem } from '../lib/api/epics';
 import { recommendationsAPI, RecommendationResult, skillsAPI, Skill, EmployeeProfile } from '../lib/api/skills';
 import { sprintsAPI, Sprint } from '../lib/api/sprints';
 import { subtasksAPI } from '../lib/api/subtasks';
-import { ButtonCore } from './ui';
+import { ButtonCore, Select } from './ui';
 import { issueLinksAPI } from '../lib/api/issue-links';
 import { ISSUE_TYPE_ICON } from './issue/issueTypeMeta';
 import { todayLocal } from '../lib/date';
@@ -40,6 +40,8 @@ interface CreateIssueModalProps {
   onClose: () => void;
   projectId: number;
   onIssueCreated?: () => void;
+  /** Called with the created ticket, for callers that act on it (e.g. link it in standup). */
+  onCreated?: (ticket: Ticket) => void;
   defaultStatusId?: number;
   defaultSprintId?: number;
   cloneData?: CloneTicketData;
@@ -51,12 +53,14 @@ export default function CreateIssueModal({
   onClose,
   projectId,
   onIssueCreated,
+  onCreated,
   defaultStatusId,
   defaultSprintId,
   cloneData,
 }: CreateIssueModalProps) {
   const {
     acceptAttachments,
+    activeProjectId,
     assigneeDropdownRef,
     assigneeId,
     assigneeSearchTerm,
@@ -76,6 +80,7 @@ export default function CreateIssueModal({
     getFileIcon,
     handleCreateLabel,
     handleFileSelect,
+    handleProjectChange,
     handleSubmit,
     isSubmitting,
     labels,
@@ -96,6 +101,7 @@ export default function CreateIssueModal({
     parentTotal,
     priority,
     priorityDropdownRef,
+    projects,
     recommendations,
     relatedDropdownRef,
     relatedTicketId,
@@ -153,7 +159,7 @@ export default function CreateIssueModal({
     storyPoints,
     title,
     type,
-  } = useCreateIssue({ isOpen, onClose, projectId, onIssueCreated, defaultStatusId, defaultSprintId, cloneData });
+  } = useCreateIssue({ isOpen, onClose, projectId, onIssueCreated, onCreated, defaultStatusId, defaultSprintId, cloneData });
 
   if (!isOpen) return null;
 
@@ -263,6 +269,38 @@ export default function CreateIssueModal({
             }}
           >
             {error}
+          </div>
+        )}
+
+        {/* Project - switch the target project without leaving the modal, so tickets for
+            any project can be created from one place. Only worth showing when there's
+            more than one project to choose between. */}
+        {projects.length > 1 && (
+          <div style={{ marginBottom: 24 }}>
+            <label
+              style={{
+                display: 'block',
+                marginBottom: 8,
+                fontSize: 14,
+                fontWeight: 600,
+                color: '#0a0a0a',
+                fontFamily: tokens.fontFamily.sans,
+              }}
+            >
+              Project <span style={{ color: '#e00' }}>*</span>
+            </label>
+            <Select<number>
+              value={activeProjectId}
+              onChange={(value) => value !== null && handleProjectChange(value)}
+              options={projects.map((p) => ({
+                value: p.id,
+                label: p.name,
+                hint: p.key,
+              }))}
+              ariaLabel="Project"
+              searchable
+              fullWidth
+            />
           </div>
         )}
 
@@ -511,7 +549,7 @@ export default function CreateIssueModal({
           setDescription={setDescription}
           files={files}
           removeFile={removeFile}
-          projectId={projectId}
+          projectId={activeProjectId}
           type={type}
         />
 

@@ -27,6 +27,9 @@ const COPY: Record<Target, { label: string; ready: (name: string) => string; emp
   },
 };
 
+/** Sentinel option value for "create a brand-new ticket" — tickets always have positive ids. */
+const CREATE_VALUE = -1;
+
 interface Props {
   target: Target;
   email: string;
@@ -35,13 +38,16 @@ interface Props {
   excludeIds: Set<number>;
   disabled?: boolean;
   onPick: (option: PersonTicketOption) => void;
+  /** Open the create-ticket flow for this column. When given, a "Create ticket" row tops the list. */
+  onCreate?: () => void;
 }
 
 /** Searchable list of every ticket assigned to the person, across all projects. */
-export function AddTicketPicker({ target, email, name, excludeIds, disabled, onPick }: Props) {
+export function AddTicketPicker({ target, email, name, excludeIds, disabled, onPick, onCreate }: Props) {
   const [tickets, setTickets] = useState<PersonTicketOption[] | null>(null);
   const [failed, setFailed] = useState(false);
   const copy = COPY[target];
+  const canCreate = !!onCreate && !disabled;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,7 +62,7 @@ export function AddTicketPicker({ target, email, name, excludeIds, disabled, onP
     return () => controller.abort();
   }, [email, target]);
 
-  const options: SelectOption<number>[] = useMemo(
+  const ticketOptions: SelectOption<number>[] = useMemo(
     () =>
       (tickets ?? [])
         .filter((ticket) => !excludeIds.has(ticket.id))
@@ -69,14 +75,30 @@ export function AddTicketPicker({ target, email, name, excludeIds, disabled, onP
     [tickets, excludeIds],
   );
 
-  const unavailable = disabled || failed || tickets === null || options.length === 0;
+  // The create row sits at the top, always reachable even before the person's
+  // tickets have loaded or when they have none to add.
+  const options: SelectOption<number>[] = useMemo(
+    () =>
+      canCreate
+        ? [
+            // A hint line keeps this row the same height as the two-line ticket rows below it.
+            { value: CREATE_VALUE, label: 'Create ticket', hint: 'Start a new ticket', render: <Plus size={14} aria-hidden /> },
+            ...ticketOptions,
+          ]
+        : ticketOptions,
+    [canCreate, ticketOptions],
+  );
+
+  // With create available there is always something to pick, so only a read-only
+  // (past) board truly disables the control.
+  const unavailable = disabled || options.length === 0;
   const reason = disabled
     ? 'Past standups are read-only'
     : failed
       ? "Couldn't load tickets"
       : tickets === null
         ? 'Loading tickets…'
-        : options.length === 0
+        : ticketOptions.length === 0
           ? copy.empty(name)
           : copy.ready(name);
 
@@ -85,6 +107,10 @@ export function AddTicketPicker({ target, email, name, excludeIds, disabled, onP
       <Select<number>
         value={null}
         onChange={(value) => {
+          if (value === CREATE_VALUE) {
+            onCreate?.();
+            return;
+          }
           const picked = tickets?.find((ticket) => ticket.id === value);
           if (picked) onPick(picked);
         }}

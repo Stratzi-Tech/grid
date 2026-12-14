@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { X, ChevronDown, ChevronRight, Check, Upload, File, Image, XCircle, Sparkles, TrendingUp, Camera } from 'lucide-react';
-import { ticketsAPI, TicketCreateData } from '../../lib/api/tickets';
+import { ticketsAPI, TicketCreateData, Ticket } from '../../lib/api/tickets';
 import {
   workflowAPI,
   WorkflowStatus,
@@ -21,6 +21,7 @@ import { ISSUE_TYPE_ICON } from '../issue/issueTypeMeta';
 import { todayLocal } from '../../lib/date';
 import { tokens } from '../../design-system/tokens';
 import { useAuth } from '../../hooks/useAuth';
+import { useProjectContext } from '../../hooks/useProjectContext';
 import { useToast } from '../ui';
 import RichTextEditor from '../RichTextEditor';
 import { CloneTicketData, FileAttachment, Priority, PriorityValue } from './types';
@@ -33,16 +34,32 @@ export interface UseCreateIssueParams {
   onClose: () => void;
   projectId: number;
   onIssueCreated?: () => void;
+  /** Called with the created ticket, for callers that need to act on it (e.g. link it in standup). */
+  onCreated?: (ticket: Ticket) => void;
   defaultStatusId?: number;
   defaultSprintId?: number;
   cloneData?: CloneTicketData;
 }
 
 export function useCreateIssue({
-  isOpen, onClose, projectId, onIssueCreated, defaultStatusId, defaultSprintId, cloneData,
+  isOpen, onClose, projectId, onIssueCreated, onCreated, defaultStatusId, defaultSprintId, cloneData,
 }: UseCreateIssueParams) {
   const { user } = useAuth();
   const toast = useToast();
+  // Every project the user can see, so a ticket can be created for any of them from
+  // one modal without first switching the whole app's project context.
+  const { projects } = useProjectContext();
+
+  // The project the ticket will land in. Starts at the project the modal was opened
+  // for and can be switched via the project dropdown. All project-scoped data
+  // (statuses, members, epics, sprints, labels) follows this, not the prop.
+  const [activeProjectId, setActiveProjectId] = useState(projectId);
+
+  // Snap back to the project the modal was opened for each time it opens, so a
+  // switch made in a previous session doesn't carry over.
+  useEffect(() => {
+    if (isOpen) setActiveProjectId(projectId);
+  }, [isOpen, projectId]);
 
   // Attachments are capped at 10MB per file, matching the hint shown in the
   // upload area. Accepts images + PDFs under the cap; anything oversized is
@@ -151,7 +168,7 @@ export function useCreateIssue({
    * nothing at all.
    */
   useEffect(() => {
-    if (!isOpen || !projectId || !showParentDropdown) return;
+    if (!isOpen || !activeProjectId || !showParentDropdown) return;
     let cancelled = false;
 
     const run = async () => {
@@ -159,7 +176,7 @@ export function useCreateIssue({
       try {
         // Filtered by the server: narrowing a page of 20 here would quietly
         // return fewer than 20, and drop candidates that were never fetched.
-        const page = await ticketsAPI.getTicketsPage(projectId, {
+        const page = await ticketsAPI.getTicketsPage(activeProjectId, {
           q: parentSearch.trim() || undefined,
           types: PARENT_TYPES,
           limit: PARENT_RESULT_LIMIT,
@@ -180,14 +197,14 @@ export function useCreateIssue({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isOpen, projectId, showParentDropdown, parentSearch]);
+  }, [isOpen, activeProjectId, showParentDropdown, parentSearch]);
 
   /** The next page of parent candidates for the current search. */
   const loadMoreParents = async () => {
     if (!parentCursor || loadingMoreParents) return;
     setLoadingMoreParents(true);
     try {
-      const page = await ticketsAPI.getTicketsPage(projectId, {
+      const page = await ticketsAPI.getTicketsPage(activeProjectId, {
         q: parentSearch.trim() || undefined,
         types: PARENT_TYPES,
         limit: PARENT_RESULT_LIMIT,
@@ -202,17 +219,22 @@ export function useCreateIssue({
     }
   };
 
-  // Fetch statuses and members when modal opens
+  // Fetch statuses and members when modal opens, and again whenever the active
+  // project changes. All five lists are project-scoped, so switching projects
+  // re-reads them for the newly chosen project.
   useEffect(() => {
-    if (isOpen && projectId) {
+    if (isOpen && activeProjectId) {
+      // The status/sprint defaults are ids from the project the modal was opened
+      // for; they're meaningless in any other project, so only apply them there.
+      const isHomeProject = activeProjectId === projectId;
       const fetchData = async () => {
         try {
           const [fetchedStatuses, fetchedMembers, fetchedEpics, fetchedSprints, fetchedLabels, fetchedSkills, fetchedEmployees] = await Promise.all([
-            workflowAPI.getStatuses(projectId),
-            membersAPI.getMembers(projectId),
-            epicsApi.listEpics(projectId),
-            sprintsAPI.getSprints(projectId),
-            labelsAPI.getLabels(projectId),
+            workflowAPI.getStatuses(activeProjectId),
+            membersAPI.getMembers(activeProjectId),
+            epicsApi.listEpics(activeProjectId),
+            sprintsAPI.getSprints(activeProjectId),
+            labelsAPI.getLabels(activeProjectId),
             skillsAPI.getSkills(),
             skillsAPI.getEmployees(),
           ]);
@@ -226,7 +248,7 @@ export function useCreateIssue({
           setEmployeeProfiles(fetchedEmployees);
 
           // Set default status
-          if (defaultStatusId) {
+          if (defaultStatusId && isHomeProject) {
             setStatusId(defaultStatusId);
           } else if (fetchedStatuses.length > 0) {
             setStatusId(fetchedStatuses[0].id);
@@ -234,7 +256,7 @@ export function useCreateIssue({
 
           // Default the sprint to the one we're creating from (e.g. the active sprint on
           // the sprint board). Cloning keeps its own values; epics may not have a sprint.
-          if (defaultSprintId && !isCloning) {
+          if (defaultSprintId && !isCloning && isHomeProject) {
             setSprintId(defaultSprintId);
           }
         } catch (err) {
@@ -244,7 +266,7 @@ export function useCreateIssue({
 
       fetchData();
     }
-  }, [isOpen, projectId, defaultStatusId, defaultSprintId, isCloning]);
+  }, [isOpen, activeProjectId, projectId, defaultStatusId, defaultSprintId, isCloning]);
 
   // Populate form from clone data when provided
   useEffect(() => {
@@ -563,7 +585,7 @@ export function useCreateIssue({
     }
 
     try {
-      const newLabel = await labelsAPI.createLabel(projectId, {
+      const newLabel = await labelsAPI.createLabel(activeProjectId, {
         name: trimmedName,
         color: newLabelColor,
       });
@@ -606,7 +628,7 @@ export function useCreateIssue({
       const detectedSkills = skillKeywords.filter(skill => text.includes(skill));
 
       const results = await recommendationsAPI.getRecommendations(detectedSkills, {
-        project_id: projectId,
+        project_id: activeProjectId,
         ticket_type: type,
         priority: priority,
         limit: 5,
@@ -634,6 +656,29 @@ export function useCreateIssue({
 
     return () => clearTimeout(timer);
   }, [title, description, type, priority, isOpen]);
+
+  // Switch the project the ticket will be created in. Everything project-scoped is
+  // cleared so a status, assignee, epic, sprint, parent or label from the old
+  // project can't leak into the new one; the fetch effect then repopulates the
+  // lists and the creator-as-assignee default re-applies for the new project.
+  const handleProjectChange = (nextProjectId: number) => {
+    if (nextProjectId === activeProjectId) return;
+    setActiveProjectId(nextProjectId);
+    setStatusId(null);
+    setAssigneeId(null);
+    setAssigneeSearchTerm('');
+    setEpicId(null);
+    setSprintId(null);
+    setParentId(null);
+    setChosenParent(null);
+    setParentSearch('');
+    setSelectedLabelIds([]);
+    setRelatedTicketId(null);
+    setSelectedSkillFilters([]);
+    setError(null);
+    // Let the creator-as-assignee default fire again for the new project's members.
+    assigneeDefaultedRef.current = false;
+  };
 
   const handleSubmit = async () => {
     if (!title.trim()) {
@@ -704,13 +749,13 @@ export function useCreateIssue({
       };
 
       // Create ticket first
-      const ticket = await ticketsAPI.createTicket(projectId, createData);
+      const ticket = await ticketsAPI.createTicket(activeProjectId, createData);
 
       // For stories, create linked discipline subtasks (Design / Frontend / Backend / QA)
       if (type === 'story' && selectedDisciplines.length > 0) {
         const disciplineResults = await Promise.allSettled(
           DISCIPLINE_OPTIONS.filter((d) => selectedDisciplines.includes(d.value)).map((d) =>
-            subtasksAPI.create(projectId, ticket.id, {
+            subtasksAPI.create(activeProjectId, ticket.id, {
               title: `[${d.label}] ${title.trim()}`,
               status_id: statusId,
               priority,
@@ -728,7 +773,7 @@ export function useCreateIssue({
       // For bugs, link to the related ticket (relates_to)
       if (type === 'bug' && relatedTicketId) {
         try {
-          await issueLinksAPI.create(projectId, ticket.id, {
+          await issueLinksAPI.create(activeProjectId, ticket.id, {
             target_issue_id: relatedTicketId,
             link_type: 'relates_to',
           });
@@ -756,7 +801,7 @@ export function useCreateIssue({
         });
 
         try {
-          await ticketsAPI.uploadFiles(projectId, ticket.id, formData);
+          await ticketsAPI.uploadFiles(activeProjectId, ticket.id, formData);
         } catch (fileError) {
           console.error('Failed to upload files:', fileError);
           // Don't fail the whole operation if file upload fails
@@ -766,6 +811,9 @@ export function useCreateIssue({
       // Success - close modal and notify parent
       onClose();
       toast.success(`${ticket.key} created`);
+      if (onCreated) {
+        onCreated(ticket);
+      }
       if (onIssueCreated) {
         onIssueCreated();
       }
@@ -818,6 +866,7 @@ export function useCreateIssue({
 
   return {
     acceptAttachments,
+    activeProjectId,
     assigneeDropdownRef,
     assigneeId,
     assigneeSearchTerm,
@@ -837,6 +886,7 @@ export function useCreateIssue({
     getFileIcon,
     handleCreateLabel,
     handleFileSelect,
+    handleProjectChange,
     handleSubmit,
     isSubmitting,
     labels,
@@ -857,6 +907,7 @@ export function useCreateIssue({
     parentTotal,
     priority,
     priorityDropdownRef,
+    projects,
     recommendations,
     relatedDropdownRef,
     relatedTicketId,
