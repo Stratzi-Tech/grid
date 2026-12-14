@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
 import { subtasksAPI, SubtaskPriority } from '../../lib/api/subtasks';
@@ -9,6 +9,7 @@ import { membersAPI, ProjectMember } from '../../lib/api/settings';
 import { tokens } from '../../design-system/tokens';
 import { PRIORITY_OPTIONS } from '../../lib/priority';
 import { todayLocal } from '../../lib/date';
+import { useAuth } from '../../hooks/useAuth';
 
 interface CreateSubtaskModalProps {
   isOpen: boolean;
@@ -33,6 +34,9 @@ export default function CreateSubtaskModal({
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { user } = useAuth();
+  // Tracks whether the creator-as-assignee default has been applied for this open cycle.
+  const assigneeDefaultedRef = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -41,11 +45,26 @@ export default function CreateSubtaskModal({
       setTitle('');
       setDescription('');
       setAssigneeId(null);
+      assigneeDefaultedRef.current = false;
       setPriority('medium');
       setDueDate('');
       setError(null);
     }
   }, [isOpen, projectId]);
+
+  // Default the assignee to the reporter (the creator). Applied once per open so a manual
+  // choice, including "Unassigned", is never overwritten; stays unassigned if the creator
+  // isn't a project member.
+  useEffect(() => {
+    if (!isOpen || assigneeDefaultedRef.current) return;
+    if (!user || members.length === 0) return;
+
+    const me = members.find((m) => m.email === user.email);
+    if (me) {
+      setAssigneeId(me.user_id);
+    }
+    assigneeDefaultedRef.current = true;
+  }, [isOpen, user, members]);
 
   const loadMembers = async () => {
     try {
@@ -81,7 +100,8 @@ export default function CreateSubtaskModal({
       const createdSubtask = await subtasksAPI.create(projectId, parentIssueId, {
         title: title.trim(),
         description: description.trim() || undefined,
-        assignee_email: selectedMember?.email,
+        // null (not omitted) so the backend's reporter default doesn't override "Unassigned".
+        assignee_email: selectedMember?.email ?? null,
         priority,
         due_date: dueDate || undefined,
       });

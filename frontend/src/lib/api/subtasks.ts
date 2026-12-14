@@ -41,7 +41,8 @@ export interface Subtask {
 export interface SubtaskCreateData {
   title: string;
   description?: string;
-  assignee_email?: string;
+  /** Omit to default to the reporter; null means explicitly Unassigned. */
+  assignee_email?: string | null;
   status_id?: number;
   priority?: SubtaskPriority;
   due_date?: string;

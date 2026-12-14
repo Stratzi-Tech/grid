@@ -122,6 +122,12 @@ async def create_subtask(
     # Generate ticket key
     ticket_key = await generate_ticket_key(db, project_id)
 
+    # Omitted assignee defaults to the reporter; an explicit null means "Unassigned".
+    if "assignee_email" in subtask_in.model_fields_set:
+        assignee_email = subtask_in.assignee_email
+    else:
+        assignee_email = current_user.email
+
     # Create subtask document (it's still a ticket, but with parent_id set)
     subtask_doc = {
         "ticket_number": ticket_number,
@@ -132,7 +138,7 @@ async def create_subtask(
         "type": "subtask",  # Force type to subtask
         "status_id": status_id,
         "priority": subtask_in.priority or "medium",  # Default to medium when unset
-        "assignee_email": subtask_in.assignee_email,
+        "assignee_email": assignee_email,
         "reporter_email": current_user.email,
         "parent_id": issue_id,  # Link to parent issue
         "epic_id": parent.get("epic_id"),  # Inherit epic from parent
@@ -168,7 +174,7 @@ async def create_subtask(
     })
 
     # Get assignee and reporter info
-    assignee = await get_user_info_by_email(db, subtask_in.assignee_email)
+    assignee = await get_user_info_by_email(db, assignee_email)
     reporter = await get_user_info_by_email(db, current_user.email)
 
     # Get status name + visual (colour/category)
