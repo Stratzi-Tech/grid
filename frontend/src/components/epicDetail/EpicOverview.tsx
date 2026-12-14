@@ -21,6 +21,9 @@ interface EpicOverviewProps {
   showTickets: boolean;
 }
 
+// Options must not inherit the select's status color; keep them plain like other dropdowns.
+const optionStyle: React.CSSProperties = { color: '#000', backgroundColor: '#fff' };
+
 export function EpicOverview({
   epic,
   statusVisual,
@@ -60,15 +63,16 @@ export function EpicOverview({
             onFocus={handleInputFocus}
             onBlur={handleInputBlur}
           >
-            <option value="planned">Planned</option>
-            <option value="in_progress">In Progress</option>
+            <option value="planned" style={optionStyle}>Planned</option>
+            <option value="in_progress" style={optionStyle}>In Progress</option>
             <option
               value="completed"
+              style={optionStyle}
               disabled={epic.completed_tickets < epic.total_tickets}
             >
               Completed {epic.completed_tickets < epic.total_tickets ? '(all tickets must be completed)' : ''}
             </option>
-            <option value="cancelled">Cancelled</option>
+            <option value="cancelled" style={optionStyle}>Cancelled</option>
           </select>
           {epic.completed_tickets < epic.total_tickets && (
             <div style={{
