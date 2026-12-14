@@ -393,8 +393,8 @@ export function TopNavigationBar({ user, onCreateClick }: TopNavigationBarProps)
               zIndex: 1001,
             }}
           >
-            {/* Search projects */}
-            <div style={{ padding: '8px', borderBottom: '1px solid #EBECF0' }}>
+            {/* Search projects: sticky, so it stays in view while the list scrolls under it. */}
+            <div style={{ padding: '8px', borderBottom: '1px solid #EBECF0', position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
               <input
                 type="text"
                 autoFocus

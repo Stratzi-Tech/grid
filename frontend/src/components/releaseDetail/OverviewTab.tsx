@@ -508,10 +508,13 @@ export function OverviewTab({
                 )}
               </div>
             ) : (
+              // Capped, so a long release scrolls its own list rather than stretching the modal.
               <div style={{
                 border: '1px solid #DFE1E6',
                 borderRadius: 3,
                 backgroundColor: '#FFFFFF',
+                maxHeight: 'min(420px, 50vh)',
+                overflowY: 'auto',
               }}>
                 {filteredTickets.map((ticket, index) => (
                   <div

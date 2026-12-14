@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { ButtonCore } from '@/components/ui';
 import { ticketsAPI } from '@/lib/api/tickets';
+import { statusChipStyle } from '@/lib/statusVisual';
 import { inputBaseStyle, handleInputFocus, handleInputBlur } from './styles';
 
 interface PickerTicket {
@@ -11,6 +12,8 @@ interface PickerTicket {
   key: string;
   title: string;
   status_name?: string;
+  status_color?: string | null;
+  status_category?: string | null;
 }
 
 interface AddTicketsDialogProps {
@@ -241,11 +244,15 @@ export function AddTicketsDialog({ projectId, existingTicketIds, onClose, onAdd 
                     <div style={{ fontSize: 13, fontWeight: 500, color: '#172B4D' }}>{ticket.key}</div>
                     <div style={{ fontSize: 12, color: '#6B778C', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ticket.title}</div>
                   </div>
-                  {ticket.status_name && (
-                    <span style={{ fontSize: 11, fontWeight: 500, padding: '2px 6px', backgroundColor: '#F4F5F7', borderRadius: 3, color: '#42526E' }}>
-                      {ticket.status_name}
-                    </span>
-                  )}
+                  {ticket.status_name && (() => {
+                    // The same colours the board and the epic modal use for this status.
+                    const chip = statusChipStyle({ color: ticket.status_color, name: ticket.status_name, category: ticket.status_category });
+                    return (
+                      <span style={{ fontSize: 11, fontWeight: 500, padding: '2px 6px', backgroundColor: chip.bg, borderRadius: 3, color: chip.fg, whiteSpace: 'nowrap' }}>
+                        {ticket.status_name}
+                      </span>
+                    );
+                  })()}
                 </label>
               ))}
 

@@ -67,26 +67,35 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
     }
   }, [isOpen, releaseId]);
 
-  const loadRelease = async () => {
-    setIsLoading(true);
+  /**
+   * `silent` refreshes without flipping the whole modal to its loading state. A refresh after
+   * a small change (removing a ticket, changing the status) used to blank the modal, so it
+   * collapsed to a spinner and sprang back: a flicker for what is a one-line change.
+   */
+  const loadRelease = async (options?: { silent?: boolean }) => {
+    const silent = options?.silent;
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const data = await getRelease(projectId, releaseId);
       setRelease(data);
-      setEditFormData({
-        name: data.name,
-        version: data.version,
-        description: data.description || '',
-        release_notes: data.release_notes || '',
-        release_date: data.release_date ? new Date(data.release_date).toISOString().split('T')[0] : '',
-        git_merge_mr: data.git_merge_mr || '',
-        git_tag: data.git_tag || '',
-        git_branch: data.git_branch || '',
-      });
+      // A background refresh must not overwrite what is being typed in edit mode.
+      if (!(silent && isEditMode)) {
+        setEditFormData({
+          name: data.name,
+          version: data.version,
+          description: data.description || '',
+          release_notes: data.release_notes || '',
+          release_date: data.release_date ? new Date(data.release_date).toISOString().split('T')[0] : '',
+          git_merge_mr: data.git_merge_mr || '',
+          git_tag: data.git_tag || '',
+          git_branch: data.git_branch || '',
+        });
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to load release');
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   };
 
@@ -137,17 +146,10 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
   };
 
   const handleTicketUpdated = () => {
-    loadRelease();
+    loadRelease({ silent: true });
     if (showTickets) {
       loadTickets();
     }
-    onReleaseUpdated?.();
-  };
-
-  // After the set of tickets changes: the count, and the list if it is on screen.
-  const refreshAfterTicketChange = async () => {
-    await loadRelease();
-    if (showTickets) await loadTickets();
     onReleaseUpdated?.();
   };
 
@@ -157,8 +159,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
     await addReleaseTickets(projectId, releaseId, ticketIds);
     // Show what was just added rather than leaving the list collapsed.
     if (!showTickets) setShowTickets(true);
-    await loadRelease();
-    await loadTickets();
+    await Promise.all([loadRelease({ silent: true }), loadTickets()]);
     onReleaseUpdated?.();
   };
 
@@ -169,9 +170,14 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
   };
   const releaseTicketIds = new Set(tickets.map((ticket) => ticket.id));
 
+  // The row goes at once and the count follows; nothing is re-fetched into view, so the list
+  // never empties and springs back. The release is refreshed quietly for its totals.
   const handleRemoveTicket = async (ticketId: number) => {
     await removeReleaseTicket(projectId, releaseId, ticketId);
-    await refreshAfterTicketChange();
+    setTickets((current) => current.filter((ticket) => ticket.id !== ticketId));
+    setRelease((current) => (current ? { ...current, ticket_count: Math.max(0, current.ticket_count - 1) } : current));
+    void loadRelease({ silent: true });
+    onReleaseUpdated?.();
   };
 
   const handleStatusChange = async (newStatus: string) => {
@@ -182,7 +188,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
 
     try {
       await updateRelease(projectId, releaseId, { status: newStatus as any });
-      await loadRelease();
+      await loadRelease({ silent: true });
       onReleaseUpdated?.();
     } catch (err: any) {
       console.error('Failed to update release status:', err);
@@ -275,7 +281,7 @@ export function useReleaseDetail({ isOpen, projectId, releaseId, onReleaseUpdate
 
     try {
       await createDeployment(projectId, releaseId, deploymentFormData);
-      await loadRelease();
+      await loadRelease({ silent: true });
       setIsDeploymentModalOpen(false);
       setDeploymentFormData({
         environment: 'dev',
