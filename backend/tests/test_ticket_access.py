@@ -3,7 +3,7 @@
 Rules under test (core/ticket_access.py):
 - Global admin: everything, manages access everywhere.
 - Project admin: create, move, delete; edit and manage access only with the toggle on.
-- Member / viewer: create; edit, move, delete from their grant (default: move only).
+- Member / viewer: create; edit, move, delete from their grant (default: all on).
 - Non-member: nothing.
 """
 
@@ -58,13 +58,14 @@ def test_member_follows_own_grant_regardless_of_toggle(role, enabled, grant):
 
 
 @pytest.mark.parametrize("role", ["member", "viewer"])
-def test_member_defaults_are_move_only(role):
+def test_member_defaults_are_full_access(role):
     p = permissions_for(False, role, True, {})
-    assert {a: p[a] for a in ("edit", "move", "delete")} == MEMBER_DEFAULTS == {"edit": False, "move": True, "delete": False}
+    assert {a: p[a] for a in ("edit", "move", "delete")} == MEMBER_DEFAULTS == {"edit": True, "move": True, "delete": True}
 
 
 def test_partial_grant_keeps_other_defaults():
-    p = permissions_for(False, "member", False, {"ticket_access": {"edit": True}})
+    # An action an admin turned off stays off; the rest fall back to the defaults.
+    p = permissions_for(False, "member", False, {"ticket_access": {"delete": False}})
     assert (p["edit"], p["move"], p["delete"]) == (True, True, False)
 
 
@@ -89,7 +90,12 @@ def test_changed_actions_only_counts_real_changes():
 
 # ---------------------------------------------------------------- API
 
-async def seed(db, enabled=False, member_grant=None, viewer_grant=None):
+# Most tests want a restricted member, so seed rows with a move-only grant unless a
+# test passes its own grant, or None to store no grant and get MEMBER_DEFAULTS.
+MOVE_ONLY = {"edit": False, "move": True, "delete": False}
+
+
+async def seed(db, enabled=False, member_grant=MOVE_ONLY, viewer_grant=MOVE_ONLY):
     await db.projects.insert_one({"project_number": PROJECT, "key": "WEB", "name": "Website",
                                   "owner_id": GLOBAL.id, "created_at": datetime(2026, 1, 1),
                                   "member_access_enabled": enabled})
@@ -213,7 +219,7 @@ async def test_everyone_in_project_can_create(api, mongo_db, who, enabled):
 
 
 async def test_move_only_user_may_resend_unchanged_fields_with_status(api, mongo_db):
-    await seed(mongo_db)  # member defaults: move only
+    await seed(mongo_db)  # member: move-only grant
     await add_ticket(mongo_db, 1)
     as_user(api, MEMBER)
     r = await api.put(f"/projects/{PROJECT}/tickets/1",
@@ -352,7 +358,7 @@ async def test_grant_takes_effect_immediately(api, mongo_db):
 
 
 async def test_members_list_and_projects_list_carry_access(api, mongo_db):
-    await seed(mongo_db, enabled=True, member_grant={"edit": True, "move": False, "delete": False})
+    await seed(mongo_db, enabled=True, member_grant={"edit": True, "move": False, "delete": False}, viewer_grant=None)
     as_user(api, GLOBAL)
     members = {m["email"]: m for m in (await api.get(f"/projects/{PROJECT}/members")).json()}
     assert members[MEMBER.email]["ticket_access"] == {"edit": True, "move": False, "delete": False}
@@ -367,9 +373,6 @@ async def test_members_list_and_projects_list_carry_access(api, mongo_db):
     as_user(api, PADMIN)
     perms = next(p for p in (await api.get("/projects")).json() if p["id"] == PROJECT)["ticket_permissions"]
     assert (perms["edit"], perms["manage_access"]) == (True, True)
-
-
-# ---------------------------------------------------------------- Slack /ai-pm agent
 
 async def test_bulk_update_status_plus_field_needs_both(api, mongo_db):
     await seed(mongo_db)  # member: move only
@@ -434,3 +437,24 @@ async def test_user_without_identity_gets_no_access(mongo_db):
     await seed(mongo_db)
     p = await get_ticket_permissions(mongo_db, PROJECT, None, None, "user")
     assert not any(p[a] for a in ("create", "edit", "move", "delete"))
+
+
+async def test_member_without_stored_grant_has_full_access(api, mongo_db):
+    await seed(mongo_db, member_grant=None)
+    await add_ticket(mongo_db, 1)
+    await add_ticket(mongo_db, 2)
+    as_user(api, MEMBER)
+    assert await attempt(api, "edit_priority", 1) == 200
+    assert await attempt(api, "move", 1) == 200
+    assert await attempt(api, "delete", 2) in (200, 204)
+
+
+async def test_turning_off_a_default_sticks(api, mongo_db):
+    await seed(mongo_db, member_grant=None)
+    await add_ticket(mongo_db, 1)
+    as_user(api, GLOBAL)
+    r = await api.put(f"/projects/{PROJECT}/members/{MEMBER.id}/access", json={"delete": False})
+    assert r.json()["ticket_access"] == {"edit": True, "move": True, "delete": False}
+    as_user(api, MEMBER)
+    assert await attempt(api, "delete", 1) == 403
+    assert await attempt(api, "edit_priority", 1) == 200

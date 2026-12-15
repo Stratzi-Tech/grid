@@ -17,7 +17,10 @@ from fastapi import HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 ACTIONS = ("edit", "move", "delete")
-MEMBER_DEFAULTS = {"edit": False, "move": True, "delete": False}
+# Members start with full ticket access; admins turn actions off per member.
+# Only keys missing from a stored ticket_access fall back to these, so access an
+# admin already turned off stays off.
+MEMBER_DEFAULTS = {"edit": True, "move": True, "delete": True}
 
 # Fields whose change counts as a move; every other ticket field counts as an edit.
 MOVE_FIELDS = frozenset({"status_id"})
