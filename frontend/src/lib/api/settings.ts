@@ -36,7 +36,7 @@ export interface TicketAccess {
 }
 
 /** A member's access before anyone changes it (mirrors MEMBER_DEFAULTS on the server). */
-export const DEFAULT_TICKET_ACCESS: TicketAccess = { edit: false, move: true, delete: false };
+export const DEFAULT_TICKET_ACCESS: TicketAccess = { edit: true, move: true, delete: true };
 
 export interface WorkflowStatus {
   id: number;
