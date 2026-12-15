@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/version-1.0.0-orange.svg" alt="Version 1.0.0">
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
-  <img src="https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white" alt="Next.js 15">
+  <img src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white" alt="Next.js 16">
   <img src="https://img.shields.io/badge/MongoDB-7.x-47A248?logo=mongodb&logoColor=white" alt="MongoDB 7.x">
   <img src="https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome"></a>
@@ -234,7 +234,7 @@ optional demo data, see
 | | |
 |---|---|
 | Backend | Python 3.11+, FastAPI, Motor (async MongoDB), Pydantic v2, Authlib |
-| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Recharts |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Recharts |
 | Database | MongoDB 7.x |
 | Auth | Session cookies, bcrypt password hashing, optional Google OAuth |
 

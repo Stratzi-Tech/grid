@@ -27,6 +27,8 @@ frontend/.next/
 frontend/out/
 frontend/build/
 frontend/dist/
+# Written by next dev / next build on every run (Next 16.5+)
+frontend/AGENTS.md
 
 # Production
 frontend/build
