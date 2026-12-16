@@ -372,11 +372,11 @@ export default function BoardPage() {
                 issueActions={(issue) => ({
                   // Hidden only when the issue is already assigned to me.
                   onAssignToMe:
-                    ticketPerms.edit && b.user && (!issue.assignee || issue.assignee.id !== b.currentMember?.user_id)
+                    b.user && (!issue.assignee || issue.assignee.id !== b.currentMember?.user_id)
                       ? () => b.assignToMe(issue.id)
                       : undefined,
                   onCopyLink: () => b.copyIssueLink(issue.id),
-                  onToggleArchive: ticketPerms.edit ? () => b.toggleArchiveIssue(issue.id, !!issue.archived) : undefined,
+                  onToggleArchive: () => b.toggleArchiveIssue(issue.id, !!issue.archived),
                   // Only offered to people the API would let delete (ticket permissions).
                   onDelete: ticketPerms.delete ? () => b.openCardDelete(issue.id) : undefined,
                 })}
@@ -412,9 +412,8 @@ export default function BoardPage() {
           labels={b.labels}
           sprints={b.boardSprints}
           epics={b.epics}
-          onArchive={ticketPerms.edit ? b.archiveSelected : undefined}
+          onArchive={b.archiveSelected}
           onDelete={ticketPerms.delete ? () => b.setShowBulkDeleteConfirm(true) : undefined}
-          canEdit={ticketPerms.edit}
           canMove={ticketPerms.move}
         />
       )}

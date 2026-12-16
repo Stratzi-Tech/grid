@@ -21,7 +21,7 @@ from ...core.storage import get_storage, serve_stored_file
 from ...db.mongo import get_mongo_db
 from ...db.queries import NOT_ARCHIVED
 from ...core.security import get_current_user, CurrentUser, require_admin
-from ...core.ticket_access import require_ticket_permission
+from ...core.ticket_access import EDIT_FIELDS, MOVE_FIELDS, require_ticket_permission
 from ...schemas.tickets import (
     TicketPage,
     TicketPromote,
@@ -101,7 +101,7 @@ async def bulk_update_tickets(
     fields = payload.updates.model_dump(exclude_none=True)
     await require_ticket_permission(
         db, project_id, current_user,
-        {"move" if f == "status_id" else "edit" for f in fields},
+        {"move" if f in MOVE_FIELDS else "edit" for f in fields if f in MOVE_FIELDS | EDIT_FIELDS},
     )
 
     tickets_collection = db["tickets"]

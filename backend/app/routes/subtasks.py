@@ -323,7 +323,7 @@ async def update_subtask(
     if not subtask:
         raise HTTPException(status_code=404, detail="Subtask not found")
 
-    # Permission gate: status / completion needs "move", other changed fields "edit".
+    # Permission gate: status / completion needs "move", a due date change "edit".
     requested = {
         k: v for k, v in subtask_update.model_dump(exclude_unset=True).items()
         if k != "completed" and (v is not None or k == "assignee_email")

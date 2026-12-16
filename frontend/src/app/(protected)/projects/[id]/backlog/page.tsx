@@ -240,7 +240,6 @@ export default function BacklogPage() {
             sprints={sprints}
             epics={epicsList}
             emphasizeSprint
-            canEdit={ticketPerms.edit}
             canMove={ticketPerms.move}
           />
         </div>
