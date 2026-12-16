@@ -96,7 +96,9 @@ export function useTicketDetail({
   const { user, isAdmin, isMember, loading: authLoading } = useAuth();
   // Ticket permissions on this project (the API enforces the same rules).
   const ticketPerms = useTicketPermissions(projectId);
-  const canEdit = (isAdmin || isMember) && ticketPerms.edit;
+  // Ticket fields stay open to everyone on the project; only the due date needs Edit access.
+  const canEdit = isAdmin || isMember;
+  const canEditDueDate = canEdit && ticketPerms.edit;
   const canMove = (isAdmin || isMember) && ticketPerms.move;
   const toast = useToast();
   const [statuses, setStatuses] = useState<WorkflowStatus[]>([]);
@@ -1027,6 +1029,7 @@ export function useTicketDetail({
     authLoading,
     canDelete,
     canEdit,
+    canEditDueDate,
     canMove,
     canCreate,
     currentStatusColor,

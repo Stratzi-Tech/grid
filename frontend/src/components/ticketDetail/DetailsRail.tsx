@@ -1,7 +1,8 @@
 import React from 'react';
 import { tokens } from '../../design-system/tokens';
 import { Avatar } from '../../design-system/components';
-import { Select } from '../ui';
+import { Lock } from 'lucide-react';
+import { Select, Tooltip } from '../ui';
 import { todayLocal } from '../../lib/date';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ProjectMember, Label } from '../../lib/api/settings';
@@ -25,6 +26,8 @@ interface DetailsRailProps {
   isMember: boolean;
   /** May change ticket fields. Defaults to isAdmin || isMember. */
   canEdit?: boolean;
+  /** May set or change the due date (Edit access). Defaults to canEdit. */
+  canEditDueDate?: boolean;
   user: { id: number } | null;
   members: ProjectMember[];
   labels: Label[];
@@ -52,7 +55,7 @@ interface DetailsRailProps {
 /** Right-column metadata rail: assignee, labels, epic, sprint, due date and the
  *  merge-request field, each editable in place. */
 export function DetailsRail({
-  ticket, projectId, ticketId, isAdmin, isMember, canEdit: canEditProp, user,
+  ticket, projectId, ticketId, isAdmin, isMember, canEdit: canEditProp, canEditDueDate: canEditDueDateProp, user,
   members, labels, setLabels, epics, sprints,
   editAssigneeId, setEditAssigneeId, editLabelIds, setEditLabelIds,
   editEpicId, setEditEpicId, editSprintId, setEditSprintId,
@@ -60,6 +63,7 @@ export function DetailsRail({
   mrError, setMrError, loadTicketData, saveFieldDirectly, stacked = false,
 }: DetailsRailProps) {
   const canEdit = canEditProp ?? (isAdmin || isMember);
+  const canEditDueDate = canEditDueDateProp ?? canEdit;
   return (
               <div
                 style={{
@@ -235,9 +239,9 @@ export function DetailsRail({
                     )}
                   </DetailRow>
 
-                  {/* Anyone with edit access can set or change the due date. */}
+                  {/* Only users with Edit access can set or change the due date. */}
                   <DetailRow label="Due date">
-                    {canEdit ? (
+                    {canEditDueDate ? (
                       <DatePicker
                         value={editDueDate ? editDueDate.slice(0, 10) : ''}
                         min={todayLocal()}
@@ -271,6 +275,13 @@ export function DetailsRail({
                               year: 'numeric',
                             })
                           : 'No due date'}
+                        {canEdit && (
+                          <Tooltip content="You need Edit access to change the due date. Ask a project admin.">
+                            <span tabIndex={0} aria-label="Due date is locked" style={{ display: 'inline-flex', marginLeft: 6, color: tokens.colors.neutral[400], cursor: 'help' }}>
+                              <Lock size={12} />
+                            </span>
+                          </Tooltip>
+                        )}
                       </span>
                     )}
                   </DetailRow>

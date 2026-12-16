@@ -1,14 +1,15 @@
 import React from 'react';
-import { ArrowRightLeft, Pencil, Trash2, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, CalendarClock, Trash2, type LucideIcon } from 'lucide-react';
 import { tokens } from '../../../../../design-system/tokens';
 import { Tooltip } from '@/components/ui';
 import { DEFAULT_TICKET_ACCESS, type TicketAccess } from '../../../../../lib/api/settings';
 import type { Member } from './types';
 
+// "edit" is the due date: other ticket fields are open to everyone on the project.
 const ACTIONS: { key: keyof TicketAccess; label: string; icon: LucideIcon }[] = [
-  { key: 'edit', label: 'Edit', icon: Pencil },
-  { key: 'move', label: 'Move', icon: ArrowRightLeft },
-  { key: 'delete', label: 'Delete', icon: Trash2 },
+  { key: 'edit', label: 'Change due dates', icon: CalendarClock },
+  { key: 'move', label: 'Move tickets', icon: ArrowRightLeft },
+  { key: 'delete', label: 'Delete tickets', icon: Trash2 },
 ];
 
 /** What a row can do, and whether it can be changed here. Admin access is fixed by role. */
@@ -17,7 +18,7 @@ function rowAccess(member: Member, accessEnabled: boolean): { access: TicketAcce
   if (member.role === 'admin') {
     return {
       access: { edit: accessEnabled, move: true, delete: true },
-      fixed: accessEnabled ? 'Set by role' : 'Set by role. Edit needs the Member access setting',
+      fixed: accessEnabled ? 'Set by role' : 'Set by role. Due dates need the Member access setting',
     };
   }
   return { access: member.ticket_access ?? DEFAULT_TICKET_ACCESS, fixed: null };
@@ -53,7 +54,7 @@ export function MemberAccessCell({ member, accessEnabled, canManage, onChange }:
         const state = on ? 'Allowed' : 'Not allowed';
         const tip = (
           <div>
-            <div style={{ fontWeight: 600 }}>{label} tickets · {state}</div>
+            <div style={{ fontWeight: 600 }}>{label} · {state}</div>
             <div style={{ opacity: 0.8 }}>
               {fixed ?? lockedReason ?? `Click to ${on ? 'turn off' : 'allow'}`}
             </div>
@@ -89,7 +90,7 @@ export function MemberAccessCell({ member, accessEnabled, canManage, onChange }:
               <button
                 type="button"
                 aria-pressed={on}
-                aria-label={`${label} tickets`}
+                aria-label={label}
                 onClick={() => onChange(member.user_id, key, !on)}
                 style={style}
                 onMouseEnter={(e) => { e.currentTarget.style.borderColor = on ? tokens.colors.primary[400] : tokens.colors.neutral[400]; }}

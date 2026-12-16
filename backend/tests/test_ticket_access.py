@@ -1,10 +1,11 @@
-"""Ticket permissions: create / edit / move / delete per role, toggle and member grant.
+"""Ticket permissions: create / edit (due date) / move / delete per role, toggle and grant.
 
 Rules under test (core/ticket_access.py):
 - Global admin: everything, manages access everywhere.
 - Project admin: create, move, delete; edit and manage access only with the toggle on.
 - Member / viewer: create; edit, move, delete from their grant (default: all on).
 - Non-member: nothing.
+"Edit" covers only the due date; other ticket fields are open to everyone on the project.
 """
 
 import itertools
@@ -80,8 +81,10 @@ def test_changed_actions_only_counts_real_changes():
               "due_date": datetime(2027, 1, 1)}
     assert changed_actions(ticket, {"status_id": BACKLOG, "priority": "medium", "title": "A"}) == set()
     assert changed_actions(ticket, {"status_id": IN_PROGRESS, "title": "A"}) == {"move"}
-    assert changed_actions(ticket, {"priority": "high"}) == {"edit"}
-    assert changed_actions(ticket, {"status_id": IN_PROGRESS, "priority": "high"}) == {"move", "edit"}
+    # Only the due date needs "edit"; other fields are open.
+    assert changed_actions(ticket, {"priority": "high", "title": "B"}) == set()
+    assert changed_actions(ticket, {"status_id": IN_PROGRESS, "priority": "high"}) == {"move"}
+    assert changed_actions(ticket, {"status_id": IN_PROGRESS, "due_date": datetime(2027, 2, 1)}) == {"move", "edit"}
     # Empty list vs missing and tz-aware vs naive of the same instant are not changes.
     assert changed_actions(ticket, {"labels": None}) == set()
     assert changed_actions(ticket, {"due_date": datetime(2027, 1, 1, tzinfo=timezone.utc)}) == set()
@@ -168,9 +171,10 @@ async def attempt(api, action, n):
     return r.status_code
 
 
+# None = open to everyone on the project (as before access control).
 NEEDS = {
-    "edit_title": "edit", "edit_priority": "edit", "edit_due": "edit", "archive": "edit",
-    "bulk_priority": "edit",
+    "edit_title": None, "edit_priority": None, "archive": None, "bulk_priority": None,
+    "edit_due": "edit",
     "put_status": "move", "move": "move", "bulk_status": "move",
     "delete": "delete", "bulk_delete": "delete",
 }
@@ -193,7 +197,7 @@ async def test_api_matrix(api, mongo_db, enabled, grant, who):
         await add_ticket(mongo_db, i)
         as_user(api, user)
         code = await attempt(api, action, i)
-        if expected[NEEDS[action]]:
+        if NEEDS[action] is None or expected[NEEDS[action]]:
             assert code in OK, (who, enabled, grant, action, code)
         else:
             assert code == 403, (who, enabled, grant, action, code)
@@ -225,9 +229,9 @@ async def test_move_only_user_may_resend_unchanged_fields_with_status(api, mongo
     r = await api.put(f"/projects/{PROJECT}/tickets/1",
                       json={"status_id": IN_PROGRESS, "priority": "medium", "title": "Ticket 1"})
     assert r.status_code == 200, r.text
-    r = await api.put(f"/projects/{PROJECT}/tickets/1", json={"status_id": BACKLOG, "priority": "high"})
+    r = await api.put(f"/projects/{PROJECT}/tickets/1", json={"status_id": BACKLOG, "due_date": future()})
     assert r.status_code == 403
-    assert (await mongo_db.tickets.find_one({"ticket_number": 1}))["priority"] == "medium"
+    assert (await mongo_db.tickets.find_one({"ticket_number": 1}))["status_id"] == IN_PROGRESS
 
 
 async def test_refused_change_writes_nothing(api, mongo_db):
@@ -262,7 +266,7 @@ async def test_subtask_rules(api, mongo_db):
     await add_ticket(mongo_db, 2, type="subtask", parent_id=1)
     as_user(api, MEMBER)
     base = f"/projects/{PROJECT}/issues/1/subtasks/2"
-    assert (await api.put(base, json={"title": "Changed"})).status_code == 403
+    assert (await api.put(base, json={"title": "Changed"})).status_code == 200
     assert (await api.put(base, json={"status_id": IN_PROGRESS})).status_code == 200
     assert (await api.delete(base)).status_code == 403
     # Creating a subtask is "create", always allowed.
@@ -270,12 +274,12 @@ async def test_subtask_rules(api, mongo_db):
     assert r.status_code in (200, 201), r.text
 
 
-async def test_promote_needs_edit(api, mongo_db):
+async def test_promote_is_open_without_edit(api, mongo_db):
     await seed(mongo_db)
     await add_ticket(mongo_db, 1)
     await add_ticket(mongo_db, 2, type="subtask", parent_id=1)
     as_user(api, MEMBER)
-    assert (await api.post(f"/projects/{PROJECT}/tickets/2/promote", json={"type": "task"})).status_code == 403
+    assert (await api.post(f"/projects/{PROJECT}/tickets/2/promote", json={"type": "task"})).status_code != 403
 
 
 async def test_comments_stay_open_to_members_without_edit(api, mongo_db):
@@ -350,11 +354,11 @@ async def test_grant_takes_effect_immediately(api, mongo_db):
     await seed(mongo_db, enabled=True)
     await add_ticket(mongo_db, 1)
     as_user(api, MEMBER)
-    assert await attempt(api, "edit_priority", 1) == 403
+    assert await attempt(api, "edit_due", 1) == 403
     as_user(api, PADMIN)
     await api.put(f"/projects/{PROJECT}/members/{MEMBER.id}/access", json={"edit": True})
     as_user(api, MEMBER)
-    assert await attempt(api, "edit_priority", 1) == 200
+    assert await attempt(api, "edit_due", 1) == 200
 
 
 async def test_members_list_and_projects_list_carry_access(api, mongo_db):
@@ -374,22 +378,25 @@ async def test_members_list_and_projects_list_carry_access(api, mongo_db):
     perms = next(p for p in (await api.get("/projects")).json() if p["id"] == PROJECT)["ticket_permissions"]
     assert (perms["edit"], perms["manage_access"]) == (True, True)
 
-async def test_bulk_update_status_plus_field_needs_both(api, mongo_db):
-    await seed(mongo_db)  # member: move only
+
+async def test_bulk_update_status_needs_move_other_fields_are_open(api, mongo_db):
+    await seed(mongo_db, member_grant={"edit": False, "move": False, "delete": False})
     await add_ticket(mongo_db, 1)
     as_user(api, MEMBER)
-    r = await api.post(f"/projects/{PROJECT}/tickets/bulk_update",
-                       json={"ticket_numbers": [1], "updates": {"status_id": IN_PROGRESS, "assignee_email": MEMBER.email}})
+    url = f"/projects/{PROJECT}/tickets/bulk_update"
+    r = await api.post(url, json={"ticket_numbers": [1], "updates": {"status_id": IN_PROGRESS, "assignee_email": MEMBER.email}})
     assert r.status_code == 403
     assert (await mongo_db.tickets.find_one({"ticket_number": 1}))["status_id"] == BACKLOG
+    r = await api.post(url, json={"ticket_numbers": [1], "updates": {"assignee_email": MEMBER.email, "priority": "high"}})
+    assert r.status_code == 200, r.text
 
 
-async def test_clearing_assignee_needs_edit(api, mongo_db):
+async def test_clearing_assignee_is_open_without_edit(api, mongo_db):
     await seed(mongo_db)
     await add_ticket(mongo_db, 1, assignee_email=MEMBER.email)
     as_user(api, MEMBER)
     r = await api.put(f"/projects/{PROJECT}/tickets/1", json={"assignee_email": None})
-    assert r.status_code == 403
+    assert r.status_code == 200, r.text
 
 
 async def test_resent_values_in_other_shape_are_not_changes(api, mongo_db):
@@ -403,13 +410,13 @@ async def test_resent_values_in_other_shape_are_not_changes(api, mongo_db):
     assert r.status_code == 200, r.text
 
 
-async def test_sprint_assignment_needs_edit(api, mongo_db):
+async def test_sprint_assignment_is_open_without_edit(api, mongo_db):
     await seed(mongo_db)
     await add_ticket(mongo_db, 1)
     await mongo_db.sprints.insert_one({"sprint_number": 1, "project_id": PROJECT, "name": "S1", "status": "planned"})
     as_user(api, MEMBER)
-    assert (await api.post(f"/projects/{PROJECT}/sprints/1/issues", json={"issue_ids": [1]})).status_code == 403
-    assert (await api.delete(f"/projects/{PROJECT}/sprints/1/issues/1")).status_code == 403
+    assert (await api.post(f"/projects/{PROJECT}/sprints/1/issues", json={"issue_ids": [1]})).status_code != 403
+    assert (await api.delete(f"/projects/{PROJECT}/sprints/1/issues/1")).status_code != 403
 
 
 async def test_duplicate_membership_rows_get_and_honour_the_grant(api, mongo_db):
@@ -422,7 +429,7 @@ async def test_duplicate_membership_rows_get_and_honour_the_grant(api, mongo_db)
     rows = await mongo_db.project_members.find({"user_email": MEMBER.email}).to_list(None)
     assert all(r["ticket_access"]["edit"] for r in rows)
     as_user(api, MEMBER)
-    assert await attempt(api, "edit_priority", 1) == 200
+    assert await attempt(api, "edit_due", 1) == 200
 
 
 async def test_inactive_row_is_not_granted(api, mongo_db):

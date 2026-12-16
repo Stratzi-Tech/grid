@@ -80,7 +80,7 @@ async def update_ticket(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    # Permission gate: a status change needs "move", any other changed field "edit".
+    # Permission gate: a status change needs "move", a due date change "edit".
     requested = {
         k: v for k, v in ticket_update.model_dump(exclude_unset=True).items()
         if v is not None or k in NULLABLE_UPDATE_FIELDS
@@ -436,7 +436,6 @@ async def promote_subtask(
     One call does both and records why.
     """
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
-    await require_ticket_permission(db, project_id, current_user, ["edit"])
 
     tickets_collection = db["tickets"]
     ticket = await tickets_collection.find_one({"ticket_number": ticket_id, "project_id": project_id})
@@ -488,7 +487,6 @@ async def archive_ticket(
 ):
     """Archive a ticket: hide it from the board, backlog, sprint and search. Reversible."""
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
-    await require_ticket_permission(db, project_id, current_user, ["edit"])
     ticket = await _set_archived(db, project_id, ticket_id, True, current_user.email)
     return await _ticket_out(db, project_id, ticket)
 
@@ -502,7 +500,6 @@ async def unarchive_ticket(
 ):
     """Restore an archived ticket back onto the work surfaces."""
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
-    await require_ticket_permission(db, project_id, current_user, ["edit"])
     ticket = await _set_archived(db, project_id, ticket_id, False, current_user.email)
     return await _ticket_out(db, project_id, ticket)
 

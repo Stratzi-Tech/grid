@@ -1,4 +1,4 @@
-"""Per-project ticket permissions: create, edit, move, delete.
+"""Per-project ticket permissions: create, edit (due date), move, delete.
 
 Rules (always enforced):
 - Global admin: everything, and manages member access in every project.
@@ -7,7 +7,8 @@ Rules (always enforced):
 - Member / viewer: create always. Edit, move and delete come from the member's
   `ticket_access` on their `project_members` row, defaulting to MEMBER_DEFAULTS.
 
-"Move" is changing a ticket's status. "Edit" is changing any other ticket field.
+"Move" is changing a ticket's status. "Edit" is changing the due date; every other
+ticket field stays open to anyone with project access, as before access control.
 """
 
 from datetime import datetime, timezone
@@ -22,11 +23,13 @@ ACTIONS = ("edit", "move", "delete")
 # admin already turned off stays off.
 MEMBER_DEFAULTS = {"edit": True, "move": True, "delete": True}
 
-# Fields whose change counts as a move; every other ticket field counts as an edit.
+# Fields whose change counts as a move.
 MOVE_FIELDS = frozenset({"status_id"})
+# Fields whose change counts as an edit. Other fields need no ticket permission.
+EDIT_FIELDS = frozenset({"due_date"})
 
 DENIED = {
-    "edit": "You don't have permission to edit tickets in this project",
+    "edit": "You don't have permission to change the due date in this project",
     "move": "You don't have permission to move tickets in this project",
     "delete": "You don't have permission to delete tickets in this project",
 }
@@ -141,5 +144,8 @@ def changed_actions(ticket: dict, changes: dict) -> set:
     for field, value in changes.items():
         if _norm(ticket.get(field)) == _norm(value):
             continue
-        needed.add("move" if field in MOVE_FIELDS else "edit")
+        if field in MOVE_FIELDS:
+            needed.add("move")
+        elif field in EDIT_FIELDS:
+            needed.add("edit")
     return needed

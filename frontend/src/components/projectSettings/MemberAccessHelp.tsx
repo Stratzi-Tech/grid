@@ -25,7 +25,7 @@ export function MemberAccessHelp() {
         <thead>
           <tr style={{ opacity: 0.7 }}>
             <th style={{ ...cell, textAlign: 'left', paddingLeft: 0 }} />
-            <th style={cell}>Create</th><th style={cell}>Edit</th><th style={cell}>Move</th><th style={cell}>Delete</th>
+            <th style={cell}>Create</th><th style={cell}>Due date</th><th style={cell}>Move</th><th style={cell}>Delete</th>
           </tr>
         </thead>
         <tbody>

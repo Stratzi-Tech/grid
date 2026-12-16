@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ChevronLeft, Upload, File, XCircle, Download, MessageSquare, Paperclip, ChevronDown, Check, Calendar, User, Tag, AlertCircle, Copy, Clock, Eye, Plus, Archive, ArchiveRestore, Trash2, MoreHorizontal, ExternalLink, Camera, Link as LinkIcon, Lock } from 'lucide-react';
+import { X, ChevronLeft, Upload, File, XCircle, Download, MessageSquare, Paperclip, ChevronDown, Check, Calendar, User, Tag, AlertCircle, Copy, Clock, Eye, Plus, Archive, ArchiveRestore, Trash2, MoreHorizontal, ExternalLink, Camera, Link as LinkIcon } from 'lucide-react';
 import { ticketsAPI, Ticket, TicketFile, TicketComment, TicketUpdateData, TicketHistory, TicketDeleteImpact } from '../lib/api/tickets';
 import { tokens } from '../design-system/tokens';
 import { priorityColor, priorityLabel, PRIORITIES, type Priority } from '../lib/priority';
@@ -111,6 +111,7 @@ export default function TicketDetailModal({
     isAdmin,
     isMember,
     canEdit,
+    canEditDueDate,
     canMove,
     canCreate,
     issueLinks,
@@ -209,6 +210,7 @@ export default function TicketDetailModal({
                   isAdmin={isAdmin}
                   isMember={isMember}
                   canEdit={canEdit}
+                  canEditDueDate={canEditDueDate}
                   user={user}
                   members={members}
                   labels={labels}
@@ -421,14 +423,6 @@ export default function TicketDetailModal({
                   borderRight: isMobile ? 'none' : `1px solid ${tokens.colors.neutral[200]}`,
                 }}
               >
-                {/* Shown when this user may look but not change details (ticket permissions). */}
-                {!canEdit && (isAdmin || isMember) && (
-                  <Tooltip content={<div><div style={{ fontWeight: 600 }}>View only</div><div style={{ opacity: 0.8 }}>{canMove ? 'You can move this ticket and comment. ' : 'You can comment. '}Ask a project admin for edit access.</div></div>}>
-                    <span tabIndex={0} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, padding: '2px 8px', fontSize: 12, fontWeight: 500, color: tokens.colors.neutral[700], background: tokens.colors.neutral[100], border: `1px solid ${tokens.colors.neutral[300]}`, borderRadius: 999 }}>
-                      <Lock size={12} aria-hidden /> View only
-                    </span>
-                  </Tooltip>
-                )}
                 {/* Title - Large and prominent */}
                 <input
                   value={editTitle}
