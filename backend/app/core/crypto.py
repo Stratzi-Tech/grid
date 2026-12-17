@@ -1,9 +1,8 @@
 """Encryption for secrets we must store but never want readable in the database.
 
-OAuth access/refresh tokens (Google) and bot tokens (Slack) are *bearer*
-credentials: whoever holds the string can act as that user or workspace. We keep
-them in Mongo so background sync and notifications work without a human present,
-which means a leaked database or backup would otherwise hand an attacker live
+OAuth access/refresh tokens (Google) are *bearer* credentials: whoever holds the
+string can act as that user. We keep them in Mongo so background sync works without a
+human present, which means a leaked database or backup would otherwise hand an attacker live
 access to every connected account.
 
 This module wraps them with Fernet (AES-128-CBC + HMAC) so the stored value is
@@ -139,7 +138,7 @@ def _warn_no_key() -> None:
     if not _warned_no_key:
         _warned_no_key = True
         logger.warning(
-            "APP_TOKEN_ENCRYPTION_KEY is not set: OAuth and Slack tokens are "
-            "being stored in PLAINTEXT. Set a key before production; see "
+            "APP_TOKEN_ENCRYPTION_KEY is not set: OAuth tokens are being "
+            "stored in PLAINTEXT. Set a key before production; see "
             "docs/self-hosting.md."
         )

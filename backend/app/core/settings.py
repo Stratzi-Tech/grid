@@ -67,10 +67,6 @@ class Settings(BaseSettings):
 
   # Integration provider secrets. Convention: APP_<PROVIDER>_<KEY> (the APP_
   # prefix is the app-wide env_prefix below). See app/integrations/README.md.
-  # Slack integration
-  slack_client_id: str = ""
-  slack_client_secret: SecretStr = SecretStr("")
-  slack_signing_secret: SecretStr = SecretStr("")
 
   # Local-only email/password login. OAuth cannot complete against localhost, so
   # this lets a developer sign in as an existing user. It is enabled only when all

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from .routes import health, capabilities, auth, projects, wiki, tickets, dashboard, admin, slack, epics, skills, recommendations, google_sync, status, releases, status_reports, sprints, subtasks, issue_links, watchers, reports, workflows, worklogs, organization, integrations
+from .routes import health, capabilities, auth, projects, wiki, tickets, dashboard, admin, epics, skills, recommendations, google_sync, status, releases, status_reports, sprints, subtasks, issue_links, watchers, reports, workflows, worklogs, organization, integrations
 from .routes import settings as settings_routes
 from .routes import project_import
 from .routes import lifecycle
@@ -126,7 +126,6 @@ def create_app() -> FastAPI:
   app.include_router(dashboard.router)
   app.include_router(standup.router)
   app.include_router(admin.router)
-  app.include_router(slack.router)
   app.include_router(integrations.router)
   app.include_router(skills.router)
   app.include_router(recommendations.router)

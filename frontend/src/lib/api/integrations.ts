@@ -1,5 +1,5 @@
 /**
- * Integrations API client — Slack connection + Reports
+ * Integrations API client: notification providers + Reports
  */
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -22,20 +22,6 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-export interface SlackIntegrationStatus {
-  connected: boolean;
-  workspace_name?: string;
-  channel_id?: string | null;
-  channel_name?: string | null;
-  connected_at?: string;
-}
-
-export interface SlackChannel {
-  id: string;
-  name: string;
-  is_private: boolean;
-}
 
 export interface ProjectReport {
   project_id: number;
@@ -132,7 +118,7 @@ export const integrationsAPI = {
     });
   },
 
-  /** List selectable delivery targets (e.g. Slack channels). */
+  /** List selectable delivery targets (e.g. channels). */
   listTargets: async (projectId: number, provider: string): Promise<{ targets: IntegrationTarget[] }> => {
     return fetchAPI(`/projects/${projectId}/integrations/${provider}/targets`);
   },
@@ -148,40 +134,6 @@ export const integrationsAPI = {
   /** Disconnect a provider. */
   disconnect: async (projectId: number, provider: string): Promise<void> => {
     await fetchAPI(`/projects/${projectId}/integrations/${provider}`, { method: 'DELETE' });
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Slack Integration API (thin wrapper kept for backward compatibility)
-// ---------------------------------------------------------------------------
-
-export const slackAPI = {
-  /** Get the Slack OAuth authorize URL for a project. */
-  getAuthorizeUrl: async (projectId: number): Promise<{ authorize_url: string }> => {
-    return fetchAPI<{ authorize_url: string }>(`/projects/${projectId}/integrations/slack/authorize`);
-  },
-
-  /** Get current Slack integration status. */
-  getIntegration: async (projectId: number): Promise<SlackIntegrationStatus> => {
-    return fetchAPI<SlackIntegrationStatus>(`/projects/${projectId}/integrations/slack`);
-  },
-
-  /** List available Slack channels in the connected workspace. */
-  listChannels: async (projectId: number): Promise<{ channels: SlackChannel[] }> => {
-    return fetchAPI<{ channels: SlackChannel[] }>(`/projects/${projectId}/integrations/slack/channels`);
-  },
-
-  /** Set the project's linked Slack channel. */
-  updateChannel: async (projectId: number, channelId: string, channelName: string): Promise<void> => {
-    await fetchAPI(`/projects/${projectId}/integrations/slack/channel`, {
-      method: 'PUT',
-      body: JSON.stringify({ channel_id: channelId, channel_name: channelName }),
-    });
-  },
-
-  /** Disconnect Slack from the project. */
-  disconnect: async (projectId: number): Promise<void> => {
-    await fetchAPI(`/projects/${projectId}/integrations/slack`, { method: 'DELETE' });
   },
 };
 

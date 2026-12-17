@@ -268,7 +268,7 @@ async def create_ticket_notifications(
     if mentions_only:
         return
 
-    # --- Outbound integrations (Slack, webhook, …) ---
+    # --- Outbound integrations (webhook, …) ---
     # Resolve *who* to notify here (provider-agnostic); each enabled integration
     # decides *how* to deliver. See app/integrations.
     try:

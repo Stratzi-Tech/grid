@@ -45,7 +45,8 @@ first admin, no SaaS account anywhere in the loop.
 **Not (yet):**
 
 - There is no hosted or multi-tenant SaaS version; you run it yourself.
-- Integrations are limited to Google sign-in/Workspace sync and Slack.
+- Integrations are limited to Google sign-in/Workspace sync and a generic
+  webhook.
 - It has run in production on one team's setup so far; see the status note above.
 
 ---
@@ -95,7 +96,7 @@ first admin, no SaaS account anywhere in the loop.
 breaks when they are off:
 
 - **Google sign-in** (and optional Workspace user sync)
-- **Slack**: ticket notifications and a `/create-ticket` command
+- **Webhook**: ticket events as signed JSON to an endpoint you choose, per project
 
 ---
 

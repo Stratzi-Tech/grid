@@ -6,11 +6,8 @@ import { tokens } from '../../../../design-system/tokens';
 import { useProjectContext } from '../../../../hooks/useProjectContext';
 
 /**
- * Redirect for the Slack OAuth failure callbacks.
- *
- * Those fire before the stored state record is readable, so they have no project id
- * (see routes/slack.py) and still land here. Resolve the last project visited and
- * carry the error through, so the integrations screen can still explain what failed.
+ * Redirect for old bookmarks: the integrations screen lives under a project now, so
+ * resolve the last project visited and go there.
  */
 export default function IntegrationsSettingsRedirect() {
   const router = useRouter();
