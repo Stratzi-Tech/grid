@@ -158,6 +158,7 @@ async def create_ticket_comment(
         message=f"New comment on {ticket.get('key')}",
         actor_user_id=current_user.id,
         mention_text=comment_in.content,
+        excerpt=comment_in.content,
     )
 
     return {

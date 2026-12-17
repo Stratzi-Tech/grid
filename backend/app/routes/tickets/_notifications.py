@@ -110,6 +110,9 @@ async def create_ticket_notifications(
     message: str,
     actor_user_id: int,
     mention_text: Optional[str] = None,
+    old_value: Optional[str] = None,
+    new_value: Optional[str] = None,
+    excerpt: Optional[str] = None,
     previous_mention_text: Optional[str] = None,
     mentions_only: bool = False,
 ) -> None:
@@ -325,6 +328,9 @@ async def create_ticket_notifications(
             ticket_url=ticket_url,
             actor_name=actor_name,
             recipients=recipients,
+            old_value=old_value,
+            new_value=new_value,
+            excerpt=excerpt,
         )
         # Sent in the background, so first: a slow provider below cannot hold it up.
         from ...services.email_notifications import queue_ticket_emails

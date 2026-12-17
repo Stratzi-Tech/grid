@@ -391,11 +391,16 @@ async def update_ticket(
     # same Slack DM they'd get from the board's drag-and-drop /move endpoint — otherwise a
     # status change made from the detail modal is silently downgraded to a generic
     # ticket_updated, which is excluded from watcher DMs.
+    old_value = new_value = None
     if assignee_changed:
         event_type = "ticket_assigned"
         message = f"Ticket assigned: {updated_ticket.get('key')}"
+        new_assignee = await db["users"].find_one({"email": ticket_update.assignee_email}) if ticket_update.assignee_email else None
+        new_value = (new_assignee or {}).get("name") or ticket_update.assignee_email or "Unassigned"
     elif status_changed:
         new_status_name = await get_status_name(db, ticket_update.status_id)
+        old_value = await get_status_name(db, ticket.get("status_id"))
+        new_value = new_status_name
         event_type = "ticket_status_changed"
         message = f"Status changed to {new_status_name} for {updated_ticket.get('key')}"
     else:
@@ -415,6 +420,8 @@ async def update_ticket(
         actor_user_id=current_user.id,
         mention_text=ticket_update.description,
         previous_mention_text=ticket.get("description"),
+        old_value=old_value,
+        new_value=new_value,
     )
 
     return await _ticket_out(db, project_id, updated_ticket)

@@ -66,6 +66,12 @@ class NotificationEvent:
     ticket_url: str
     actor_name: str
     recipients: list[Recipient] = field(default_factory=list)
+    # What actually changed, so a message can show it instead of a generic line.
+    # Status change: old_value -> new_value. Assignment: new_value is the new assignee.
+    # Comment: excerpt is the comment text.
+    old_value: Optional[str] = None
+    new_value: Optional[str] = None
+    excerpt: Optional[str] = None
 
     def label(self) -> str:
         return EVENT_LABELS.get(self.type, self.type.replace("_", " ").title())
