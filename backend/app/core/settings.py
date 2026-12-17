@@ -68,6 +68,16 @@ class Settings(BaseSettings):
   # Integration provider secrets. Convention: APP_<PROVIDER>_<KEY> (the APP_
   # prefix is the app-wide env_prefix below). See app/integrations/README.md.
 
+  # Email notifications about tickets (see app/services/email_notifications.py). On only
+  # when both the host and the From address are set. Username and password are optional,
+  # for servers that accept mail without a login.
+  smtp_host: str = ""
+  smtp_port: int = Field(default=587, ge=1, le=65535)
+  smtp_username: str = ""
+  smtp_password: SecretStr = SecretStr("")
+  smtp_from: str = ""
+  smtp_starttls: bool = True
+
   # Local-only email/password login. OAuth cannot complete against localhost, so
   # this lets a developer sign in as an existing user. It is enabled only when all
   # of: environment == "development", this password is set, and the backend URL is

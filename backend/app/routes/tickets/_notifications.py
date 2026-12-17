@@ -316,7 +316,7 @@ async def create_ticket_notifications(
                     seen_emails.add(w_email)
                     recipients.append(Recipient(email=w_email, kind=KIND_WATCHER))
 
-        await dispatch_notification(db, NotificationEvent(
+        event = NotificationEvent(
             project_id=project_id,
             type=event_type,
             message=message,
@@ -325,7 +325,11 @@ async def create_ticket_notifications(
             ticket_url=ticket_url,
             actor_name=actor_name,
             recipients=recipients,
-        ))
+        )
+        # Sent in the background, so first: a slow provider below cannot hold it up.
+        from ...services.email_notifications import queue_ticket_emails
+        queue_ticket_emails(db, event, recipients, ticket_doc)
+        await dispatch_notification(db, event)
     except Exception as _notify_err:
         logger.warning("Integration notifications failed: %s", _notify_err, exc_info=True)
 
