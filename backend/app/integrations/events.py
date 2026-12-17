@@ -27,6 +27,14 @@ ALL_EVENT_TYPES = (
     EVENT_TICKET_COMMENTED,
 )
 
+# Events held for a short while and sent to watchers as one grouped card (see
+# integrations/batching.py). Assignment and creation are not in this set: they are for one
+# person and need quick eyes. Edits are not either: watchers are never messaged about them.
+BATCHED_EVENT_TYPES = (
+    EVENT_TICKET_STATUS_CHANGED,
+    EVENT_TICKET_COMMENTED,
+)
+
 # Human-readable labels for channel messages.
 EVENT_LABELS = {
     EVENT_TICKET_CREATED: "New ticket",
@@ -66,6 +74,12 @@ class NotificationEvent:
     ticket_url: str
     actor_name: str
     recipients: list[Recipient] = field(default_factory=list)
+    # What actually changed, so a message can show it instead of a generic line.
+    # Status change: old_value -> new_value. Assignment: new_value is the new assignee.
+    # Comment: excerpt is the comment text.
+    old_value: Optional[str] = None
+    new_value: Optional[str] = None
+    excerpt: Optional[str] = None
 
     def label(self) -> str:
         return EVENT_LABELS.get(self.type, self.type.replace("_", " ").title())

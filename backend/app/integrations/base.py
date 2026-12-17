@@ -1,7 +1,7 @@
 """
 The integration provider contract.
 
-Every integration (Slack, webhook, and future ones like Teams/Discord/email) is a
+Every integration (the webhook, and future ones like Teams/Discord) is a
 subclass of IntegrationProvider registered in app.integrations (see __init__.py).
 Nothing outside this package should import a concrete provider directly — callers go
 through the registry (registry.py) and the dispatcher (dispatch.py).
@@ -21,11 +21,11 @@ from .events import ALL_EVENT_TYPES, NotificationEvent
 
 class Capability(str, Enum):
     """What a provider can do. Drives both routing and the frontend UI."""
-    CONNECT_OAUTH = "connect_oauth"      # connects via an OAuth redirect (Slack)
+    CONNECT_OAUTH = "connect_oauth"      # connects via an OAuth redirect
     CONNECT_FORM = "connect_form"        # connects by submitting config fields (webhook)
     NOTIFY_CHANNEL = "notify_channel"    # can post to a shared channel / endpoint
     NOTIFY_DM = "notify_dm"              # can direct-message individual users
-    TARGETS = "targets"                  # has selectable delivery targets (Slack channels)
+    TARGETS = "targets"                  # has selectable delivery targets (e.g. channels)
     INBOUND = "inbound"                  # accepts inbound requests (slash commands, actions)
 
 
@@ -53,7 +53,7 @@ class ConnectDescriptor:
 
 @dataclass
 class Target:
-    """A selectable delivery target, e.g. a Slack channel."""
+    """A selectable delivery target, e.g. a channel."""
     id: str
     name: str
     is_private: bool = False
@@ -61,8 +61,8 @@ class Target:
 
 class IntegrationProvider(ABC):
     # --- identity / declaration (set on each subclass) ---
-    key: str = ""                       # stable slug, e.g. "slack"
-    name: str = ""                      # display name, e.g. "Slack"
+    key: str = ""                       # stable slug, e.g. "webhook"
+    name: str = ""                      # display name, e.g. "Webhook"
     description: str = ""               # one line shown on the settings card
     collection: str = ""               # Mongo collection holding per-project config
     capabilities: set[Capability] = set()

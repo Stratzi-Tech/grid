@@ -400,6 +400,8 @@ async def move_ticket(
         event_type="ticket_status_changed",
         message=f"Status changed to {status_name} for {updated_ticket.get('key')}",
         actor_user_id=current_user.id,
+        old_value=old_status_name,
+        new_value=status_name,
     )
 
     return {

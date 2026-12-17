@@ -1,7 +1,7 @@
 # Integrations module
 
-A pluggable layer for outbound notifications and connected services. Slack and a
-generic webhook ship today; new providers (Teams, Discord, email, …) slot in without
+A pluggable layer for outbound notifications and connected services. A
+generic webhook ships today; new providers (Teams, Discord, …) slot in without
 touching ticket or notification code.
 
 ## Pieces
@@ -29,9 +29,6 @@ touching ticket or notification code.
 The HTTP surface:
 - Generic management: `routes/integrations.py` (`/integrations/providers`,
   `/projects/{id}/integrations/{provider}/...`), admin-only.
-- Slack inbound webhooks keep their externally-registered URLs in `routes/slack.py`
-  (`/slack/oauth/callback`, `/slack/commands`, `/slack/actions`, `/slack/digest`) and
-  delegate into `SlackProvider.handle_inbound(...)`.
 
 ## Add a provider in 3 steps
 
@@ -41,10 +38,9 @@ The HTTP surface:
    `connect`, `send_notification` (plus `list_targets`/`set_target` if `TARGETS`, and
    `handle_inbound` if `INBOUND`). `providers/webhook/provider.py` is a ~60-line template.
 2. **Register** it: add `registry.register(MyProvider())` in `integrations/__init__.py`.
-3. **(Optional) Frontend icon**: add a branch to `ProviderIcon` in
-   `settings/integrations/page.tsx`. Without it the provider still renders with the
-   neutral fallback icon — the settings page is fully data-driven off
-   `GET /integrations/providers`, so no other frontend change is needed.
+3. **Frontend**: nothing to do. The settings page is fully data-driven off
+   `GET /integrations/providers` and shows a neutral icon; for a brand icon, extend
+   `ProviderIcon` in `settings/integrations/page.tsx`.
 
 That's it — ticket/notification code is untouched.
 
@@ -56,21 +52,17 @@ That's it — ticket/notification code is untouched.
 | `CONNECT_FORM` | connects by submitting config fields (frontend renders `fields`, POSTs them) |
 | `NOTIFY_CHANNEL` | can post to a shared channel / endpoint |
 | `NOTIFY_DM` | can direct-message individual recipients |
-| `TARGETS` | has selectable delivery targets (e.g. Slack channels) |
+| `TARGETS` | has selectable delivery targets (e.g. channels) |
 | `INBOUND` | accepts inbound requests (slash commands, interactive actions) |
 
 ## Configuration & secrets
 
 Per-project connection data (tokens, URLs, channel, `enabled`, `notification_settings`)
-lives in each provider's own Mongo collection — e.g. `slack_integrations`,
-`webhook_integrations`.
+lives in each provider's own Mongo collection — e.g. `webhook_integrations`.
 
 Global provider secrets go in `backend/.env` and are read via `core/settings.py`.
 Convention: `APP_<PROVIDER>_<KEY>` (the `APP_` prefix is the app-wide
-`env_prefix`). Slack, for example, uses `APP_SLACK_CLIENT_ID`,
-`APP_SLACK_CLIENT_SECRET`, `APP_SLACK_SIGNING_SECRET`. The webhook provider
+`env_prefix`). The webhook provider
 needs no global secret — its endpoint URL is configured per project.
 
-Inbound webhook URLs to register in the provider's own developer console (Slack app
-settings, etc.) point at the backend's public base URL + the `routes/slack.py` paths
-above; new providers that accept inbound traffic should add their own routes.
+New providers that accept inbound traffic should add their own routes.

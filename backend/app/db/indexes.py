@@ -218,6 +218,17 @@ WIKI_INDEXES: IndexGroup = {
 }
 
 
+# Ticket changes waiting to go out as one grouped Slack card. One waiting group per
+# ticket (the unique index is what makes two racing writers share it), and the sender
+# loop reads the groups whose time is up.
+NOTIFICATION_BATCH_INDEXES: IndexGroup = {
+  "pending_ticket_events": [
+    ([("ticket_id", 1)], {"unique": True, "name": "pending_ticket_events_ticket_unique"}),
+    ([("due_at", 1)], {}),
+  ],
+}
+
+
 def _merge(*groups: IndexGroup) -> IndexGroup:
   merged: IndexGroup = {}
   for group in groups:
@@ -228,7 +239,7 @@ def _merge(*groups: IndexGroup) -> IndexGroup:
 
 ALL_INDEXES: IndexGroup = _merge(
   CORE_INDEXES, STANDUP_INDEXES, LIFECYCLE_INDEXES, TEAM_VIEW_INDEXES, OAUTH_INDEXES,
-  ISSUE_LIST_INDEXES, WIKI_INDEXES,
+  ISSUE_LIST_INDEXES, WIKI_INDEXES, NOTIFICATION_BATCH_INDEXES,
 )
 
 

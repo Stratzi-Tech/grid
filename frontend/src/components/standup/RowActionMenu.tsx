@@ -120,7 +120,8 @@ export function RowActionMenu({ items, label }: { items: RowMenuItem[]; label: s
           className="su-menu"
           role="menu"
           onClick={(event) => event.stopPropagation()}
-          style={{ position: 'fixed', top: coords.top, bottom: coords.bottom, right: coords.right, margin: 0 }}
+          // 'auto' overrides .su-menu's `top: 100%`; left in place, it squashes an upward menu off-screen.
+          style={{ position: 'fixed', top: coords.top ?? 'auto', bottom: coords.bottom ?? 'auto', right: coords.right, margin: 0 }}
         >
           {items.map((item) => (
             <button

@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -5,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from .routes import health, capabilities, auth, projects, wiki, tickets, dashboard, admin, slack, epics, skills, recommendations, google_sync, status, releases, status_reports, sprints, subtasks, issue_links, watchers, reports, workflows, worklogs, organization, integrations
+from .routes import health, capabilities, auth, projects, wiki, tickets, dashboard, admin, epics, skills, recommendations, google_sync, status, releases, status_reports, sprints, subtasks, issue_links, watchers, reports, workflows, worklogs, organization, integrations
 from .routes import settings as settings_routes
 from .routes import project_import
 from .routes import lifecycle
@@ -76,7 +78,21 @@ async def lifespan(app: FastAPI):
   await _sync_user_counter()
   await _ensure_collection_indexes()
   await _warn_if_no_admin()
-  yield
+  # Sends the grouped Slack cards whose wait is over. Only with a bot token: without one
+  # nothing is queued, so there is nothing to send.
+  batches = None
+  if get_settings().slack_bot_token.get_secret_value():
+    from .integrations.batching import run_loop as run_notification_batches
+    batches = asyncio.create_task(
+      run_notification_batches(get_mongo_client()[get_settings().mongodb_db_name])
+    )
+  try:
+    yield
+  finally:
+    if batches:
+      batches.cancel()
+      with contextlib.suppress(asyncio.CancelledError):
+        await batches
 
 
 def create_app() -> FastAPI:
@@ -126,7 +142,6 @@ def create_app() -> FastAPI:
   app.include_router(dashboard.router)
   app.include_router(standup.router)
   app.include_router(admin.router)
-  app.include_router(slack.router)
   app.include_router(integrations.router)
   app.include_router(skills.router)
   app.include_router(recommendations.router)

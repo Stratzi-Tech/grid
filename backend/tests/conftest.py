@@ -6,11 +6,15 @@ module-level singleton bound to the first event loop it sees, so each test gets
 its own client and overrides `get_mongo_db` instead of sharing that one.
 """
 
+import os
 import uuid
 
 import httpx
 import pytest
 from motor.motor_asyncio import AsyncIOMotorClient
+
+# Overrides backend/.env: a developer's real mail server must never get email from a test run.
+os.environ["APP_SMTP_HOST"] = ""
 
 
 @pytest.fixture

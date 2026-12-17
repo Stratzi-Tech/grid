@@ -23,11 +23,9 @@ from .events import (
     NotificationEvent,
     Recipient,
 )
-from .providers.slack import SlackProvider
 from .providers.webhook import WebhookProvider
 
 # --- register providers ----------------------------------------------------
-registry.register(SlackProvider())
 registry.register(WebhookProvider())
 
 __all__ = [

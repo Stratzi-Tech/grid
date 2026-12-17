@@ -9,6 +9,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from ..db.mongo import get_mongo_db
 from ..core.security import get_current_user, CurrentUser
+from ..services import reports as reports_service
 from ..schemas.sprints import SprintState
 from ..schemas.reports import (
     BurndownChartResponse, BurndownDataPoint,
@@ -16,9 +17,22 @@ from ..schemas.reports import (
     SprintReportResponse, SprintReportIssue,
 )
 
+from .integrations import _require_project_admin
+
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects", tags=["reports"])
+
+
+@router.get("/{project_id}/reports")
+async def get_project_report(
+    project_id: int,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
+) -> dict:
+    """The project's performance summary. Project admins only."""
+    await _require_project_admin(db, user, project_id)
+    return await reports_service.get_project_report(db, project_id)
 
 
 async def verify_project_access(

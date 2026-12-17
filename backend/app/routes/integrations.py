@@ -3,8 +3,6 @@ Generic integration management routes (authenticated, project-admin only).
 
 Provider-agnostic: the frontend discovers providers via GET /integrations/providers
 and drives connect/disconnect/targets through /projects/{id}/integrations/{provider}/*.
-Inbound webhooks (Slack slash commands, OAuth callback) stay in routes/slack.py so
-their externally-registered URLs don't change.
 """
 
 from typing import Annotated
