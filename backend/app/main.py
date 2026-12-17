@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -76,7 +78,21 @@ async def lifespan(app: FastAPI):
   await _sync_user_counter()
   await _ensure_collection_indexes()
   await _warn_if_no_admin()
-  yield
+  # Sends the grouped Slack cards whose wait is over. Only with a bot token: without one
+  # nothing is queued, so there is nothing to send.
+  batches = None
+  if get_settings().slack_bot_token.get_secret_value():
+    from .integrations.batching import run_loop as run_notification_batches
+    batches = asyncio.create_task(
+      run_notification_batches(get_mongo_client()[get_settings().mongodb_db_name])
+    )
+  try:
+    yield
+  finally:
+    if batches:
+      batches.cancel()
+      with contextlib.suppress(asyncio.CancelledError):
+        await batches
 
 
 def create_app() -> FastAPI:

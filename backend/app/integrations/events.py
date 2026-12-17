@@ -27,6 +27,14 @@ ALL_EVENT_TYPES = (
     EVENT_TICKET_COMMENTED,
 )
 
+# Events held for a short while and sent to watchers as one grouped card (see
+# integrations/batching.py). Assignment and creation are not in this set: they are for one
+# person and need quick eyes. Edits are not either: watchers are never messaged about them.
+BATCHED_EVENT_TYPES = (
+    EVENT_TICKET_STATUS_CHANGED,
+    EVENT_TICKET_COMMENTED,
+)
+
 # Human-readable labels for channel messages.
 EVENT_LABELS = {
     EVENT_TICKET_CREATED: "New ticket",

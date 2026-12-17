@@ -78,6 +78,14 @@ class Settings(BaseSettings):
   smtp_from: str = ""
   smtp_starttls: bool = True
 
+  # Slack bot: direct messages about tickets, from one bot for the whole Grid. The bot
+  # token (xoxb-) lets it post and look people up by email. Empty (default) sends nothing.
+  slack_bot_token: SecretStr = SecretStr("")
+  # Seconds to hold status and comment notifications for a ticket so a burst of
+  # changes reaches Slack as one grouped card instead of one message each. 0 turns the
+  # wait off (every event is sent at once). Mentions and assignments are never held.
+  notify_batch_seconds: int = Field(default=30, ge=0, le=600)
+
   # Local-only email/password login. OAuth cannot complete against localhost, so
   # this lets a developer sign in as an existing user. It is enabled only when all
   # of: environment == "development", this password is set, and the backend URL is
