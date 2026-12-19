@@ -7,6 +7,7 @@ import { CollapsibleSidebar } from '../../components/CollapsibleSidebar';
 import CreateIssueModal from '../../components/CreateIssueModal';
 import { apiGet, apiErrorStatus } from '../../lib/api/client';
 import { emitTicketsChanged } from '../../lib/ticketEvents';
+import { loginHref } from '../../lib/loginRedirect';
 import { useToast } from '../../components/ui';
 import ForcePasswordReset from '../../components/ForcePasswordReset';
 import { ProjectProvider, useProjectContext } from '../../hooks/useProjectContext';
@@ -76,7 +77,7 @@ function ProtectedShell({ children }: { children: React.ReactNode }) {
       } catch (error) {
         // A 401 has already been redirected by the api client; anything else (e.g. the
         // backend being unreachable) still sends the user to sign in.
-        if (apiErrorStatus(error) !== 401) router.replace('/login');
+        if (apiErrorStatus(error) !== 401) router.replace(loginHref());
       }
     };
 

@@ -50,8 +50,22 @@ oauth.register(
 )
 
 
+def _safe_next(raw: str | None) -> str:
+  """A path on our own frontend to land on after sign-in (e.g. a ticket link from an email).
+
+  Anything that could point at another site falls back to the dashboard.
+  """
+  if not raw or not raw.startswith("/") or raw.startswith("//") or "\\" in raw or any(ord(c) < 32 for c in raw):
+    return "/dashboard"
+  if raw.startswith(("/login", "/signup")):
+    return "/dashboard"
+  return raw
+
+
 @router.get("/google/login")
-async def google_login(request: Request):
+async def google_login(request: Request, next: str | None = None):
+  # Remembered across the Google round trip, so sign-in returns to the page that was opened.
+  request.session["login_next"] = _safe_next(next)
   # Strip trailing slash from base URL to avoid double slashes
   base_url = str(settings.backend_base_url).rstrip("/")
   redirect_uri = f"{base_url}/auth/google/callback"
@@ -167,9 +181,9 @@ async def google_callback(
     email=email,
     name=user_name,
   )
-  # After login, land on dashboard
+  # After login, go back to the page that was opened (see google_login), else the dashboard.
   frontend_base = str(settings.frontend_base_url).rstrip("/")
-  response = RedirectResponse(url=f"{frontend_base}/dashboard")
+  response = RedirectResponse(url=f"{frontend_base}{_safe_next(request.session.pop('login_next', None))}")
   set_session_cookie(response, session_token)
   return response
 

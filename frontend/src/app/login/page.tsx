@@ -5,6 +5,7 @@ import { ButtonCore } from '@/components/ui';
 import { Eye, EyeOff, Mail, Lock, BarChart3, Users, LineChart } from 'lucide-react';
 import { API_BASE_URL } from '../../lib/api/client';
 import { login } from '../../lib/api/auth';
+import { afterLoginPath } from '../../lib/loginRedirect';
 import { GridLogo } from '@/components/GridLogo';
 import GuestGuard from '@/components/GuestGuard';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -37,7 +38,7 @@ function LoginForm() {
     const result = await login(email.trim().toLowerCase(), password, rememberMe);
     if (result.status === 'ok') {
       // Forced first-login reset (AUTH-11) is enforced globally via /auth/me.
-      window.location.href = '/dashboard';
+      window.location.href = afterLoginPath();
       return;
     }
     setIsLoading(false);
@@ -52,7 +53,8 @@ function LoginForm() {
 
   const handleGoogleLogin = () => {
     if (typeof window !== 'undefined') {
-      window.location.href = `${API_BASE_URL}/auth/google/login`;
+      const next = new URLSearchParams(window.location.search).get('next');
+      window.location.href = `${API_BASE_URL}/auth/google/login${next ? `?next=${encodeURIComponent(next)}` : ''}`;
     }
   };
 
