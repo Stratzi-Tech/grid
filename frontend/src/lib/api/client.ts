@@ -1,3 +1,5 @@
+import { loginHref } from '../loginRedirect';
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 /**
@@ -118,7 +120,7 @@ function handleUnauthorized(announce: boolean) {
     redirectingToLogin = false;
   }, 3000);
   if (unauthorizedHandler) unauthorizedHandler();
-  else window.location.assign('/login');
+  else window.location.assign(loginHref());
 }
 
 // ---------------------------------------------------------------------------

@@ -218,6 +218,7 @@ class TicketFileOut(BaseModel):
     file_size: int
     uploader_email: Optional[str] = None
     created_at: datetime
+    for_comment: bool = False
 
     class Config:
         from_attributes = True

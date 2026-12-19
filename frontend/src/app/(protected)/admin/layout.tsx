@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiGet } from '@/lib/api/client';
+import { loginHref } from '@/lib/loginRedirect';
 
 interface User {
   id: number;
@@ -27,7 +28,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       .catch(() => {
         // Not authenticated — the parent protected layout handles the /login redirect,
         // but we push there ourselves in case this layout mounts before that check.
-        router.replace('/login');
+        router.replace(loginHref());
       });
   }, [router]);
 

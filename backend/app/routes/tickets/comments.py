@@ -50,6 +50,7 @@ from ...utils.date_rules import (
 
 from ._shared import *  # noqa: F401,F403
 from ._notifications import *  # noqa: F401,F403
+from .files import delete_dropped_comment_files
 
 @router.get("/{project_id}/tickets/{ticket_id}/comments", response_model=List[TicketCommentOut])
 async def get_ticket_comments(
@@ -223,6 +224,8 @@ async def update_ticket_comment(
         }}
     )
 
+    await delete_dropped_comment_files(db, project_id, ticket_id, comment, comment_in.content)
+
     # Only people tagged by this edit are told; everyone else heard about the comment already.
     await create_ticket_notifications(
         db,
@@ -306,6 +309,7 @@ async def delete_ticket_comment(
         "ticket_id": ticket_id,
         "project_id": project_id  # CRITICAL: Filter by project_id
     })
+    await delete_dropped_comment_files(db, project_id, ticket_id, comment, None)
 
     return None
 

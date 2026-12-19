@@ -1,6 +1,6 @@
 'use client';
 
-import React, { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditor, EditorContent, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
@@ -10,6 +10,9 @@ import { PluginKey } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { OrderedList, TaskList, TaskItem } from '@tiptap/extension-list';
+import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
+import { FileHandler } from '@tiptap/extension-file-handler';
+import { TextAlign } from '@tiptap/extension-text-align';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
 import { Color, BackgroundColor } from '@tiptap/extension-text-style';
@@ -17,20 +20,28 @@ import {
   Bold, Italic, Strikethrough, Code, Heading1, Heading2, Heading3, List, ListOrdered,
   ListChecks, Quote, Link2, Table as TableIcon, Minus, Undo2, Redo2, SquareCode, Check, X,
   ExternalLink, Pencil, Unlink, Maximize2, Minimize2, MoreHorizontal,
+  AlignCenter, AlignLeft, AlignRight, ListCollapse, LoaderCircle,
 } from 'lucide-react';
-import { ButtonCore, Input } from '../ui';
+import { ButtonCore, Input, Select } from '../ui';
 import { tokens } from '../../design-system/tokens';
 import { createSlashCommand, SuggestionPopup, useSuggestionMenu } from './suggestionCommand';
 import { createMentionCommand, MentionHighlight, useMentionUsers } from './mentions';
 import { toEditorHtml } from './richText';
+import { codeColors, codeLanguageOptions, highlightEditorCode, lazyLowlight } from './codeHighlight';
 import { ColoredTextStyle } from './coloredText';
 import { ColorPreview, colorPreviewKey, ColorPreviewState } from './colorPreview';
 import { ColorPicker } from './ColorPicker';
 import { ImagePreview } from './ImagePreview';
 import { EmbeddedImage } from './EmbeddedImage';
+import { detailsExtensions, toggleDetails } from './details';
+import { formatFileSize, insertFiles, isInlineImage, type FileUploadStatus, type InlineFileUpload } from './fileUpload';
 import { dropInlineImages, pasteInlineImages, type InlineImageUpload } from './imagePaste';
+import { MoveBlock } from './moveBlock';
 import './rich-editor.css';
 import { useIsMobile } from '../../hooks/useIsMobile';
+
+// On demand: it brings a lot of code along, and phones and read-only pages never use it.
+const BlockDragHandle = lazy(() => import('./BlockDragHandle'));
 
 export interface OutlineItem {
   level: number;
@@ -75,6 +86,8 @@ interface RichEditorProps {
   onChange?: (content: string) => void;
   /** Store a pasted image once and return its durable (or draft-local) attachment URL. */
   onImagePaste?: InlineImageUpload;
+  /** Store any other dropped or pasted file; a link to it goes into the text. Without it those files are left to the page. */
+  onFileUpload?: InlineFileUpload;
   /**
    * 'full' is the wiki layout: every tool, docked or sticky toolbar. 'compact' is a framed box
    * with a small toolbar for modals and comments; headings, tables and the rest stay one
@@ -172,6 +185,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     format = 'markdown',
     onChange,
     onImagePaste,
+    onFileUpload,
     onOutline,
     placeholder = "Type '/' for commands…",
     autoFocus,
@@ -195,7 +209,10 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   const pasteEditorRef = useRef<Editor | null>(null);
   const imagePasteRef = useRef(onImagePaste);
   imagePasteRef.current = onImagePaste;
+  const fileUploadRef = useRef(onFileUpload);
+  fileUploadRef.current = onFileUpload;
   const [imagePasteError, setImagePasteError] = useState('');
+  const [fileUploads, setFileUploads] = useState<FileUploadStatus[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
   // Phones: the compact toolbar keeps to one line; the rarer tools sit behind a "more" button.
   const isMobile = useIsMobile();
@@ -211,6 +228,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   }, [moreTools]);
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
   const compact = variant === 'compact';
+  // The expanded view is one long page: there the text is never held to a height.
+  const scrollsInside = !!maxHeight && !fullscreen;
   const showSelectionMenu = selectionMenu ?? !compact;
   const isHtml = format === 'html';
   // The "/" and "@" menus live in React state, fed by their suggestion plugins through a bridge.
@@ -278,7 +297,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   const suggestionOpenRef = useRef(false);
   suggestionOpenRef.current = Boolean(slashMenu.menu || mentionMenu.menu);
 
-  const slashExtension = useMemo(() => createSlashCommand(slashMenu.bridge), [slashMenu.bridge]);
+  const slashExtension = useMemo(() => createSlashCommand(slashMenu.bridge, isHtml), [slashMenu.bridge, isHtml]);
   const mentionExtension = useMemo(
     () => (mentionProjectId ? createMentionCommand(mentionMenu.bridge, mentionUsers) : null),
     [mentionProjectId, mentionMenu.bridge, mentionUsers],
@@ -288,6 +307,22 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   // content was replaced from outside (see the sync effect below).
   const lastEmittedRef = useRef(value);
 
+  const addFiles = (current: Editor, files: File[], at: number) => {
+    const upload = fileUploadRef.current;
+    // Pictures in an HTML editor already went into the text (see handleDrop and handlePaste).
+    const rest = isHtml && imagePasteRef.current ? files.filter((file) => !isInlineImage(file)) : files;
+    if (!upload || !current.isEditable || !rest.length) return;
+    setImagePasteError('');
+    void insertFiles(current, rest, at, upload, {
+      onStart: (status) => setFileUploads((list) => [...list, status]),
+      onEnd: (id) => setFileUploads((list) => list.filter((item) => item.id !== id)),
+      onError: setImagePasteError,
+    });
+  };
+  /** A drop or paste of pictures and documents together: FileHandler still has the documents to do. */
+  const hasOtherFiles = (data: DataTransfer | null) =>
+    !!fileUploadRef.current && Array.from(data?.files ?? []).some((file) => !isInlineImage(file));
+
   const editor = useEditor({
     immediatelyRender: false, // Next renders on the server first; the editor needs the DOM
     editable,
@@ -296,6 +331,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4] },
         orderedList: false, // replaced by OrderedListWithLetters below
+        codeBlock: false, // replaced by CodeBlockLowlight below
         link: {
           openOnClick: false, // handleClick below opens links, editable or not
           autolink: true,
@@ -303,7 +339,19 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         },
       }),
       OrderedListWithLetters,
-      ...(isHtml ? [EmbeddedImage] : [Markdown]),
+      CodeBlockLowlight.configure({ lowlight: lazyLowlight }),
+      // Alignment and collapsible sections are HTML only: Markdown would lose them on save.
+      ...(isHtml
+        ? [EmbeddedImage, TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right'] }), ...detailsExtensions]
+        : [Markdown]),
+      MoveBlock,
+      ...(onFileUpload
+        ? [FileHandler.configure({
+            onDrop: addFiles,
+            // With HTML on the clipboard the file is only a picture of it (Word and Excel add one).
+            onPaste: (current, files, html) => { if (!html) addFiles(current, files, current.state.selection.from); },
+          })]
+        : []),
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: false } }),
@@ -323,14 +371,14 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         const current = pasteEditorRef.current;
         if (!isHtml || !upload || !current) return false;
         setImagePasteError('');
-        return pasteInlineImages(current, event, upload, setImagePasteError);
+        return pasteInlineImages(current, event, upload, setImagePasteError) && !hasOtherFiles(event.clipboardData);
       },
       handleDrop: (_view, event) => {
         const upload = imagePasteRef.current;
         const current = pasteEditorRef.current;
         if (!isHtml || !upload || !current) return false;
         setImagePasteError('');
-        return dropInlineImages(current, event, upload, setImagePasteError);
+        return dropInlineImages(current, event, upload, setImagePasteError) && !hasOtherFiles(event.dataTransfer);
       },
       // While editable, a plain click on a link places the cursor in it; Ctrl (Cmd on a Mac)
       // + click opens it, as in Google Docs. The hover card also offers Open. Read-only, a plain
@@ -395,7 +443,10 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       onChange?.(out);
       onOutline?.(collectOutline(ed));
     },
-    onCreate: ({ editor: ed }) => onOutline?.(collectOutline(ed)),
+    onCreate: ({ editor: ed }) => {
+      onOutline?.(collectOutline(ed));
+      void highlightEditorCode(ed);
+    },
     onFocus: () => onFocus?.(),
     onBlur: () => onBlur?.(),
   });
@@ -446,9 +497,12 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
             task: ed.isActive('taskList'),
             quote: ed.isActive('blockquote'),
             codeBlock: ed.isActive('codeBlock'),
+            codeLanguage: (ed.getAttributes('codeBlock').language as string | undefined) || null,
             link: ed.isActive('link'),
             selectionEmpty: ed.state.selection.empty,
             table: ed.isActive('table'),
+            details: ed.isActive('details'),
+            align: ed.isActive({ textAlign: 'center' }) ? 'center' : ed.isActive({ textAlign: 'right' }) ? 'right' : 'left',
             // The attributes are "" when unset, so normalise to null for the picker.
             textColor: (ed.getAttributes('textStyle').color as string | undefined) || null,
             highlightColor: (ed.getAttributes('textStyle').backgroundColor as string | undefined) || null,
@@ -567,7 +621,9 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   // bubble's boundary when it is the bubble's containing block, which an unpositioned
   // container is not. That is what let the bubble open outside the visible area before.
   useEffect(() => {
-    let node: HTMLElement | null = fullscreen ? rootRef.current : rootRef.current?.parentElement ?? null;
+    let node: HTMLElement | null = fullscreen
+      ? rootRef.current
+      : rootRef.current?.querySelector<HTMLElement>('.rich-editor-scroll') ?? rootRef.current?.parentElement ?? null;
     while (node) {
       const overflowY = window.getComputedStyle(node).overflowY;
       if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') break;
@@ -634,8 +690,40 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     </ButtonCore>
   );
 
+  // Shown while the cursor is in a code block.
+  const codeLanguagePicker = () => {
+    if (!state?.codeBlock) return null;
+    const { value: language, options } = codeLanguageOptions(state.codeLanguage);
+    return (
+      <Select
+        key="code-language"
+        size="sm"
+        fullWidth={false}
+        minMenuWidth={200}
+        ariaLabel="Code language"
+        placeholder="Plain text"
+        clearable
+        clearLabel="Plain text"
+        searchPlaceholder="Find a language…"
+        options={options}
+        value={language}
+        onChange={(next) => chain().updateAttributes('codeBlock', { language: next }).run()}
+        style={{ width: isMobile ? 104 : 150, height: 28 }} // as tall as the buttons, so the bar doesn't grow
+      />
+    );
+  };
+
   const divider = (key: string) => (
     <span key={key} style={{ width: 1, alignSelf: 'stretch', background: tokens.colors.neutral[200], margin: '2px 4px' }} />
+  );
+
+  const alignAndDetailsTools = () => isHtml && state && (
+    <>
+      {tool('Align left', <AlignLeft size={15} />, state.align === 'left', () => chain().unsetTextAlign().run())}
+      {tool('Align centre', <AlignCenter size={15} />, state.align === 'center', () => chain().setTextAlign('center').run())}
+      {tool('Align right', <AlignRight size={15} />, state.align === 'right', () => chain().setTextAlign('right').run())}
+      {tool('Collapsible section', <ListCollapse size={15} />, state.details, () => toggleDetails(editor))}
+    </>
   );
 
   const closeLink = () => {
@@ -856,12 +944,13 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
                 role="group"
                 aria-label="More formatting"
                 onClick={() => setMoreTools(false)}
-                style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 20, display: 'flex', gap: 2, padding: 4, background: '#fff', border: `1px solid ${tokens.colors.neutral[200]}`, borderRadius: 8, boxShadow: '0 4px 12px rgba(9,30,66,0.15)' }}
+                style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 20, display: 'flex', flexWrap: 'wrap', width: 172, gap: 2, padding: 4, background: '#fff', border: `1px solid ${tokens.colors.neutral[200]}`, borderRadius: 8, boxShadow: '0 4px 12px rgba(9,30,66,0.15)' }}
               >
                 {tool('Strikethrough', <Strikethrough size={15} />, s.strike, () => chain().toggleStrike().run())}
                 {tool('Task list', <ListChecks size={15} />, s.task, () => chain().toggleTaskList().run())}
                 {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
                 {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
+                {alignAndDetailsTools()}
                 {expandable && !fullscreen && tool('Expand description', <Maximize2 size={15} />, false, () => setFullscreen(true))}
               </div>
             )}
@@ -876,8 +965,11 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
 
           {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
           {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
+          {divider('c3')}
+          {alignAndDetailsTools()}
           </>
         )}
+        {codeLanguagePicker()}
       </div>
     ) : fullscreen && compact ? <div className="rich-compact-toolbar" style={{ fontSize: 12, color: '#7a869a' }}>View only</div> : null;
 
@@ -888,7 +980,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       role={fullscreen ? 'dialog' : undefined}
       aria-modal={fullscreen || undefined}
       aria-label={fullscreen ? 'Expanded description' : undefined}
-      style={minHeight ? ({ '--rich-min-height': `${minHeight}px` } as React.CSSProperties) : undefined}
+      style={{ ...codeColors, ...(minHeight ? ({ '--rich-min-height': `${minHeight}px` } as React.CSSProperties) : {}) }}
     >
       {fullscreen && (
         <header className="rich-fullscreen-header">
@@ -901,6 +993,12 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         <button type="button" className="rich-expand-button" onClick={() => setFullscreen(true)} aria-label="Expand description" title="Expand description"><Maximize2 size={15} /></button>
       )}
       {imagePasteError && <p role="alert" style={{ padding: '8px 12px', color: '#bf2600', fontSize: 12 }}>{imagePasteError}</p>}
+      <div role="status" className="rich-uploads">
+        {fileUploads.map((file) => (
+          <span key={file.id}><LoaderCircle size={14} aria-hidden /> Uploading {file.name} ({formatFileSize(file.size)})…</span>
+        ))}
+      </div>
+      {editable && !isMobile && <Suspense fallback={null}><BlockDragHandle editor={editor} /></Suspense>}
       {editable && s && !compact && wrapToolbar(
         <div style={toolbarContainer ? dockedToolbarStyle : inlineToolbarStyle}>
           {tool('Undo', <Undo2 size={15} />, false, () => chain().undo().run(), !s.canUndo)}
@@ -932,6 +1030,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
           {tool('Code block', <SquareCode size={15} />, s.codeBlock, () => chain().toggleCodeBlock().run())}
           {tool('Divider', <Minus size={15} />, false, () => chain().setHorizontalRule().run())}
           {tool('Insert table', <TableIcon size={15} />, s.table, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.table)}
+          {codeLanguagePicker()}
 
           {s.table && (
             <div
@@ -1091,7 +1190,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       {compact && (editable || expandable) ? (
         <div className="rich-frame" style={fullscreen ? { ...frameStyle, border: 0, borderRadius: 0 } : frameStyle}>
           {!hideToolbar && compactToolbar}
-          <div className={maxHeight ? 'rich-editor-scroll' : undefined} style={{ padding: '8px 12px', maxHeight, overflowY: maxHeight ? 'auto' : undefined, overscrollBehaviorY: 'auto', scrollbarGutter: maxHeight ? 'stable' : undefined }}>
+          <div className={scrollsInside ? 'rich-editor-scroll' : undefined} style={{ padding: '8px 12px', ...(scrollsInside ? { maxHeight, overflowY: 'auto', scrollbarGutter: 'stable' } : {}), overscrollBehaviorY: 'auto' }}>
             <EditorContent editor={editor} />
           </div>
         </div>

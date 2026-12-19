@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from './ui';
 import { ApiError, notifyApiError, setApiErrorNotifier, setApiUnauthorizedHandler } from '../lib/api/client';
+import { loginHref } from '../lib/loginRedirect';
 
 /**
  * Connects the api client (plain module, no React) to the app: API errors become toasts,
@@ -17,7 +18,7 @@ export default function ApiErrorBridge() {
 
   useEffect(() => {
     setApiErrorNotifier((message) => toast.error(message));
-    setApiUnauthorizedHandler(() => router.replace('/login'));
+    setApiUnauthorizedHandler(() => router.replace(loginHref()));
     return () => {
       setApiErrorNotifier(null);
       setApiUnauthorizedHandler(null);

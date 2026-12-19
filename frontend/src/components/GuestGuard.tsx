@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { API_BASE_URL } from '../lib/api/client';
+import { afterLoginPath } from '../lib/loginRedirect';
 
 /**
  * Wraps public auth pages (login, signup, …). If the visitor already has a valid
@@ -30,7 +31,7 @@ export default function GuestGuard({ children }: { children: React.ReactNode }) 
         if (res.ok) {
           // Already authenticated — send to the app. replace() so Back doesn't
           // return to the login page.
-          router.replace('/dashboard');
+          router.replace(afterLoginPath());
         } else {
           setStatus('guest');
         }

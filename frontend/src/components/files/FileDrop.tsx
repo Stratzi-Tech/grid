@@ -24,6 +24,8 @@ export function useFileDrop(onFiles: (files: File[]) => void, { enabled = true }
       event.dataTransfer.dropEffect = enabled ? 'copy' : 'none';
     },
     onDragLeave: (event: React.DragEvent) => { if (hasFiles(event)) setDepth(d => Math.max(0, d - 1)); },
+    // Runs first, even when the editor takes the drop and stops it there.
+    onDropCapture: () => setDepth(0),
     onDrop: (event: React.DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();  // never let the browser open the file in place of the app

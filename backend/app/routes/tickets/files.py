@@ -7,7 +7,7 @@ import hashlib
 import logging
 import re
 from typing import Annotated, List, Optional, Set, Union
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 import shutil
 from pathlib import Path
@@ -96,8 +96,12 @@ async def _store_ticket_file(
     content: bytes,
     content_type: str,
     uploader_email: str,
+    for_comment: bool = False,
 ) -> dict:
-    """Save already-validated bytes as a ticket file and return its document."""
+    """Save already-validated bytes as a ticket file and return its document.
+
+    ``for_comment`` marks a file put into a comment, which goes when the comment does.
+    """
     counter = await db["counters"].find_one_and_update(
         {"_id": f"files_{ticket_id}"},
         {"$inc": {"seq": 1}},
@@ -122,8 +126,77 @@ async def _store_ticket_file(
         "uploader_email": uploader_email,
         "created_at": datetime.now(timezone.utc),
     }
+    if for_comment:
+        file_doc["for_comment"] = True
     await db["ticket_files"].insert_one(file_doc)
     return file_doc
+
+
+def _linked_files(project_id: int, ticket_id: int, html: Optional[str]) -> Set[int]:
+    """The numbers of this ticket's files that ``html`` shows or links to."""
+    pattern = rf"/projects/{project_id}/tickets/{ticket_id}/files/(\d+)/download"
+    return {int(number) for number in re.findall(pattern, html or "")}
+
+
+async def _delete_unused_comment_files(
+    db: AsyncIOMotorDatabase, project_id: int, ticket_id: int, uploader_email: Optional[str], which: dict,
+) -> None:
+    """Delete ``uploader_email``'s comment files matching ``which`` that nothing in the project links to.
+
+    Only files uploaded into a comment are considered, never the ticket's own attachments, and
+    only that person's: nobody can remove someone else's upload by linking to it and unlinking it.
+    Never raises: it runs after the change it tidies up after is already saved.
+    """
+    if not uploader_email:
+        return
+    try:
+        candidates = await db["ticket_files"].find({
+            "project_id": project_id, "ticket_id": ticket_id, "for_comment": True,
+            "uploader_email": uploader_email, **which,
+        }).to_list(None)
+        if not candidates:
+            return
+        # Any description or comment in the project may link to this ticket's files.
+        mentions = {"$regex": re.escape(f"/projects/{project_id}/tickets/{ticket_id}/files/")}
+        used: Set[int] = set()
+        async for ticket in db["tickets"].find({"project_id": project_id, "description": mentions}, {"description": 1}):
+            used |= _linked_files(project_id, ticket_id, ticket.get("description"))
+        async for comment in db["ticket_comments"].find({"project_id": project_id, "content": mentions}, {"content": 1}):
+            used |= _linked_files(project_id, ticket_id, comment.get("content"))
+    except Exception:  # noqa: BLE001 - see the docstring
+        logger.exception("Could not look for unused comment files of ticket %s/%s", project_id, ticket_id)
+        return
+    for file_doc in candidates:
+        if file_doc["file_number"] in used:
+            continue
+        try:
+            get_storage().delete(STORAGE_CATEGORY, _storage_key(file_doc.get("file_path")))
+            await db["ticket_files"].delete_one({"_id": file_doc["_id"]})
+        except Exception:  # noqa: BLE001 - see the docstring
+            logger.exception("Could not delete comment file %s of ticket %s/%s", file_doc["file_number"], project_id, ticket_id)
+
+
+async def delete_dropped_comment_files(
+    db: AsyncIOMotorDatabase,
+    project_id: int,
+    ticket_id: int,
+    comment: dict,
+    after: Optional[str],
+) -> None:
+    """Delete the files ``comment`` stopped showing: it was edited, or deleted (``after`` empty).
+
+    Call once the comment itself is saved or gone. Only its author's uploads go.
+    """
+    dropped = _linked_files(project_id, ticket_id, comment.get("content")) - _linked_files(project_id, ticket_id, after)
+    if dropped:
+        await _delete_unused_comment_files(
+            db, project_id, ticket_id, comment.get("author_email"), {"file_number": {"$in": list(dropped)}},
+        )
+
+
+# The editor deletes what an abandoned comment uploaded, unless the browser was closed on it.
+# Those files are swept up by the next upload into a comment, once no draft can still need them.
+ABANDONED_AFTER = timedelta(days=1)
 
 
 # A base64 image written straight into a description (by an API client, an import, or an
@@ -237,6 +310,7 @@ async def get_ticket_files(
             "file_size": file_doc.get("file_size"),
             "uploader_email": uploader_email,
             "created_at": file_doc.get("created_at").isoformat() if file_doc.get("created_at") else None,
+            "for_comment": bool(file_doc.get("for_comment")),
         })
 
     return result
@@ -249,8 +323,9 @@ async def upload_ticket_files(
     db: Annotated[AsyncIOMotorDatabase, Depends(get_mongo_db)],
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     files: List[UploadFile] = FastAPIFile(...),
+    for_comment: bool = False,
 ):
-    """Upload files to a ticket."""
+    """Upload files to a ticket, or into a comment on it (``for_comment``)."""
     await verify_project_access(project_id, current_user.email, db, current_user.role, user_id=current_user.id)
     tickets_collection = db["tickets"]
 
@@ -261,6 +336,11 @@ async def upload_ticket_files(
     })
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
+
+    if for_comment:
+        await _delete_unused_comment_files(
+            db, project_id, ticket_id, current_user.email, {"created_at": {"$lt": datetime.now(timezone.utc) - ABANDONED_AFTER}},
+        )
 
     uploaded_files = []
 
@@ -301,6 +381,7 @@ async def upload_ticket_files(
         file_doc = await _store_ticket_file(
             db, project_id, ticket_id, safe_filename, file_content,
             file.content_type or "application/octet-stream", current_user.email,
+            for_comment=for_comment,
         )
         file_number = file_doc["file_number"]
         unique_filename = file_doc["file_path"]
@@ -315,6 +396,7 @@ async def upload_ticket_files(
             "file_size": file_size,
             "uploader_email": current_user.email,
             "created_at": file_doc["created_at"].isoformat(),
+            "for_comment": for_comment,
         })
     
     # Create notifications for file uploads

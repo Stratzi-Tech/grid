@@ -1,6 +1,7 @@
 import React from 'react';
 import { tokens } from '../../design-system/tokens';
 import { RichEditor } from '../editor/RichEditor';
+import type { InlineFileUpload } from '../editor/fileUpload';
 import type { InlineImageUpload } from '../editor/imagePaste';
 import { useIsMobile } from '../../hooks/useIsMobile';
 
@@ -9,6 +10,7 @@ export type DescriptionSaveState = 'saved' | 'dirty' | 'saving' | 'error';
 interface DescriptionSectionProps {
   projectId: number;
   onImagePaste?: InlineImageUpload;
+  onFileUpload?: InlineFileUpload;
   /** Changes with the ticket, so a different ticket gets a fresh editor. */
   ticketId: number;
   /** Ticket key (e.g. GRID-12), shown in the expanded view. */
@@ -41,9 +43,13 @@ export function DescriptionSection({
   saveState,
   onRetrySave,
   onImagePaste,
+  onFileUpload,
 }: DescriptionSectionProps) {
   // Phones: a shorter empty editor, so the rest of the ticket isn't pushed off screen.
-  const minHeight = useIsMobile() ? 160 : 360;
+  const isMobile = useIsMobile();
+  const minHeight = isMobile ? 160 : 360;
+  // Longer text scrolls inside the box, so the rest of the ticket stays within reach.
+  const maxHeight = isMobile ? '45vh' : 'max(380px, 60vh)';
   return (
     <div style={{ marginBottom: 36 }} data-ticket-description>
       {canEdit ? (
@@ -58,8 +64,10 @@ export function DescriptionSection({
             value={editDescription}
             onChange={setEditDescription}
             onImagePaste={onImagePaste}
+            onFileUpload={onFileUpload}
             mentionProjectId={projectId}
             minHeight={minHeight}
+            maxHeight={maxHeight}
             frameStyle={{ border: '1px solid #dfe4ec', borderRadius: 8, background: 'transparent' }}
             placeholder="Add a description…  Use @ to mention people, / for more formatting"
           />
@@ -90,7 +98,7 @@ export function DescriptionSection({
           </div>
         </>
       ) : editDescription ? (
-        <RichEditor key={ticketId} format="html" variant="compact" editable={false} expandable expandedLabel={ticketKey} value={editDescription} minHeight={minHeight} />
+        <RichEditor key={ticketId} format="html" variant="compact" editable={false} expandable expandedLabel={ticketKey} value={editDescription} minHeight={minHeight} maxHeight={maxHeight} />
       ) : (
         <div style={{ fontSize: 'var(--text-body-lg)', color: tokens.colors.neutral[500] }}>No description</div>
       )}

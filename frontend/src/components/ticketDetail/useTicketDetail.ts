@@ -3,12 +3,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Upload, File, XCircle, Download, MessageSquare, Paperclip, ChevronDown, Check, Calendar, User, Tag, AlertCircle, Copy, Clock, Eye, Plus, Archive, ArchiveRestore, Trash2, MoreHorizontal, ExternalLink, Camera, Link as LinkIcon } from 'lucide-react';
-import { ticketsAPI, Ticket, TicketFile, TicketComment, TicketUpdateData, TicketHistory, TicketDeleteImpact } from '../../lib/api/tickets';
+import { ticketsAPI, ticketFileUrl, Ticket, TicketFile, TicketComment, TicketUpdateData, TicketHistory, TicketDeleteImpact } from '../../lib/api/tickets';
 import { tokens } from '../../design-system/tokens';
 import { priorityColor, priorityLabel, PRIORITIES, type Priority } from '../../lib/priority';
 import { todayLocal } from '../../lib/date';
 import { sanitizeHtml } from '../../lib/sanitize';
-import { API_BASE_URL, apiDelete, apiErrorMessage, apiGet, apiPost } from '../../lib/api/client';
+import { apiDelete, apiErrorMessage, apiGet, apiPost } from '../../lib/api/client';
 import { splitAttachments } from '../../lib/attachments';
 import { hasPendingImages, type InlineImageResult } from '../editor/imagePaste';
 import { useInlineImageCleanup } from '../editor/useInlineImageCleanup';
@@ -86,8 +86,22 @@ export function useTicketDetail({
       if (!saved) throw new Error('The screenshot could not be saved.');
       setFiles(previous => previous.some(value => value.id === saved.id) ? previous : [...previous,saved]);
       trackInlineImage(String(saved.id));
-      return { src:`${API_BASE_URL}/projects/${projectId}/tickets/${ticketId}/files/${saved.id}/download?inline=1`, alt:saved.filename, attachmentId:String(saved.id) };
+      return { src:ticketFileUrl(projectId, ticketId, saved.id, true), alt:saved.filename, attachmentId:String(saved.id) };
     } finally { inlineUploadCount.current -= 1; setUploadingScreenshot(inlineUploadCount.current > 0); }
+  };
+  /** A document dropped on the description: attached to the ticket, and linked in the text. */
+  const addInlineFile = async (file: File) => {
+    const data = new FormData();
+    data.append('files', file);
+    let saved: TicketFile;
+    try {
+      // Silent: the editor shows the error beside the text.
+      saved = (await ticketsAPI.uploadFiles(projectId, ticketId, data, { silent: true })).files[0];
+    } catch (err) {
+      throw new Error(apiErrorMessage(err, `Could not upload ${file.name}. Please try again.`));
+    }
+    setFiles(previous => [...previous, saved]);
+    return { href: ticketFileUrl(projectId, ticketId, saved.id), name: saved.filename };
   };
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1021,6 +1035,7 @@ export function useTicketDetail({
 
   return {
     addInlineImage,
+    addInlineFile,
     history,
     historyLoading,
     historyError,
@@ -1050,7 +1065,8 @@ export function useTicketDetail({
     epics,
     error,
     fileInputRef,
-    files: files.filter(file => !inlineImages.isInline(String(file.id))),
+    // Pictures in the description or a comment show there, not under Attachments.
+    files: files.filter(file => !inlineImages.isInline(String(file.id)) && !(file.for_comment && file.file_type.startsWith('image/'))),
     handleAddLink,
     handleDelete,
     handleDeleteFile,
