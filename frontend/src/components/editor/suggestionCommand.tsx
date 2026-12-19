@@ -6,8 +6,10 @@ import { Extension } from '@tiptap/core';
 import type { Editor, Range } from '@tiptap/core';
 import { PluginKey } from '@tiptap/pm/state';
 import Suggestion from '@tiptap/suggestion';
+import { toggleDetails } from './details';
 import {
   Heading1, Heading2, Heading3, List, ListOrdered, ListChecks, Quote, SquareCode, Table as TableIcon, Minus, Type,
+  AlignCenter, AlignLeft, AlignRight, ListCollapse,
 } from 'lucide-react';
 
 /** One row in a suggestion menu: a "/" command, or a person after "@". */
@@ -36,6 +38,14 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'quote', title: 'Quote', hint: 'Call out a quotation', keywords: ['blockquote', 'callout'], icon: icon(Quote), run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
   { id: 'code', title: 'Code block', hint: 'Monospaced snippet', keywords: ['pre', 'snippet'], icon: icon(SquareCode), run: (e, r) => e.chain().focus().deleteRange(r).toggleCodeBlock().run() },
   { id: 'divider', title: 'Divider', hint: 'A horizontal line', keywords: ['hr', 'line', 'separator'], icon: icon(Minus), run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
+];
+
+/** Blocks Markdown has no way to save, so only editors that store HTML offer them. */
+const HTML_SLASH_ITEMS: SlashItem[] = [
+  { id: 'details', title: 'Collapsible section', hint: 'A title that opens to show more', keywords: ['details', 'toggle', 'expand', 'accordion'], icon: icon(ListCollapse), run: (e, r) => { e.chain().focus().deleteRange(r).run(); toggleDetails(e); } },
+  { id: 'align-left', title: 'Align left', hint: 'Line text up on the left', keywords: ['left'], icon: icon(AlignLeft), run: (e, r) => e.chain().focus().deleteRange(r).unsetTextAlign().run() },
+  { id: 'align-center', title: 'Align centre', hint: 'Centre this text', keywords: ['center', 'centre', 'middle'], icon: icon(AlignCenter), run: (e, r) => e.chain().focus().deleteRange(r).setTextAlign('center').run() },
+  { id: 'align-right', title: 'Align right', hint: 'Line text up on the right', keywords: ['right'], icon: icon(AlignRight), run: (e, r) => e.chain().focus().deleteRange(r).setTextAlign('right').run() },
 ];
 
 /** What a suggestion menu needs to draw itself. */
@@ -153,15 +163,16 @@ export function createSuggestionCommand({ name, char, bridge, getItems }: Sugges
 }
 
 /** The "/" menu of block types. */
-export function createSlashCommand(bridge: SuggestionBridge) {
+export function createSlashCommand(bridge: SuggestionBridge, isHtml: boolean) {
+  const all = isHtml ? [...SLASH_ITEMS, ...HTML_SLASH_ITEMS] : SLASH_ITEMS;
   return createSuggestionCommand({
     name: 'slashCommand',
     char: '/',
     bridge,
     getItems: (query) => {
       const q = query.trim().toLowerCase();
-      if (!q) return SLASH_ITEMS;
-      return SLASH_ITEMS.filter((item) => item.title.toLowerCase().includes(q) || item.keywords.some((k) => k.startsWith(q)));
+      if (!q) return all;
+      return all.filter((item) => item.title.toLowerCase().includes(q) || item.keywords.some((k) => k.startsWith(q)));
     },
   });
 }

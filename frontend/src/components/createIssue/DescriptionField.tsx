@@ -34,6 +34,7 @@ export function DescriptionField({
         onImagePaste={onImagePaste}
         mentionProjectId={projectId}
         minHeight={440}
+        maxHeight="max(460px, 60vh)"
         frameStyle={{ border: '1px solid #dfe4ec', borderRadius: 8, background: 'transparent' }}
         placeholder={
           type === 'bug'

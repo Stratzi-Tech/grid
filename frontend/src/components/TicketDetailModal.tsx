@@ -71,6 +71,7 @@ export default function TicketDetailModal({
     loadHistory,
     activeTab,
     addInlineImage,
+    addInlineFile,
     authLoading,
     canDelete,
     currentStatusColor,
@@ -497,6 +498,7 @@ export default function TicketDetailModal({
                   editDescription={editDescription}
                   setEditDescription={setEditDescription}
                   onImagePaste={addInlineImage}
+                  onFileUpload={addInlineFile}
                   canEdit={canEdit}
                   saveState={descriptionSaveState}
                   onRetrySave={retryDescriptionSave}

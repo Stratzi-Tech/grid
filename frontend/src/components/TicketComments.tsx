@@ -11,6 +11,9 @@ import { RichContent } from './editor/RichContent';
 import { isRichEmpty } from './editor/richText';
 import { ButtonCore } from './ui';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { useCommentUploads } from './useCommentUploads';
+
+const UPLOADING_HINT = 'Wait for the upload to finish';
 
 interface TicketCommentsProps {
   projectId: number;
@@ -30,6 +33,8 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
   const [error, setError] = useState<string | null>(null);
   const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
   const [editContent, setEditContent] = useState('');
+  const newUploads = useCommentUploads(projectId, ticketId);
+  const editUploads = useCommentUploads(projectId, ticketId);
 
   useEffect(() => {
     // The first load shows the spinner; refreshKey-driven reloads are silent so the list doesn't flash.
@@ -63,13 +68,14 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isRichEmpty(newComment) || submitting) return;
+    if (isRichEmpty(newComment) || submitting || newUploads.uploading) return;
 
     try {
       setSubmitting(true);
       setError(null);
       const comment = await ticketsAPI.addComment(projectId, ticketId, newComment.trim());
       setComments(prev => [...prev, comment]);
+      newUploads.settle(comment.content);
       setNewComment('');
       if (onCommentAdded) {
         onCommentAdded();
@@ -83,22 +89,25 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
   };
 
   const handleEditClick = (comment: TicketComment) => {
+    editUploads.settle(''); // another comment's unsaved edit ends here
     setEditingCommentId(comment.id);
     setEditContent(comment.content);
   };
 
   const handleCancelEdit = () => {
+    editUploads.settle('');
     setEditingCommentId(null);
     setEditContent('');
   };
 
   const handleSaveEdit = async (commentId: number) => {
-    if (isRichEmpty(editContent)) return;
+    if (isRichEmpty(editContent) || editUploads.uploading) return;
 
     try {
       setError(null);
       const updatedComment = await ticketsAPI.updateComment(projectId, ticketId, commentId, editContent.trim());
       setComments(prev => prev.map(c => c.id === commentId ? updatedComment : c));
+      editUploads.settle(updatedComment.content);
       setEditingCommentId(null);
       setEditContent('');
     } catch (err) {
@@ -281,6 +290,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
                           value={editContent}
                           onChange={setEditContent}
                           mentionProjectId={projectId}
+                          {...editUploads.editorProps}
                           minHeight={80}
                           onSubmit={() => handleSaveEdit(comment.id)}
                         />
@@ -295,7 +305,8 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
                           </ButtonCore>
                           <ButtonCore
                             onClick={() => handleSaveEdit(comment.id)}
-                            disabled={isRichEmpty(editContent)}
+                            disabled={isRichEmpty(editContent) || editUploads.uploading}
+                            title={editUploads.uploading ? UPLOADING_HINT : undefined}
                             variant="primary"
                             size="sm"
                             leftIcon={<Check size={14} />}
@@ -341,6 +352,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
               value={newComment}
               onChange={setNewComment}
               mentionProjectId={projectId}
+              {...newUploads.editorProps}
               minHeight={24}
               maxHeight={140}
               frameStyle={{ border: 'none', borderRadius: 0, background: 'transparent' }}
@@ -351,10 +363,10 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
             <ButtonCore
               type="submit"
               variant="primary"
-              disabled={isRichEmpty(newComment)}
+              disabled={isRichEmpty(newComment) || newUploads.uploading}
               loading={submitting}
               aria-label="Post comment"
-              title="Post comment"
+              title={newUploads.uploading ? UPLOADING_HINT : 'Post comment'}
               style={{ position: 'absolute', right: 6, bottom: 4, width: 32, height: 32, padding: 0, borderRadius: 16 }}
             >
               {!submitting && <Send size={15} />}
@@ -389,6 +401,7 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
                 value={newComment}
                 onChange={setNewComment}
                 mentionProjectId={projectId}
+                {...newUploads.editorProps}
                 minHeight={80}
                 placeholder="Add a comment…  Use @ to mention people, / for formatting. Ctrl+Enter to post"
                 onSubmit={() => void handleSubmit({ preventDefault() {} } as React.FormEvent)}
@@ -397,7 +410,8 @@ export default function TicketComments({ projectId, ticketId, onCommentAdded, re
                 <ButtonCore
                   type="submit"
                   variant="primary"
-                  disabled={isRichEmpty(newComment)}
+                  disabled={isRichEmpty(newComment) || newUploads.uploading}
+                  title={newUploads.uploading ? UPLOADING_HINT : undefined}
                   loading={submitting}
                   leftIcon={<Send size={16} />}
                 >

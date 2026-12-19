@@ -18,6 +18,7 @@ import { useWiki } from '../../../../../../components/wiki/WikiContext';
 import { wikiPageHref, parseWikiPageParam, WikiPage } from '../../../../../../components/wiki/wikiUrls';
 import { useProjectContext } from '../../../../../../hooks/useProjectContext';
 import { useAuth } from '../../../../../../hooks/useAuth';
+import { wikiAPI } from '../../../../../../lib/api/wiki';
 
 const versionOf = (page: WikiPage) => page.updated_at ?? page.created_at;
 
@@ -172,6 +173,8 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
   const [reloadToken, setReloadToken] = useState(0);
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const editorRef = useRef<RichEditorHandle>(null);
+  // Bumped when a file is dropped into the text, so the Attachments list below shows it.
+  const [attachmentsKey, setAttachmentsKey] = useState(0);
 
   // The latest text, for actions (duplicate, export) that must not use a stale copy.
   const titleRef = useRef(initialPage.title);
@@ -342,6 +345,49 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
       setDeleting(false);
     }
   };
+
+  const uploadFile = async (pasted: File) => {
+    // A pasted screenshot is always called image.png, and the wiki holds one file per name.
+    const file = /^image\.\w+$/.test(pasted.name)
+      ? new File([pasted], pasted.name.replace('image.', `screenshot-${Date.now()}.`), { type: pasted.type })
+      : pasted;
+    let stored;
+    try {
+      // Silent: the editor shows the error beside the text.
+      stored = await wikiAPI.uploadAttachment(file, page.slug, page.project_id, { silent: true });
+    } catch (err) {
+      throw new Error(apiErrorMessage(err, `Could not upload ${file.name}. Please try again.`));
+    }
+    setAttachmentsKey((n) => n + 1);
+    return { href: wikiAPI.attachmentDownloadUrl(stored.id), name: stored.filename };
+  };
+
+  const outlineLinks = (
+    <nav aria-label="On this page">
+      {outline.map((item, index) => (
+        <button
+          key={`${index}-${item.text}`}
+          type="button"
+          onClick={() => editorRef.current?.scrollToHeading(index)}
+          style={{
+            display: 'block',
+            width: '100%',
+            textAlign: 'left',
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            padding: '4px 0',
+            paddingLeft: (item.level - 1) * 12,
+            fontSize: 13,
+            color: tokens.colors.neutral[700],
+            fontFamily: 'inherit',
+          }}
+        >
+          {item.text || 'Untitled heading'}
+        </button>
+      ))}
+    </nav>
+  );
 
   const menuItems = [
     { icon: Link2, label: 'Copy link', run: copyLink },
@@ -548,56 +594,32 @@ function WikiPageEditor({ initialPage }: { initialPage: WikiPage }) {
               toolbarContainer={toolbarSlot}
               onChange={onContentChange}
               onOutline={setOutline}
+              onFileUpload={canEdit ? uploadFile : undefined}
             />
 
-            <WikiFileManager pageSlug={page.slug} projectId={page.project_id} readOnly={!canEdit} />
+            <WikiFileManager key={attachmentsKey} pageSlug={page.slug} projectId={page.project_id} readOnly={!canEdit} />
           </div>
         </div>
 
-        {/* On this page. Always rendered, even with no headings: if it came and went with
-            the first and last heading, adding or removing one would resize the whole
-            canvas and shift the text the user is typing in. */}
+        {/* On this page, once there are two headings to move between. Without them the column
+            stays, empty: if it came and went, typing a heading would shift the text. */}
         <aside
-            aria-label="On this page"
-            style={{
-              width: 240,
-              flexShrink: 0,
-              borderLeft: `1px solid ${tokens.colors.neutral[200]}`,
-              background: tokens.colors.neutral[50],
-              padding: 16,
-              overflowY: 'auto',
-            }}
-          >
-            <h3 style={{ margin: '0 0 12px', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: tokens.colors.neutral[900] }}>
-              On this page
-            </h3>
-            {outline.length === 0 && (
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: tokens.colors.neutral[500] }}>
-                Headings you add will show up here.
-              </p>
-            )}
-            {outline.map((item, index) => (
-              <button
-                key={`${index}-${item.text}`}
-                type="button"
-                onClick={() => editorRef.current?.scrollToHeading(index)}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '4px 0',
-                  paddingLeft: (item.level - 1) * 12,
-                  fontSize: 13,
-                  color: tokens.colors.neutral[700],
-                  fontFamily: 'inherit',
-                }}
-              >
-                {item.text || 'Untitled heading'}
-              </button>
-            ))}
+          style={{
+            width: 240,
+            flexShrink: 0,
+            padding: 16,
+            overflowY: 'auto',
+            ...(outline.length >= 2 ? { borderLeft: `1px solid ${tokens.colors.neutral[200]}`, background: tokens.colors.neutral[50] } : {}),
+          }}
+        >
+          {outline.length >= 2 && (
+            <>
+              <h3 style={{ margin: '0 0 12px', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: tokens.colors.neutral[900] }}>
+                On this page
+              </h3>
+              {outlineLinks}
+            </>
+          )}
         </aside>
       </div>
 

@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiDelete, apiGet, apiPost } from './client';
+import { API_BASE_URL, apiDelete, apiGet, apiPost, type ApiRequestInit } from './client';
 
 export interface WikiAttachment {
   id: number;
@@ -15,12 +15,12 @@ export interface WikiAttachment {
 
 export const wikiAPI = {
   /** Upload a file to a wiki page. Stored in the configured storage backend (local or cloud). */
-  uploadAttachment(file: File, pageSlug: string, projectId: number): Promise<WikiAttachment> {
+  uploadAttachment(file: File, pageSlug: string, projectId: number, init?: ApiRequestInit): Promise<WikiAttachment> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('page_slug', pageSlug);
     formData.append('project_id', projectId.toString());
-    return apiPost<FormData, WikiAttachment>('/wiki/attachments/upload', formData);
+    return apiPost<FormData, WikiAttachment>('/wiki/attachments/upload', formData, init);
   },
 
   listAttachments(pageSlug: string, projectId: number): Promise<WikiAttachment[]> {

@@ -396,10 +396,13 @@ export const ticketsAPI = {
   uploadFiles: async (
     projectId: number,
     ticketId: number,
-    formData: FormData
+    formData: FormData,
+    /** `forComment`: the file belongs to a comment, and goes when the comment does. */
+    { forComment = false, silent = false }: { forComment?: boolean; silent?: boolean } = {}
   ): Promise<{ files: TicketFile[] }> => {
-    const url = `${API_BASE_URL}/projects/${projectId}/tickets/${ticketId}/files`;
+    const url = `${API_BASE_URL}/projects/${projectId}/tickets/${ticketId}/files${forComment ? '?for_comment=true' : ''}`;
     const response = await apiFetch(url, {
+      silent,
       method: 'POST',
       credentials: 'include',
       body: formData,
@@ -513,6 +516,11 @@ export const ticketsAPI = {
   },
 };
 
+/** Where a ticket's file is fetched; `inline` shows it in the page instead of downloading it. */
+export function ticketFileUrl(projectId: number, ticketId: number, fileId: number, inline = false): string {
+  return `${API_BASE_URL}/projects/${projectId}/tickets/${ticketId}/files/${fileId}/download${inline ? '?inline=1' : ''}`;
+}
+
 // ========== Additional Types ==========
 
 export interface TicketFile {
@@ -524,6 +532,8 @@ export interface TicketFile {
   file_size: number;
   uploader_email?: string;
   created_at: string;
+  /** Uploaded into a comment rather than attached to the ticket. */
+  for_comment?: boolean;
 }
 
 export interface TicketComment {
