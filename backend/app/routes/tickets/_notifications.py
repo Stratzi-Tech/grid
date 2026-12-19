@@ -286,7 +286,8 @@ async def create_ticket_notifications(
         from ...core.settings import get_settings as _get_settings
 
         frontend = str(_get_settings().frontend_base_url).rstrip("/")
-        ticket_url = f"{frontend}/projects/{project_id}/board"
+        # Opens the ticket itself, not just the board (the board reads ?ticketId=).
+        ticket_url = f"{frontend}/projects/{project_id}/board?ticketId={ticket_doc.get('ticket_number')}"
 
         # De-dup across recipient kinds; never notify the actor about their own action.
         seen_emails: set = set()
@@ -294,8 +295,8 @@ async def create_ticket_notifications(
             seen_emails.add(actor_email)
         recipients: list = []
 
-        # Assignee — direct message only on assignment.
-        if not mentions_only and event_type == "ticket_assigned" and assignee_id:
+        # Assignee: told when a ticket is created for them as well as when it is assigned to them.
+        if not mentions_only and event_type in {"ticket_assigned", "ticket_created"} and assignee_id:
             assignee_doc = await db["users"].find_one({"user_number": assignee_id})
             a_email = assignee_doc.get("email") if assignee_doc else None
             if a_email and a_email not in seen_emails:

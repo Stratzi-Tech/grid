@@ -317,6 +317,18 @@ async def test_assignee_mentioned_and_watchers_get_one_each_and_the_actor_none(m
     assert sum(len(s.sent) for s in FakeSMTP.instances) == 3
 
 
+async def test_a_new_ticket_emails_its_assignee_with_a_link_to_the_ticket(mongo_db, monkeypatch):
+    await seed(mongo_db)
+    configure(monkeypatch)
+
+    await act(mongo_db, "ticket_created")
+    await finish()
+
+    sent = [m for s in FakeSMTP.instances for m in s.sent]
+    assert [m["To"] for m in sent] == ["assignee@example.com"]
+    assert "/projects/7/board?ticketId=15" in html_of(sent[0])
+
+
 async def test_watchers_are_emailed_about_a_comment(mongo_db, monkeypatch):
     await seed(mongo_db)
     configure(monkeypatch)
